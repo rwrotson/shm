@@ -8,7 +8,7 @@ const ROOT = new URL("../", WEB);
 const DEBOUNCE_MS = 150;
 
 async function python(): Promise<string> {
-  const venv = new URL(".venv/bin/python", ROOT).pathname;
+  const venv = new URL("server/.venv/bin/python", ROOT).pathname;
   try {
     await Deno.stat(venv);
     return venv;

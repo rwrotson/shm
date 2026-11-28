@@ -1,7 +1,7 @@
 // Unit tests for web/core/ and the zone fader, without a browser: colour, MIDI positions, effect zones,
-// and the PSU current estimate against the strip agent's own (shm/strip.py).
+// and the PSU current estimate against the strip agent's own (server/src/app/devices/strip.py).
 import { assert, assertEquals } from "./assert.ts";
-import { ROOT } from "./browser.ts";
+import { PYTHON, ROOT } from "./browser.ts";
 import { hsvToHex, hsvToRgb } from "../core/color.ts";
 import { stripCurrentMa } from "../core/current.ts";
 import { effectGlyphs, effectName, effectOptions } from "../core/effects.ts";
@@ -10,8 +10,8 @@ import type { Effect, SceneState } from "../core/types.ts";
 import { zoneFaderPosition, zoneOf } from "../ui/zone-fader.ts";
 
 async function python<T>(script: string): Promise<T> {
-  const output = await new Deno.Command("python3", { args: ["-c", script], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
-  assert(output.success, `python3 failed: ${new TextDecoder().decode(output.stderr)}`);
+  const output = await new Deno.Command(PYTHON, { args: ["-c", script], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();
+  assert(output.success, `${PYTHON} failed: ${new TextDecoder().decode(output.stderr)}`);
   return JSON.parse(new TextDecoder().decode(output.stdout));
 }
 
@@ -28,7 +28,7 @@ Deno.test("colour: HSV at full value to RGB and hex", () => {
 Deno.test("colour: the same RGB as the strip agent (Python colorsys)", async () => {
   const cases = [0, 17.5, 30, 59.9, 60, 90, 179, 180, 222.2, 300, 357.1875].flatMap((hue) => [0, 33, 50, 100].map((saturation) => [hue, saturation]));
   const expected = await python<number[][]>(
-    `import json; from shm.strip import rgb; print(json.dumps([rgb(h, s) for h, s in ${JSON.stringify(cases)}]))`,
+    `import json; from app.devices.strip import rgb; print(json.dumps([rgb(h, s) for h, s in ${JSON.stringify(cases)}]))`,
   );
   cases.forEach(([hue, saturation], i) => {
     const actual = hsvToRgb(hue, saturation);
@@ -86,7 +86,7 @@ Deno.test("PSU estimate: the strip agent's current for every effect", async () =
   );
   cases.push({ ...cases[0], power: false });
   const expected = await python<number[]>(
-    "import json; from shm.strip import StripCommand, estimated_current_ma, render; " +
+    "import json; from app.devices.strip import StripCommand, estimated_current_ma, render; " +
       `cases = json.loads(${JSON.stringify(JSON.stringify(cases))}); ` +
       "print(json.dumps([estimated_current_ma(render(StripCommand(**{k: c[k] for k in ('power', 'hue', 'saturation', 'brightness', 'effect', 'velocity')}), c['seconds'], c['count'])) for c in cases]))",
   );

@@ -1,9 +1,6 @@
-"""Scene library: preset slots, timed schedule entries and runtime-disabled devices, kept in one JSON file.
-
-Preset slots and schedule limits are program features; the scenes and devices come from the setup config.
-"""
-
-from __future__ import annotations
+# Scene library: preset slots, timed schedule entries and runtime-disabled devices, kept in one
+# JSON file. Preset slots and schedule limits are program features; the scenes and devices come
+# from the setup config.
 
 import json
 import os
@@ -12,11 +9,12 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
-from shm.config import Setup
+from app.core.config import Setup
 
-DEFAULT_DIR = Path(__file__).resolve().parent.parent / "data" / "shm"
+# The repository root: server/src/app/services/library.py.
+DEFAULT_DIR = Path(__file__).resolve().parents[4] / "data" / "shm"
 PRESET_SLOTS = 8
 MAX_SCHEDULE = 6
 NAME_LENGTH = 12
@@ -24,9 +22,12 @@ _NAME = re.compile(r"^[A-Z0-9 .\-]*$")
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 STRIP_FIELDS = ("power", "hue", "saturation", "brightness", "effect", "velocity")
 ZIGBEE_FIELDS = ("power", "hue", "saturation", "brightness", "active")
+# Weekdays as in datetime.weekday(): Monday is 0.
+LAST_DAY = 6
 
 
-def normalize_name(name: Any) -> str | None:
+def normalize_name(name: object) -> str | None:
+    """Validate a preset name and return it in capitals, or None when empty."""
     if name is None:
         return None
     if not isinstance(name, str):
@@ -38,47 +39,67 @@ def normalize_name(name: Any) -> str | None:
 
 
 def check_slot(slot: int) -> int:
+    """Return a valid preset slot number or raise ValueError."""
     if type(slot) is not int or not 1 <= slot <= PRESET_SLOTS:
         raise ValueError(f"slot must be 1–{PRESET_SLOTS}")
     return slot
 
 
-def normalize_entry(raw: Any, slots: int = PRESET_SLOTS) -> dict[str, Any]:
+def normalize_entry(raw: object) -> dict[str, Any]:
     """Validate a schedule entry (without its id)."""
     if not isinstance(raw, dict):
         raise ValueError("entry must be an object")
     unknown = set(raw) - {"id", "time", "days", "action", "enabled"}
     if unknown:
-        raise ValueError(f"unknown field {sorted(unknown)[0]}")
+        raise ValueError(f"unknown field {min(unknown)}")
     time = raw.get("time")
     if not isinstance(time, str) or not _TIME.match(time):
         raise ValueError("time must be HH:MM")
-    days = raw.get("days")
-    if not isinstance(days, list) or not days or any(type(day) is not int or not 0 <= day <= 6 for day in days):
-        raise ValueError("days must be a non-empty list of 0–6 (Monday is 0)")
-    if len(set(days)) != len(days):
-        raise ValueError("duplicate day")
-    action = raw.get("action")
-    if action == {"power": False}:
-        action = {"power": False}
-    elif isinstance(action, dict) and set(action) == {"preset"}:
-        action = {"preset": check_slot(action["preset"])}
-    else:
-        raise ValueError('action must be {"preset": slot} or {"power": false}')
+    days = _days(raw.get("days"))
+    action = _action(raw.get("action"))
     enabled = raw.get("enabled", True)
     if type(enabled) is not bool:
         raise ValueError("enabled must be boolean")
     return {"time": time, "days": sorted(days), "action": action, "enabled": enabled}
 
 
-def due_entries(schedule: dict[str, list[dict[str, Any]]], now: datetime, fired: set[str]) -> list[tuple[str, dict[str, Any]]]:
+def _days(days: object) -> list[int]:
+    if (
+        not isinstance(days, list)
+        or not days
+        or any(type(day) is not int or not 0 <= day <= LAST_DAY for day in days)
+    ):
+        raise ValueError("days must be a non-empty list of 0–6 (Monday is 0)")
+    if len(set(days)) != len(days):
+        raise ValueError("duplicate day")
+    return days
+
+
+def _action(action: object) -> dict[str, Any]:
+    if action == {"power": False}:
+        return {"power": False}
+    if isinstance(action, dict) and set(action) == {"preset"}:
+        return {"preset": check_slot(action["preset"])}
+    raise ValueError('action must be {"preset": slot} or {"power": false}')
+
+
+def due_entries(
+    schedule: dict[str, list[dict[str, Any]]],
+    now: datetime,
+    fired: set[str],
+) -> list[tuple[str, dict[str, Any]]]:
     """Entries to run at `now` (local time), each at most once per minute; marks them in `fired`."""
     minute = now.strftime("%H:%M")
     due = []
     for zone_id, entries in schedule.items():
         for entry in entries:
             key = f"{entry['id']}@{now:%Y-%m-%d} {minute}"
-            if entry["enabled"] and entry["time"] == minute and now.weekday() in entry["days"] and key not in fired:
+            if (
+                entry["enabled"]
+                and entry["time"] == minute
+                and now.weekday() in entry["days"]
+                and key not in fired
+            ):
                 fired.add(key)
                 due.append((zone_id, entry))
     return due
@@ -86,6 +107,8 @@ def due_entries(schedule: dict[str, list[dict[str, Any]]], now: datetime, fired:
 
 @dataclass
 class Library:
+    """Presets, schedule and disabled devices of every scene, saved on each change."""
+
     setup: Setup
     path: Path | None = None
     presets: dict[str, dict[int, dict[str, Any]]] = field(default_factory=dict)
@@ -93,50 +116,80 @@ class Library:
     disabled: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
-    def open(cls, setup: Setup, directory: str | os.PathLike[str] | None = None) -> "Library":
+    def open(cls, setup: Setup, directory: str | os.PathLike[str] | None = None) -> Self:
         """Load the library, dropping scenes and devices that are no longer in the setup."""
-        path = Path(directory or os.getenv("SHM_DATA") or DEFAULT_DIR) / "library.json"
+        path = Path(directory or DEFAULT_DIR) / "library.json"
         library = cls(setup, path)
         try:
             data = json.loads(path.read_text())
         except FileNotFoundError:
             return library
-        scenes = {scene.id: scene for scene in setup.scenes}
+        library.load(data)
+        return library
+
+    def load(self, data: dict[str, Any]) -> None:
+        """Take the saved data of the scenes and devices that are still in the setup."""
+        scenes = {scene.id: scene for scene in self.setup.scenes}
         for zone_id, slots in (data.get("presets") or {}).items():
             if zone_id in scenes:
-                library.presets[zone_id] = {int(slot): preset for slot, preset in slots.items() if 1 <= int(slot) <= PRESET_SLOTS}
+                self.presets[zone_id] = {
+                    int(slot): preset
+                    for slot, preset in slots.items()
+                    if 1 <= int(slot) <= PRESET_SLOTS
+                }
         for zone_id, entries in (data.get("schedule") or {}).items():
             if zone_id in scenes:
-                library.schedule[zone_id] = [{"id": entry["id"], **normalize_entry(entry)} for entry in entries][:MAX_SCHEDULE]
+                self.schedule[zone_id] = [
+                    {"id": entry["id"], **normalize_entry(entry)} for entry in entries
+                ][:MAX_SCHEDULE]
         for zone_id, devices in (data.get("disabled") or {}).items():
             if zone_id in scenes and scenes[zone_id].kind == "zigbee":
                 kept = [device for device in scenes[zone_id].devices if device in devices]
                 if kept:
-                    library.disabled[zone_id] = kept
-        return library
+                    self.disabled[zone_id] = kept
 
     def save(self) -> None:
+        """Write the library atomically; a library without a path stays in memory."""
         if self.path is None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps({
-            "presets": {zone: {str(slot): preset for slot, preset in sorted(slots.items())} for zone, slots in self.presets.items()},
-            "schedule": self.schedule,
-            "disabled": self.disabled,
-        }, indent=2))
+        temporary.write_text(
+            json.dumps(
+                {
+                    "presets": {
+                        zone: {str(slot): preset for slot, preset in sorted(slots.items())}
+                        for zone, slots in self.presets.items()
+                    },
+                    "schedule": self.schedule,
+                    "disabled": self.disabled,
+                },
+                indent=2,
+            ),
+        )
         os.replace(temporary, self.path)
 
     def public(self) -> dict[str, Any]:
+        """Return what the panel needs: slots, presets and schedule."""
         return {
             "slots": PRESET_SLOTS,
-            "presets": {zone: {str(slot): preset for slot, preset in sorted(slots.items())} for zone, slots in self.presets.items() if slots},
+            "presets": {
+                zone: {str(slot): preset for slot, preset in sorted(slots.items())}
+                for zone, slots in self.presets.items()
+                if slots
+            },
             "schedule": {zone: entries for zone, entries in self.schedule.items() if entries},
         }
 
     # Presets
 
-    def store(self, zone_id: str, slot: int, state: dict[str, Any], name: Any = None) -> dict[str, Any]:
+    def store(
+        self,
+        zone_id: str,
+        slot: int,
+        state: dict[str, Any],
+        name: object = None,
+    ) -> dict[str, Any]:
         """Snapshot the scene's parameters into a slot."""
         check_slot(slot)
         fields = STRIP_FIELDS if self.setup.scene(zone_id).kind == "strip" else ZIGBEE_FIELDS
@@ -146,16 +199,19 @@ class Library:
         return preset
 
     def preset(self, zone_id: str, slot: int) -> dict[str, Any] | None:
+        """Return the preset in a slot, or None when it is empty."""
         return self.presets.get(zone_id, {}).get(check_slot(slot))
 
     def clear(self, zone_id: str, slot: int) -> None:
+        """Delete a preset; KeyError when the slot is empty."""
         if self.presets.get(zone_id, {}).pop(check_slot(slot), None) is None:
             raise KeyError(slot)
         self.save()
 
     # Schedule
 
-    def add_entry(self, zone_id: str, raw: Any) -> dict[str, Any]:
+    def add_entry(self, zone_id: str, raw: object) -> dict[str, Any]:
+        """Add a schedule entry with a new id."""
         entries = self.schedule.setdefault(zone_id, [])
         if len(entries) >= MAX_SCHEDULE:
             raise ValueError(f"at most {MAX_SCHEDULE} entries per scene")
@@ -165,7 +221,8 @@ class Library:
         self.save()
         return entry
 
-    def update_entry(self, zone_id: str, entry_id: str, raw: Any) -> dict[str, Any]:
+    def update_entry(self, zone_id: str, entry_id: str, raw: object) -> dict[str, Any]:
+        """Replace a schedule entry; KeyError when there is none with this id."""
         entries = self.schedule.get(zone_id, [])
         for index, entry in enumerate(entries):
             if entry["id"] == entry_id:
@@ -177,6 +234,7 @@ class Library:
         raise KeyError(entry_id)
 
     def remove_entry(self, zone_id: str, entry_id: str) -> None:
+        """Delete a schedule entry; KeyError when there is none with this id."""
         entries = self.schedule.get(zone_id, [])
         kept = [entry for entry in entries if entry["id"] != entry_id]
         if len(kept) == len(entries):
@@ -187,6 +245,7 @@ class Library:
     # Disabled devices
 
     def set_disabled(self, zone_id: str, devices: list[str]) -> None:
+        """Store the scene's disabled devices."""
         if devices:
             self.disabled[zone_id] = list(devices)
         else:

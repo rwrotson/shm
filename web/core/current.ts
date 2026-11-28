@@ -1,4 +1,4 @@
-// Mirrors shm/strip.py so the PSU meter estimates the same current as the strip agent.
+// Mirrors server/src/app/devices/strip.py so the PSU meter estimates the same current as the strip agent.
 import { hsvToRgb } from "./color.ts";
 import type { SceneState } from "./types.ts";
 

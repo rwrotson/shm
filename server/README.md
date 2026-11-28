@@ -1,0 +1,46 @@
+# shm server
+
+FastAPI service that keeps the scene states, sends them to Zigbee2MQTT and the strip agents over
+MQTT, and serves the panel's API (`/api/config`, `/api/state`, `/api/zones/…`, `/api/ws`).
+
+```sh
+uv sync --all-groups
+uv run poe check                                   # format, lint, imports, mypy, tests + coverage
+SHM_DEMO=1 uv run uvicorn app.main:create_app --factory --port 8000
+```
+
+Environment variables are listed in `.env.example`; `app.core.env.load_env_settings()` is the only
+place that reads them.
+
+## Modules
+
+Imports go down `main → api → runtime → services → devices → core` (import-linter); FastAPI stays
+in `api` and `main`.
+
+| Module | Purpose |
+| --- | --- |
+| `main.py` | `create_app()`: the FastAPI app around a `Runtime`, lifespan, error handlers |
+| `api/router.py` | `/api` router of the domain routers below |
+| `api/deps.py` | `RuntimeDep`, `ControllerDep`, `SetupDep` |
+| `api/exception_handlers.py` | domain errors → status and `{"detail": message}` |
+| `api/config/` | `GET /api/config` |
+| `api/state/` | `GET /api/state` |
+| `api/zones/` | `PATCH /api/zones/{id}` |
+| `api/presets/` | preset save, load and delete; `PresetSave` |
+| `api/schedule/` | TIME schedule entries |
+| `api/ws/` | `/api/ws` state stream |
+| `runtime.py` | `Runtime`: env, setup, library, controller and scheduler of one app |
+| `services/controller.py` | `Controller`: scene states, MQTT client, reports, broadcast to panels |
+| `services/library.py` | presets, schedule and disabled devices in `library.json`; `due_entries` |
+| `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` |
+| `devices/zones.py` | `ZoneState`, `ZonePatch`, patch and report rules, MASK and disabled lamps |
+| `devices/adapters.py` | Zigbee group and strip MQTT adapters |
+| `devices/strip.py` | strip command, frame rendering and current estimate |
+| `core/config.py` | `config/setup.toml` parser (`load_setup`) |
+| `core/env.py` | `EnvSettings`, `load_env_settings()` |
+| `core/errors.py` | `ShmError` and its HTTP-mapped subclasses |
+| `core/logs.py` | `get_logger` |
+| `pi_agent.py` | Raspberry Pi strip agent (temporary; outside the layers and coverage) |
+
+Tests live in `tests/{api,services,devices,core}` and use the abstract `tests/fixtures/setup.toml`,
+never the home config.

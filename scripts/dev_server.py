@@ -1,9 +1,9 @@
 """Local preview of the panel without hardware: the API in demo mode and the built panel on one port.
 
-Run from the repository root after `deno task build`:
+Run from the repository root after `deno task build` and `cd server && uv sync`:
 
-    .venv/bin/python scripts/dev_server.py            # http://127.0.0.1:8765/
-    .venv/bin/python scripts/dev_server.py --port 9000 --config tests/fixtures/setup.toml
+    server/.venv/bin/python scripts/dev_server.py            # http://127.0.0.1:8765/
+    server/.venv/bin/python scripts/dev_server.py --port 9000 --config server/tests/fixtures/setup.toml
 
 Demo mode marks every scene online and sends nothing to MQTT; presets and the schedule are stored in
 `data/shm/library.json` (or SHM_DATA) like on the server.
@@ -12,7 +12,6 @@ Demo mode marks every scene online and sends nothing to MQTT; presets and the sc
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -32,17 +31,18 @@ def main() -> None:
         if not (DIST / built).is_file():
             sys.exit(f"web/dist/{built} is missing: run `deno task build` first")
 
-    # shm.api builds its controller at import time, so the environment is set first.
-    os.environ["SHM_DEMO"] = "1"
-    if args.config:
-        os.environ["SHM_CONFIG"] = str(Path(args.config).resolve())
-    sys.path.insert(0, str(ROOT))
-
     import uvicorn
     from fastapi.responses import FileResponse
     from fastapi.staticfiles import StaticFiles
 
-    from shm.api import app
+    from app.core.env import load_env_settings
+    from app.main import create_app
+    from app.runtime import Runtime
+
+    env = load_env_settings().model_copy(update={"shm_demo": True})
+    if args.config:
+        env = env.model_copy(update={"shm_config": Path(args.config).resolve()})
+    app = create_app(Runtime.create(env))
 
     # The same files as the web image (deploy/Dockerfile.web), read from disk on every request,
     # so a new `deno task build` shows up on reload.

@@ -29,19 +29,22 @@ function findChrome(): string | undefined {
 export const chromePath = findChrome();
 
 // The abstract test setup shared with the Python tests, never the user's config/setup.toml.
-export const FIXTURE = "tests/fixtures/setup.toml";
+export const FIXTURE = "server/tests/fixtures/setup.toml";
+
+// The server's uv environment (`cd server && uv sync`), where the `app` package is installed.
+export const PYTHON = new URL("server/.venv/bin/python", ROOT).pathname;
 
 async function panelState(): Promise<string> {
   // The first Zigbee scene starts with lamps 2 and 5 masked off, so MASK shows both lit and dark zones.
-  const script = "import json; from shm.config import load_setup; from shm.domain import initial_zones; " +
+  const script = "import json; from app.core.config import load_setup; from app.devices.zones import initial_zones; " +
     `setup = load_setup('${FIXTURE}'); ` +
     "zones = {k: {**v.json(), 'online': True} for k, v in initial_zones(setup).items()}; " +
     "first = next(z for z in zones.values() if z['kind'] == 'zigbee'); " +
     "first['active'] = [first['devices'][i] for i in (0, 2, 3)]; " +
     "library = {'slots': 8, 'presets': {}, 'schedule': {}}; " +
     "print(json.dumps({'config': setup.public(), 'state': {'zones': zones, 'library': library, 'mqtt_connected': True}}))";
-  const output = await new Deno.Command("python3", { args: ["-c", script], cwd: ROOT, stdout: "piped" }).output();
-  assert(output.success, "python3 could not export the initial state");
+  const output = await new Deno.Command(PYTHON, { args: ["-c", script], cwd: ROOT, stdout: "piped" }).output();
+  assert(output.success, `${PYTHON} could not export the initial state`);
   return new TextDecoder().decode(output.stdout);
 }
 
@@ -63,7 +66,7 @@ const PRESET_FIELDS: Record<string, string[]> = {
   zigbee: ["power", "hue", "saturation", "brightness", "active"],
 };
 
-// The library endpoints of shm/api.py, simplified: presets and schedule entries, recorded in `requests`.
+// The library endpoints of server/src/app/api/, simplified: presets and schedule entries, recorded in `requests`.
 function library(state: Json, zone: string, method: string, rest: string, body: Json): Json | undefined {
   const { presets, schedule } = state.library;
   const scene = state.zones[zone];

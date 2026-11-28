@@ -1,9 +1,5 @@
-"""The setup of one home: scenes, their devices and the strip power supply, read from TOML.
-
-The code knows only scene kinds; IDs, names, topics, lamps and strips come from the config file.
-"""
-
-from __future__ import annotations
+# The setup of one home: scenes, their devices and the strip power supply, read from TOML.
+# The code knows only scene kinds; IDs, names, topics, lamps and strips come from the config file.
 
 import os
 import re
@@ -12,7 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config" / "setup.toml"
+# The repository root: server/src/app/core/config.py.
+DEFAULT_PATH = Path(__file__).resolve().parents[4] / "config" / "setup.toml"
 KINDS = ("strip", "zigbee")
 # The panel numbers scenes with the digit keys 1–9.
 MAX_SCENES = 9
@@ -22,17 +19,21 @@ Kind = Literal["strip", "zigbee"]
 
 
 class ConfigError(ValueError):
-    pass
+    """The setup file is missing or invalid."""
 
 
 @dataclass(frozen=True)
 class Strip:
+    """One addressable LED strip of a strip scene."""
+
     id: str
     leds: int
 
 
 @dataclass(frozen=True)
 class Scene:
+    """One panel column: a Zigbee group or a set of strips driven together."""
+
     id: str
     name: str
     kind: Kind
@@ -45,11 +46,14 @@ class Scene:
 
     @property
     def leds(self) -> int:
+        """Total LED count of the scene's strips."""
         return sum(strip.leds for strip in self.strips)
 
 
 @dataclass(frozen=True)
 class Psu:
+    """The strip power supply shown in the panel's PSU meter."""
+
     rating_ma: int
     meter_max_ma: int
     scenes: tuple[str, ...]
@@ -57,10 +61,13 @@ class Psu:
 
 @dataclass(frozen=True)
 class Setup:
+    """The scenes in panel order and the optional power supply."""
+
     scenes: tuple[Scene, ...]
     psu: Psu | None
 
     def scene(self, scene_id: str) -> Scene:
+        """Return the scene with this id or raise KeyError."""
         for scene in self.scenes:
             if scene.id == scene_id:
                 return scene
@@ -71,19 +78,31 @@ class Setup:
         return {
             "scenes": [
                 {
-                    "id": scene.id, "name": scene.name, "kind": scene.kind, "devices": list(scene.devices),
-                    **({"leds": scene.leds, "current_limit_ma": scene.current_limit_ma} if scene.kind == "strip" else {}),
+                    "id": scene.id,
+                    "name": scene.name,
+                    "kind": scene.kind,
+                    "devices": list(scene.devices),
+                    **(
+                        {"leds": scene.leds, "current_limit_ma": scene.current_limit_ma}
+                        if scene.kind == "strip"
+                        else {}
+                    ),
                 }
                 for scene in self.scenes
             ],
-            "psu": None if self.psu is None else {
-                "rating_ma": self.psu.rating_ma, "meter_max_ma": self.psu.meter_max_ma, "scenes": list(self.psu.scenes),
+            "psu": None
+            if self.psu is None
+            else {
+                "rating_ma": self.psu.rating_ma,
+                "meter_max_ma": self.psu.meter_max_ma,
+                "scenes": list(self.psu.scenes),
             },
         }
 
 
 def load_setup(path: str | os.PathLike[str] | None = None) -> Setup:
-    path = Path(path or os.getenv("SHM_CONFIG") or DEFAULT_PATH)
+    """Read and validate a setup file, config/setup.toml by default."""
+    path = Path(path or DEFAULT_PATH)
     try:
         with path.open("rb") as file:
             data = tomllib.load(file)
@@ -96,6 +115,7 @@ def load_setup(path: str | os.PathLike[str] | None = None) -> Setup:
 
 
 def parse_setup(data: dict[str, Any]) -> Setup:
+    """Validate parsed TOML data."""
     raw_scenes = data.get("scenes")
     if not isinstance(raw_scenes, list) or not raw_scenes:
         raise ConfigError("at least one [[scenes]] entry is required")
@@ -109,7 +129,7 @@ def parse_setup(data: dict[str, Any]) -> Setup:
     return Setup(scenes, psu)
 
 
-def _scene(raw: Any) -> Scene:
+def _scene(raw: object) -> Scene:
     if not isinstance(raw, dict):
         raise ConfigError("each scene must be a table")
     scene_id = _text(raw, "id", "scene")
@@ -121,13 +141,25 @@ def _scene(raw: Any) -> Scene:
     if kind not in KINDS:
         raise ConfigError(f"{where}: kind must be one of {', '.join(KINDS)}")
     if kind == "zigbee":
-        _only(raw, {"id", "name", "kind", "group", "lamps"}, where)
-        lamps = raw.get("lamps")
-        if not isinstance(lamps, list) or not lamps or not all(isinstance(lamp, str) and lamp for lamp in lamps):
-            raise ConfigError(f"{where}: lamps must be a non-empty list of names")
-        _unique(lamps, f"{where} lamp")
-        group = _text(raw, "group", where) if "group" in raw else scene_id
-        return Scene(scene_id, name, "zigbee", tuple(lamps), group)
+        return _zigbee_scene(raw, scene_id, name, where)
+    return _strip_scene(raw, scene_id, name, where)
+
+
+def _zigbee_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> Scene:
+    _only(raw, {"id", "name", "kind", "group", "lamps"}, where)
+    lamps = raw.get("lamps")
+    if (
+        not isinstance(lamps, list)
+        or not lamps
+        or not all(isinstance(lamp, str) and lamp for lamp in lamps)
+    ):
+        raise ConfigError(f"{where}: lamps must be a non-empty list of names")
+    _unique(lamps, f"{where} lamp")
+    group = _text(raw, "group", where) if "group" in raw else scene_id
+    return Scene(scene_id, name, "zigbee", tuple(lamps), group)
+
+
+def _strip_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> Scene:
     _only(raw, {"id", "name", "kind", "topic", "current_limit_ma", "strips"}, where)
     raw_strips = raw.get("strips")
     if not isinstance(raw_strips, list) or not raw_strips:
@@ -139,10 +171,18 @@ def _scene(raw: Any) -> Scene:
         strips.append(Strip(_text(strip, "id", where), _positive(strip, "leds", where)))
     topic = _text(raw, "topic", where) if "topic" in raw else f"shm/strip/{scene_id}"
     limit = _positive(raw, "current_limit_ma", where) if "current_limit_ma" in raw else None
-    return Scene(scene_id, name, "strip", tuple(strip.id for strip in strips), topic, tuple(strips), limit)
+    return Scene(
+        scene_id,
+        name,
+        "strip",
+        tuple(strip.id for strip in strips),
+        topic,
+        tuple(strips),
+        limit,
+    )
 
 
-def _psu(raw: Any, scenes: tuple[Scene, ...]) -> Psu:
+def _psu(raw: object, scenes: tuple[Scene, ...]) -> Psu:
     if not isinstance(raw, dict):
         raise ConfigError("[psu] must be a table")
     _only(raw, {"rating_ma", "meter_max_ma", "scenes"}, "psu")

@@ -1,13 +1,7 @@
 import pytest
-
-
-pytest.importorskip("pydantic")
-pytest.importorskip("paho.mqtt.client")
-pytest.importorskip("fastapi")
-
 from pydantic import ValidationError
 
-from shm.api import ZonePatch
+from app.devices.zones import ZonePatch
 
 
 def test_zone_patch_accepts_floats_and_legacy_integers() -> None:

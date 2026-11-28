@@ -1,13 +1,48 @@
-from __future__ import annotations
-
+import math
 from dataclasses import asdict, dataclass, field
-from typing import Any, Protocol
+from typing import Any, Self
 
-from shm.config import Kind, Scene, Setup
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.config import Kind, Setup
+
+
+class ZonePatch(BaseModel):
+    """A change to a scene's parameters; unset fields stay as they are."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    power: bool | None = None
+    hue: float | None = Field(default=None, ge=0, le=360, allow_inf_nan=False)
+    saturation: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    brightness: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    effect: str | None = None
+    velocity: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    active: list[str] | None = None
+    disabled: list[str] | None = None
+
+    @field_validator("hue", "saturation", "brightness", "velocity", mode="before")
+    @classmethod
+    def finite_number(cls, value: Any) -> float | None:  # noqa: ANN401 - raw request value
+        """Accept only real ints and floats (not bools or strings) and store them as floats."""
+        if value is None:
+            return None
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError("value must be a finite number")
+        return float(value)
+
+    @model_validator(mode="after")
+    def nonempty(self) -> Self:
+        """Require at least one field."""
+        if not self.model_fields_set:
+            raise ValueError("at least one property is required")
+        return self
 
 
 @dataclass
 class ZoneState:
+    """The public state of one scene, as the panel shows it."""
+
     id: str
     name: str
     kind: Kind
@@ -30,12 +65,20 @@ class ZoneState:
     revision: int = 0
 
     def json(self) -> dict[str, Any]:
+        """Return the state as sent to the panel."""
         return asdict(self)
 
 
 def initial_zones(setup: Setup) -> dict[str, ZoneState]:
+    """Build every scene's state, off and with every lamp lit."""
     return {
-        scene.id: ZoneState(scene.id, scene.name, scene.kind, list(scene.devices), list(scene.devices))
+        scene.id: ZoneState(
+            scene.id,
+            scene.name,
+            scene.kind,
+            list(scene.devices),
+            list(scene.devices),
+        )
         for scene in setup.scenes
     }
 
@@ -73,100 +116,8 @@ def set_disabled(state: ZoneState, disabled: list[str]) -> None:
     state.active = [device for device in state.active if device not in disabled]
 
 
-class LightAdapter(Protocol):
-    # Where commands go and where the transport reports the scene's state.
-    topic: str
-    state_topic: str
-    # Strips take effects and Velocity; their commands are retained and sent sooner.
-    effects: bool
-    flush_delay: float
-    qos: int
-    retain: bool
-
-    def payload(self, state: ZoneState) -> dict[str, Any]: ...
-
-    def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]: ...
-
-
-@dataclass(frozen=True)
-class ZigbeeGroupAdapter:
-    group: str
-    effects = False
-    flush_delay = 0.1
-    qos = 0
-    retain = False
-
-    @property
-    def topic(self) -> str:
-        return f"zigbee2mqtt/{self.group}/set"
-
-    @property
-    def state_topic(self) -> str:
-        return f"zigbee2mqtt/{self.group}"
-
-    def payload(self, state: ZoneState) -> dict[str, Any]:
-        if not state.power:
-            return {"state": "OFF"}
-        return {
-            "state": "ON",
-            "brightness": max(1, round(state.brightness * 254 / 100)),
-            "color": {"hue": state.hue, "saturation": state.saturation},
-            "transition": 0,
-        }
-
-    def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
-        # Whole group when no lamp is disabled and the scene is off or every lamp is lit; otherwise lamp
-        # by lamp, so masked lamps never flash on through a group ON and disabled lamps get nothing.
-        # Lamps use their config names as Zigbee2MQTT friendly names.
-        if not state.disabled and (not state.power or state.active == state.devices):
-            return [(self.topic, self.payload(state))]
-        lit = self.payload(state)
-        return [
-            (f"zigbee2mqtt/{device}/set", lit if state.power and device in state.active else {"state": "OFF"})
-            for device in state.devices if device not in state.disabled
-        ]
-
-
-@dataclass(frozen=True)
-class StripAdapter:
-    """One command for every strip of the scene, read by the strip agent (`shm.pi_agent`)."""
-    prefix: str
-    effects = True
-    flush_delay = 0.04
-    qos = 1
-    retain = True
-
-    @property
-    def topic(self) -> str:
-        return f"{self.prefix}/set"
-
-    @property
-    def state_topic(self) -> str:
-        return f"{self.prefix}/state"
-
-    def payload(self, state: ZoneState) -> dict[str, Any]:
-        return {
-            "power": state.power,
-            "hue": state.hue,
-            "saturation": state.saturation,
-            "brightness": state.brightness,
-            "effect": state.effect,
-            "velocity": state.velocity,
-        }
-
-    def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
-        return [(self.topic, self.payload(state))]
-
-
-def adapter_for(scene: Scene) -> LightAdapter:
-    return ZigbeeGroupAdapter(scene.topic) if scene.kind == "zigbee" else StripAdapter(scene.topic)
-
-
-def build_adapters(setup: Setup) -> dict[str, LightAdapter]:
-    return {scene.id: adapter_for(scene) for scene in setup.scenes}
-
-
 def apply_patch(state: ZoneState, patch: dict[str, Any]) -> None:
+    """Apply validated changes; the scene waits for its transport report."""
     for key, value in patch.items():
         if value is not None or key == "effect":
             setattr(state, key, value)
@@ -174,6 +125,15 @@ def apply_patch(state: ZoneState, patch: dict[str, Any]) -> None:
     state.revision += 1
     state.pending = True
     state.error = None
+
+
+def _apply_color(state: ZoneState, color: object) -> None:
+    # Zigbee2MQTT reports hue and saturation under `color`.
+    if isinstance(color, dict):
+        if "hue" in color:
+            state.hue = float(color["hue"])
+        if "saturation" in color:
+            state.saturation = float(color["saturation"])
 
 
 def apply_report(state: ZoneState, report: dict[str, Any]) -> None:
@@ -185,12 +145,7 @@ def apply_report(state: ZoneState, report: dict[str, Any]) -> None:
     if "brightness" in report:
         value = report["brightness"]
         state.brightness = float(value) * 100 / 254 if "state" in report else float(value)
-    color = report.get("color")
-    if isinstance(color, dict):
-        if "hue" in color:
-            state.hue = float(color["hue"])
-        if "saturation" in color:
-            state.saturation = float(color["saturation"])
+    _apply_color(state, report.get("color"))
     for key in ("hue", "saturation", "effect", "velocity"):
         if key in report:
             setattr(state, key, float(report[key]) if key != "effect" else report[key])
