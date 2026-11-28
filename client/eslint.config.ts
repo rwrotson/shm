@@ -1,4 +1,5 @@
 import js from '@eslint/js';
+import vitest from '@vitest/eslint-plugin';
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments/configs';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import prettier from 'eslint-config-prettier/flat';
@@ -16,7 +17,14 @@ const layerZones = LAYERS.slice(0, -1).map((layer, index) => ({
 }));
 
 export default defineConfig(
-  globalIgnores(['stylelint.config.mjs', 'dist/', 'coverage/', 'node_modules/', 'tests/']),
+  globalIgnores([
+    'stylelint.config.mjs',
+    'dist/',
+    'coverage/',
+    'node_modules/',
+    'playwright-report/',
+    'test-results/',
+  ]),
 
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
@@ -55,6 +63,33 @@ export default defineConfig(
       'import-x/no-cycle': 'error',
       'import-x/no-restricted-paths': ['error', { zones: layerZones }],
       'import-x/no-duplicates': 'error',
+    },
+  },
+  // Vitest unit tests.
+  {
+    files: ['tests/unit/**/*.ts'],
+    extends: [vitest.configs.recommended],
+    rules: {
+      'vitest/consistent-test-it': ['error', { fn: 'it' }],
+      'vitest/no-focused-tests': 'error',
+      'vitest/no-disabled-tests': 'error',
+      // Assertions carry a message as the second argument of `expect`.
+      'vitest/valid-expect': ['error', { maxArgs: 2 }],
+      // The checks loop over every case; some cases have extra assertions.
+      'vitest/no-conditional-expect': 'off',
+    },
+  },
+  // Tests run in Node; page functions in the Playwright specs run in the browser.
+  {
+    files: ['tests/**/*.ts'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      // Failure messages print colours and pixel lists as they are.
+      '@typescript-eslint/restrict-template-expressions': [
+        'error',
+        { allowNumber: true, allowArray: true },
+      ],
     },
   },
   {

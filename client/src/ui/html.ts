@@ -2,7 +2,7 @@
 // between tags (or between attributes) is markup — another template, a pixel label — and goes in as
 // it is, so text from data goes through text() or pixelText(). Whether a value is inside quotes
 // depends only on the template's static parts, so it is worked out once per template. (The tag is not
-// called `html`: deno fmt would reformat such templates as HTML and change the output.)
+// called `html`: Prettier would reformat such templates as HTML and change the output.)
 
 export const escapeHtml = (value: string): string =>
   value

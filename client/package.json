@@ -19,16 +19,19 @@
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:dead": "knip",
     "typecheck": "tsc -b",
-    "test": "deno test --config deno.json --allow-run --allow-read --allow-env tests/*_unit_test.ts",
-    "test:e2e": "vite build && deno test --config deno.json --allow-net=127.0.0.1 --allow-run --allow-read --allow-write --allow-env --ignore=tests/snapshot.ts,tests/core_unit_test.ts,tests/scale_unit_test.ts,tests/html_unit_test.ts,tests/pixel_label_unit_test.ts tests/",
-    "test:snapshot": "vite build && deno test --config deno.json --allow-net=127.0.0.1 --allow-run --allow-read --allow-write --allow-env tests/snapshot.ts",
+    "test": "vitest run --coverage",
+    "test:e2e": "vite build && playwright test",
+    "test:snapshot": "vite build && playwright test tests/e2e/snapshot.spec.ts",
     "check": "pnpm fmt:check && pnpm typecheck && pnpm lint && pnpm lint:css && pnpm lint:dead && pnpm test",
-    "check:full": "pnpm check && pnpm test:e2e && pnpm test:snapshot"
+    "check:full": "pnpm check && pnpm test:e2e"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^24.19.1",
+    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/eslint-plugin": "^1.6.28",
     "eslint": "^10.12.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-import-resolver-typescript": "^4.4.5",
@@ -41,6 +44,7 @@
     "stylelint-config-standard": "^40.0.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.0",
-    "vite": "^8.3.2"
+    "vite": "^8.3.2",
+    "vitest": "^5.1.1"
   }
 }
