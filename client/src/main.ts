@@ -1,6 +1,22 @@
 // shm panel: one card per scene, the PSU estimate and the command log, all driven by the light server.
 // Layers: core (data and maths) ← ui (design primitives) ← state (store, events) ← net (server)
 // ← features (panel parts) ← input (pointer, keyboard) ← main, which finds the page's elements and starts them.
+// Component stylesheets in cascade order (Vite bundles them into one stylesheet in this order).
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/layout.css";
+import "./ui/status-dot.css";
+import "./ui/pixel-label.css";
+import "./ui/slider.css";
+import "./ui/tabs.css";
+import "./ui/list-row.css";
+import "./ui/toast.css";
+import "./features/keymap.css";
+import "./features/scene-card.css";
+import "./features/screens/screens.css";
+import "./features/bus.css";
+import "./features/psu.css";
+import "./features/log.css";
 import { createConnection } from "./features/connection.ts";
 import { createKeymap } from "./features/keymap.ts";
 import { createLog } from "./features/log.ts";

@@ -19,7 +19,7 @@ function daysLabel(days: number[], prefix: string): string {
   }</span>`;
 }
 
-export function timeListMarkup(library: Library, sceneId: string): string {
+function timeListMarkup(library: Library, sceneId: string): string {
   const entries = library.schedule[sceneId] ?? [];
   const rows = entries.map((entry) =>
     rowLine(rowButton({
@@ -37,7 +37,7 @@ export function timeListMarkup(library: Library, sceneId: string): string {
 }
 
 // `sliders` are the HOUR, MIN and ACTION fader rows.
-export function timeEditorMarkup(draft: Draft, sliders: string): string {
+function timeEditorMarkup(draft: Draft, sliders: string): string {
   const button = (key: string, label: string, attrs: Record<string, boolean> = {}) =>
     rowButton({ className: "list-row row-button", key, action: key, attrs, content: pixelText(label) });
   const days = DAYS.map((day, i) =>

@@ -1,6 +1,6 @@
 // Changing a parameter of an off scene keeps it off: the PATCH carries the parameter only, never
 // `power`, and the card stays off (number box unfilled, scales in greys). Only power switches a scene on.
-import type { SceneConfig } from "../core/types.ts";
+import type { SceneConfig } from "../src/core/types.ts";
 import { assert, assertEquals } from "./assert.ts";
 import { chromePath, eachPanel, type Page, setupConfig, waitForPatches } from "./browser.ts";
 

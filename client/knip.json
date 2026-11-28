@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["index.html", "tests/*.ts", "*.config.{ts,mjs}"],
+  "project": ["src/**/*.ts", "tests/*.ts", "*.config.{ts,mjs}"],
+  "rules": {
+    "nsTypes": "off",
+    "enumMembers": "off"
+  }
+}

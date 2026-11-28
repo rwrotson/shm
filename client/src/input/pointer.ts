@@ -1,5 +1,4 @@
 // Pointer and form events of the scene grid: faders, tabs, screen buttons, power and scene selection.
-import type { SceneId } from "../core/types.ts";
 import type { Keymap } from "../features/keymap.ts";
 import { screenAction, setScreen } from "../features/screens/controller.ts";
 import { cardState, changeScene, type ScreenName, store } from "../state/store.ts";
@@ -31,7 +30,7 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
     }
     const button = target.closest<HTMLButtonElement>("button.power");
     if (button && store.states) {
-      const id = button.dataset.scene as SceneId;
+      const id = button.dataset.scene!;
       changeScene(id, { power: !store.states[id].power });
     }
   });
@@ -41,7 +40,7 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
     const card = (event.target as HTMLElement).closest<HTMLElement>(".scene-card");
     if (!card) return;
     root.querySelector<HTMLElement>(".scene-card.is-selected")?.classList.remove("is-selected");
-    store.selectedSceneId = card.dataset.scene as SceneId;
+    store.selectedSceneId = card.dataset.scene!;
     card.classList.add("is-selected");
   });
 

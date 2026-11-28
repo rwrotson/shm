@@ -1,10 +1,10 @@
 // Shared harness for the pixel tests: serves the built panel, drives headless Chrome over the
 // DevTools protocol and decodes screenshots. No downloaded modules.
 import { assert, assertEquals } from "./assert.ts";
-import type { SetupConfig } from "../core/types.ts";
+import type { SetupConfig } from "../src/core/types.ts";
 
 export const ROOT = new URL("../../", import.meta.url);
-export const WEB = new URL("web/", ROOT);
+export const DIST = new URL("client/dist/", ROOT);
 
 function findChrome(): string | undefined {
   const candidates = [
@@ -128,9 +128,9 @@ function serve(initial: string): Served {
       const result = library(state, libraryPath[1], request.method, libraryPath[2], body);
       return result === undefined ? new Response("not found", { status: 404 }) : json(result);
     }
-    const file = path === "/" ? "dist/index.html" : path === "/main.js" ? "dist/main.js" : path === "/style.css" ? "dist/style.css" : path.slice(1);
+    const file = path === "/" ? "index.html" : path.slice(1);
     try {
-      const body = await Deno.readFile(new URL(file, WEB));
+      const body = await Deno.readFile(new URL(file, DIST));
       return new Response(body, { headers: { "content-type": contentTypes[file.split(".").pop()!] ?? "application/octet-stream" } });
     } catch {
       return new Response("not found", { status: 404 });
@@ -379,9 +379,9 @@ export async function waitForRequests(page: Page, count: number): Promise<void> 
 // Opens the panel once per viewport and device scale and runs `check` against it.
 export async function eachPanel(t: Deno.TestContext, viewports: number[], scales: number[], check: (page: Page) => Promise<void>): Promise<void> {
   try {
-    await Deno.stat(new URL("dist/main.js", WEB));
+    await Deno.stat(new URL("index.html", DIST));
   } catch {
-    throw new Error("Run `deno task build` first");
+    throw new Error("Run `pnpm build` in client/ first");
   }
   const { server, patches, requests } = serve(await panelState());
   const { cdp, close } = await launchChrome(chromePath!);

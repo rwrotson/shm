@@ -2,12 +2,12 @@
 // and the PSU current estimate against the strip agent's own (server/src/app/devices/strip.py).
 import { assert, assertEquals } from "./assert.ts";
 import { PYTHON, ROOT } from "./browser.ts";
-import { hsvToHex, hsvToRgb } from "../core/color.ts";
-import { stripCurrentMa } from "../core/current.ts";
-import { effectGlyphs, effectName, effectOptions } from "../core/effects.ts";
-import { fromMidi, MIDI_MAX, toMidi } from "../core/midi.ts";
-import type { Effect, SceneState } from "../core/types.ts";
-import { zoneFaderPosition, zoneOf } from "../ui/zone-fader.ts";
+import { hsvToHex, hsvToRgb } from "../src/core/color.ts";
+import { stripCurrentMa } from "../src/core/current.ts";
+import { effectGlyphs, effectName, effectOptions } from "../src/core/effects.ts";
+import { fromMidi, MIDI_MAX, toMidi } from "../src/core/midi.ts";
+import type { Effect, SceneState } from "../src/core/types.ts";
+import { zoneFaderPosition, zoneOf } from "../src/ui/zone-fader.ts";
 
 async function python<T>(script: string): Promise<T> {
   const output = await new Deno.Command(PYTHON, { args: ["-c", script], cwd: ROOT, stdout: "piped", stderr: "piped" }).output();

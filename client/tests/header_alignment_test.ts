@@ -5,7 +5,7 @@
 // the card is too narrow.
 import { assert, assertEquals } from "./assert.ts";
 import { type Box, chromePath, eachPanel, inked, type Page, type Rgb, type Shot } from "./browser.ts";
-import { MARK_DROP } from "../ui/pixel-label.ts";
+import { MARK_DROP } from "../src/ui/pixel-label.ts";
 
 const VIEWPORTS = [1493, 1440, 1728, 2056, 1001, 390];
 const SCALES = [1, 2];

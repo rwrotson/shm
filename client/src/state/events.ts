@@ -25,5 +25,5 @@ export function on<K extends keyof PanelEvents>(event: K, listener: Listener<Pan
 }
 
 export function emit<K extends keyof PanelEvents>(event: K, value: PanelEvents[K]): void {
-  for (const listener of (listeners[event] ?? []) as Listener<PanelEvents[K]>[]) listener(value);
+  for (const listener of (listeners[event] ?? [])) listener(value);
 }

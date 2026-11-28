@@ -5,7 +5,6 @@
 // No DOM access here, so tests can import it directly.
 import { escapeHtml } from "./html.ts";
 
-export const LABEL_FONT_SIZE = 16;
 export const CAP_HEIGHT = 10;
 export const MARK_HEIGHT = 8;
 // The mark (bitmap, gap, underline) is lowered this far below the cap top (style.css: .pixel-mark, .pixel-key::after).

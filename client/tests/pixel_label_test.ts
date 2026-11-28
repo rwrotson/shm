@@ -4,7 +4,7 @@
 // below the cap top.
 import { assert, assertEquals } from "./assert.ts";
 import { type Box, chromePath, distance, eachPanel, inked, type Page, type Rgb, type Shot } from "./browser.ts";
-import { advances, CAP_HEIGHT, MARK_DROP, MARK_HEIGHT, markGlyphs, SIDE_BEARING } from "../ui/pixel-label.ts";
+import { advances, CAP_HEIGHT, MARK_DROP, MARK_HEIGHT, markGlyphs, SIDE_BEARING } from "../src/ui/pixel-label.ts";
 
 const VIEWPORTS = [1493, 1440, 1001, 390];
 const SCALES = [1, 2];

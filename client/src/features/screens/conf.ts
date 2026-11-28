@@ -6,7 +6,7 @@ import { changeScene } from "../../state/store.ts";
 import { slotLabel } from "./model.ts";
 import { type ScreenModule, showMarkup } from "./screen.ts";
 
-export function confMarkup(scene: Pick<SceneConfig, "kind" | "devices" | "strips">, state: Pick<SceneState, "disabled">): string {
+function confMarkup(scene: Pick<SceneConfig, "kind" | "devices" | "strips">, state: Pick<SceneState, "disabled">): string {
   const rows = scene.kind === "zigbee"
     ? scene.devices.map((device, i) => {
       const off = state.disabled.includes(device);

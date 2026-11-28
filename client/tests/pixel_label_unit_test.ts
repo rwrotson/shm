@@ -1,6 +1,6 @@
 // Unit tests for web/ui/pixel-label.ts: bitmap geometry and the label markup, without a browser.
 import { assert, assertEquals } from "./assert.ts";
-import { advances, checkMarkGlyph, inkWidth, MARK_HEIGHT, markGlyphs, markPath, MIN_STROKE, pixelText } from "../ui/pixel-label.ts";
+import { advances, checkMarkGlyph, inkWidth, MARK_HEIGHT, markGlyphs, markPath, MIN_STROKE, pixelText } from "../src/ui/pixel-label.ts";
 
 // Shortcut characters used by the panel: KEYS, parameters and MASK (web/features/parameters.ts) and scene numbers.
 const SHORTCUTS = ["K", "H", "S", "B", "E", "V", "M", "1", "2", "3", "4", "5"];

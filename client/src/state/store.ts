@@ -3,7 +3,6 @@
 import {
   type Action,
   EMPTY_LIBRARY,
-  type Library,
   type SceneConfig,
   type SceneId,
   type SceneKind,
@@ -41,7 +40,7 @@ export const store = {
   // Scene order from the config.
   ids: [] as SceneId[],
   states: null as Record<SceneId, SceneState> | null,
-  library: EMPTY_LIBRARY as Library,
+  library: EMPTY_LIBRARY,
   selectedSceneId: null as SceneId | null,
   brokerOnline: false,
 };

@@ -3,7 +3,7 @@
 // M focuses the fader, Shift+arrows move it, Enter toggles the lamp under it, Space stays power.
 import { assert, assertEquals } from "./assert.ts";
 import { type Box, chromePath, distance, eachPanel, type Page, type Rgb, setupConfig, waitForPatches } from "./browser.ts";
-import { SCALE_BAR_GAP, SCALE_BAR_SIZE, SCALE_PITCH, zoneSegments } from "../core/scale.ts";
+import { SCALE_BAR_GAP, SCALE_BAR_SIZE, SCALE_PITCH, zoneSegments } from "../src/core/scale.ts";
 
 const VIEWPORTS = [1493, 1440, 1001, 390];
 const SCALES = [1, 2];

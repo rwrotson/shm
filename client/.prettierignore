@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+dist/
+coverage/
+# Deno-run tests are formatted when step 4 ports them to Vitest/Playwright.
+tests/
+public/fonts/

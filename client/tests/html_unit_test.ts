@@ -1,8 +1,8 @@
 // Unit tests for web/ui/html.ts: values inside attribute quotes are escaped, markup between tags is kept.
 import { assertEquals } from "./assert.ts";
-import { escapeHtml, markup, text } from "../ui/html.ts";
-import { rowButton } from "../ui/list-row.ts";
-import { pixelText } from "../ui/pixel-label.ts";
+import { escapeHtml, markup, text } from "../src/ui/html.ts";
+import { rowButton } from "../src/ui/list-row.ts";
+import { pixelText } from "../src/ui/pixel-label.ts";
 
 const NAME = `LAMP "A" <B> & C`;
 

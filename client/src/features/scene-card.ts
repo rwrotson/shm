@@ -107,6 +107,7 @@ export class SceneCardView {
       const input = this.faders.get(spec.field);
       if (input) showFader(spec, input, context);
     }
+    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty error text must fall through to the status
     this.#status.textContent = state.error ? state.error : state.online ? state.pending ? "UPDATING" : "ONLINE" : "OFFLINE";
     element.classList.toggle("is-offline", !state.online || Boolean(state.error));
   }

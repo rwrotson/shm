@@ -1,0 +1,46 @@
+{
+  "name": "shm-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "shm lighting panel",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.10.1",
+  "engines": {
+    "node": ">=24.21.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "pnpm typecheck && vite build",
+    "preview": "vite preview",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check .",
+    "lint": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ --max-warnings 0 .",
+    "lint:css": "stylelint \"src/**/*.css\"",
+    "lint:dead": "knip",
+    "typecheck": "tsc -b",
+    "test": "deno test --config deno.json --allow-run --allow-read --allow-env tests/*_unit_test.ts",
+    "test:e2e": "vite build && deno test --config deno.json --allow-net=127.0.0.1 --allow-run --allow-read --allow-write --allow-env --ignore=tests/snapshot.ts,tests/core_unit_test.ts,tests/scale_unit_test.ts,tests/html_unit_test.ts,tests/pixel_label_unit_test.ts tests/",
+    "test:snapshot": "vite build && deno test --config deno.json --allow-net=127.0.0.1 --allow-run --allow-read --allow-write --allow-env tests/snapshot.ts",
+    "check": "pnpm fmt:check && pnpm typecheck && pnpm lint && pnpm lint:css && pnpm lint:dead && pnpm test",
+    "check:full": "pnpm check && pnpm test:e2e && pnpm test:snapshot"
+  },
+  "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.1",
+    "eslint": "^10.12.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import-x": "^4.17.1",
+    "globals": "^17.13.0",
+    "jiti": "^2.7.0",
+    "knip": "^6.45.1",
+    "prettier": "^3.9.9",
+    "stylelint": "^17.16.0",
+    "stylelint-config-standard": "^40.0.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.71.0",
+    "vite": "^8.3.2"
+  }
+}

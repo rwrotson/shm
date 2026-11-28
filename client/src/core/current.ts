@@ -2,8 +2,8 @@
 import { hsvToRgb } from "./color.ts";
 import type { SceneState } from "./types.ts";
 
-export const PIXEL_IDLE_MA = 1;
-export const CHANNEL_FULL_MA = 20;
+const PIXEL_IDLE_MA = 1;
+const CHANNEL_FULL_MA = 20;
 
 // Effect phase speed: also the colour square's flicker rate.
 export const effectRate = (velocity: number): number => 0.15 + velocity * 0.025;

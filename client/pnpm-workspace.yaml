@@ -1,0 +1,7 @@
+# Wait a week before installing a newly published version (supply-chain protection).
+minimumReleaseAge: 10080
+
+# Dependencies allowed to run install scripts.
+allowBuilds:
+  esbuild: true
+  unrs-resolver: true

@@ -56,6 +56,7 @@ const isAdjust = (event: KeyboardEvent): boolean => ADJUST_KEYS.includes(event.k
 export const cardKeys: Binding[] = [
   {
     match: ({ event, target }) => isRange(target) && noCommand(event) && isAdjust(event),
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- `adjust` is a plain function of the key context, not a method
     run: ({ event, target, adjust }) => {
       event.preventDefault();
       adjust(target as HTMLInputElement, event.key === "+" || event.key === "=" || event.code === "NumpadAdd" ? 1 : -1);
@@ -66,7 +67,7 @@ export const cardKeys: Binding[] = [
     match: ({ event, target }) => target instanceof HTMLInputElement && target.dataset.field === "mask" && event.key === "Enter" && plain(event),
     run: ({ event, target }) => {
       event.preventDefault();
-      toggleLamp(target.dataset.scene as SceneId, (target as HTMLInputElement).valueAsNumber);
+      toggleLamp(target.dataset.scene!, (target as HTMLInputElement).valueAsNumber);
     },
     help: { rank: 9, key: () => "ENTER", label: "LAMP IN MASK" },
   },
@@ -102,6 +103,7 @@ export const cardKeys: Binding[] = [
     match: ({ event, target }) =>
       target.matches(NAVIGABLE) && !target.matches(".name-input") && isKey(event, "ArrowLeft", "ArrowRight") &&
       noCommand(event) && event.shiftKey,
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- `adjust` is a plain function of the key context, not a method
     run: ({ event, target, adjust }) => {
       if (!isRange(target)) return;
       event.preventDefault();
@@ -132,7 +134,7 @@ const isTextInput = (target: HTMLElement): boolean =>
 
 export const globalKeys: Binding[] = [
   // Shortcuts never take keys with command modifiers or while composing text.
-  { match: ({ event }) => !noCommand(event) || event.isComposing, run: () => {} },
+  { match: ({ event }) => !noCommand(event) || event.isComposing, run: () => undefined },
   {
     match: ({ event, keymap }) => event.key === "Escape" && keymap.menu.open,
     run: ({ event, keymap }) => {
@@ -143,7 +145,7 @@ export const globalKeys: Binding[] = [
     help: { rank: 14, key: () => "ESC", label: "CLOSE" },
   },
   // Text fields keep their keys.
-  { match: ({ target }) => isTextInput(target), run: () => {} },
+  { match: ({ target }) => isTextInput(target), run: () => undefined },
   {
     match: ({ event }) => event.code === shortcutCode(keymapShortcut) || event.key === "?",
     run: ({ event, keymap }) => {

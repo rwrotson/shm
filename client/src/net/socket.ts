@@ -12,7 +12,7 @@ export function connect(): void {
   socket.onmessage = (event) => {
     if (!store.setup) return;
     try {
-      applyState(JSON.parse(event.data) as StateMessage);
+      applyState(JSON.parse(event.data as string) as StateMessage);
     } catch { /* ignore malformed update */ }
   };
   socket.onclose = () => {

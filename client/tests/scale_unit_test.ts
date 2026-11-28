@@ -1,6 +1,6 @@
 // Unit tests for web/core/scale.ts: zone boundaries and gap-centred ticks for any number of zones.
 import { assert, assertEquals } from "./assert.ts";
-import { gapTickLefts, SCALE_BAR_GAP, SCALE_BAR_SIZE, SCALE_PITCH, trackWidth, zoneBoundaries, zoneCenter, zoneIndexAt, zoneSegments } from "../core/scale.ts";
+import { gapTickLefts, SCALE_BAR_GAP, SCALE_BAR_SIZE, SCALE_PITCH, trackWidth, zoneBoundaries, zoneCenter, zoneIndexAt, zoneSegments } from "../src/core/scale.ts";
 
 const MAX = 127;
 
@@ -77,7 +77,7 @@ Deno.test("zone segments tile the track bar by bar, split at the gap ticks", () 
 });
 
 Deno.test("the CSS bar tokens match the scale geometry", async () => {
-  const tokens = await Deno.readTextFile(new URL("../styles/tokens.css", import.meta.url));
+  const tokens = await Deno.readTextFile(new URL("../src/styles/tokens.css", import.meta.url));
   const px = (name: string) => Number(tokens.match(new RegExp(`--${name}: (\\d+)px;`))?.[1]);
   assertEquals(px("bar"), SCALE_BAR_SIZE, "--bar");
   assertEquals(px("bar-gap"), SCALE_BAR_GAP, "--bar-gap");

@@ -3,7 +3,7 @@ import type { NumericField } from "./types.ts";
 
 export const MIDI_MAX = 127;
 // 128 hue steps, so 127 is 357.1875° and never repeats red.
-export const HUE_STEP = 360 / 128;
+const HUE_STEP = 360 / 128;
 
 export function toMidi(field: NumericField, value: number): number {
   const position = field === "hue" ? value / HUE_STEP : value * MIDI_MAX / 100;

@@ -46,7 +46,7 @@ export type PresetState = { power: boolean; hue: number; saturation: number; bri
 export type Preset = { name: string | null; state: PresetState };
 // A schedule entry loads a preset slot or switches the scene off.
 export type Action = { preset: number } | { power: false };
-export type Entry = { id: string; time: string; days: number[]; action: Action; enabled: boolean };
+type Entry = { id: string; time: string; days: number[]; action: Action; enabled: boolean };
 export type Library = { slots: number; presets: Record<string, Record<string, Preset>>; schedule: Record<string, Entry[]> };
 export const EMPTY_LIBRARY: Library = { slots: 8, presets: {}, schedule: {} };
 

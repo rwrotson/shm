@@ -40,7 +40,7 @@ export function paintMask(row: HTMLElement, state: SceneState): void {
 export function repaintMaskBars(row: HTMLElement, barCount: number): void {
   if (!row.classList.contains("slider-mask") || !store.states) return;
   row.dataset.bars = String(barCount);
-  paintMask(row, store.states[row.closest<HTMLElement>(".scene-card")!.dataset.scene as SceneId]);
+  paintMask(row, store.states[row.closest<HTMLElement>(".scene-card")!.dataset.scene!]);
 }
 
 export function toggleLamp(id: SceneId, position: number): void {

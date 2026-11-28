@@ -46,14 +46,14 @@ function slotRow(slot: number, preset: Preset | undefined, options: { screen: "s
   return rowLine(`${main}${remove}`);
 }
 
-export function saveMarkup(library: Library, sceneId: string, armed: Armed): string {
+function saveMarkup(library: Library, sceneId: string, armed: Armed): string {
   const presets = library.presets[sceneId] ?? {};
   const slots = Array.from({ length: library.slots }, (_, i) => slotRow(i + 1, presets[i + 1], { screen: "save", loaded: false, armed })).join("");
   return markup`<label class="list-row name-row">${rowCell("row-index", "NAME")}` +
     markup`<input class="name-input" data-key="name" maxlength="12" spellcheck="false" autocomplete="off" aria-label="PRESET NAME" placeholder="OPTIONAL"></label>${slots}`;
 }
 
-export function loadMarkup(library: Library, sceneId: string, state: Pick<SceneState, "preset">): string {
+function loadMarkup(library: Library, sceneId: string, state: Pick<SceneState, "preset">): string {
   const presets = library.presets[sceneId] ?? {};
   return Array.from({ length: library.slots }, (_, i) => slotRow(i + 1, presets[i + 1], { screen: "load", loaded: state.preset === i + 1, armed: null })).join(
     "",

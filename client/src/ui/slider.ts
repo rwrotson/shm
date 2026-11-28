@@ -35,7 +35,7 @@ export function zoneTicks(count: number, max = MIDI_MAX): string {
 // An empty row that keeps the rows of a scene aligned: the bar pattern as a 1px line.
 export const sliderPlaceholder = (): string => markup`<div class="slider-row control-placeholder" aria-hidden="true"></div>`;
 
-export type SliderView = {
+type SliderView = {
   position: number;
   text: string;
   valueText?: string;
@@ -44,7 +44,7 @@ export type SliderView = {
 };
 
 // Shows a position without moving a fader that is being dragged or keyed.
-export function setSliderView(input: HTMLInputElement, { position, text, valueText, fill = true }: SliderView): void {
+function setSliderView(input: HTMLInputElement, { position, text, valueText, fill = true }: SliderView): void {
   if (document.activeElement !== input) input.value = String(position);
   if (fill) input.parentElement!.style.setProperty("--fill", `${position / Number(input.max) * 100}%`);
   if (valueText !== undefined) input.setAttribute("aria-valuetext", valueText);

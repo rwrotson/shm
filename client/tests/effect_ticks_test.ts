@@ -3,7 +3,7 @@
 // effects). All ticks look alike: 5px tall, upward only, ending 2px above the bars.
 import { assert, assertEquals } from "./assert.ts";
 import { type Box, chromePath, distance, eachPanel, type Page, type Rgb } from "./browser.ts";
-import { SCALE_BAR_GAP, SCALE_BAR_SIZE, SCALE_PITCH, zoneBoundaries } from "../core/scale.ts";
+import { SCALE_BAR_GAP, SCALE_BAR_SIZE, SCALE_PITCH, zoneBoundaries } from "../src/core/scale.ts";
 
 const VIEWPORTS = [1493, 1440, 1001, 390];
 const SCALES = [1, 2];
