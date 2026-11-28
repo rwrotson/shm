@@ -160,6 +160,7 @@ lint-imports = "lint-imports"
 typecheck = "mypy"
 test = "pytest"
 cov = "pytest --cov=app --cov-report=term-missing --cov-fail-under=90"
+dev = "python scripts/dev_server.py"
 check = ["fmt-check", "lint", "lint-imports", "typecheck", "cov"]
 
 [tool.importlinter]

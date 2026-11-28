@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
-  // FastAPI dev server (`scripts/dev_server.py`) that the dev server proxies `/api` to, WebSocket included.
+  // FastAPI dev server (`server/scripts/dev_server.py`) that the dev server proxies `/api` to, WebSocket included.
   const apiProxyTarget =
     loadEnv(mode, process.cwd(), 'DEV_').DEV_API_PROXY_TARGET ?? 'http://127.0.0.1:8765';
 

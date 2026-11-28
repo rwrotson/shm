@@ -1,9 +1,9 @@
 """Local preview of the panel without hardware: the API in demo mode and the built panel on one port.
 
-Run from the repository root after `pnpm build` in client/ (or use `pnpm dev` there, which proxies /api to this server) and `cd server && uv sync`:
+Run from server/ after `pnpm build` in client/ (or use `pnpm dev` there, which proxies /api to this server):
 
-    server/.venv/bin/python scripts/dev_server.py            # http://127.0.0.1:8765/
-    server/.venv/bin/python scripts/dev_server.py --port 9000 --config server/tests/fixtures/setup.toml
+    uv run poe dev                                                    # http://127.0.0.1:8765/
+    uv run python scripts/dev_server.py --port 9000 --config tests/fixtures/setup.toml
 
 Demo mode marks every scene online and sends nothing to MQTT; presets and the schedule are stored in
 `data/shm/library.json` (or SHM_DATA) like on the server.
@@ -15,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "client" / "dist"
 
 
