@@ -1,12 +1,12 @@
 // The CTRL faders of a scene card, in update order: what each shows and what moving it does.
-import { effectName, effectOptions } from "../core/effects.ts";
-import { fromMidi, MIDI_MAX, toMidi } from "../core/midi.ts";
-import { zoneCenter } from "../core/scale.ts";
-import type { NumericField, SceneId, SceneState } from "../core/types.ts";
-import type { FaderSpec } from "../ui/slider.ts";
-import { zoneFaderPosition, zoneOf } from "../ui/zone-fader.ts";
-import { type CardState, changeScene, touchScene } from "../state/store.ts";
-import { lampList, litLamps, paintMask } from "./mask.ts";
+import { effectName, effectOptions } from '../core/effects.ts';
+import { fromMidi, MIDI_MAX, toMidi } from '../core/midi.ts';
+import { zoneCenter } from '../core/scale.ts';
+import type { NumericField, SceneId, SceneState } from '../core/types.ts';
+import type { FaderSpec } from '../ui/slider.ts';
+import { zoneFaderPosition, zoneOf } from '../ui/zone-fader.ts';
+import { type CardState, changeScene, touchScene } from '../state/store.ts';
+import { lampList, litLamps, paintMask } from './mask.ts';
 
 export type CardFaderContext = { id: SceneId; state: SceneState; card: CardState };
 
@@ -23,9 +23,13 @@ const numeric = (field: NumericField): FaderSpec<CardFaderContext> => ({
 
 // EFFECT: one zone per effect; a command only when the fader enters another effect's zone.
 const effect: FaderSpec<CardFaderContext> = {
-  field: "effect",
+  field: 'effect',
   view: ({ state, card }) => {
-    const position = zoneFaderPosition(card.positions.effect, effectOptions.indexOf(state.effect), effectOptions.length);
+    const position = zoneFaderPosition(
+      card.positions.effect,
+      effectOptions.indexOf(state.effect),
+      effectOptions.length,
+    );
     return { position, text: effectName(state.effect), valueText: effectName(state.effect) };
   },
   input: (position, { id, state, card }) => {
@@ -38,7 +42,7 @@ const effect: FaderSpec<CardFaderContext> = {
 
 // MASK: the fader is a cursor over the lamps; the readout lists the lit ones.
 const mask: FaderSpec<CardFaderContext> = {
-  field: "mask",
+  field: 'mask',
   view: ({ state, card }) => {
     const count = state.devices.length;
     const position = card.positions.mask ?? zoneCenter(0, count, MIDI_MAX);
@@ -47,7 +51,7 @@ const mask: FaderSpec<CardFaderContext> = {
       position,
       fill: false,
       text: lampList(litLamps(state)),
-      valueText: `LAMP ${lamp + 1} ${state.active.includes(state.devices[lamp]) ? "ON" : "OFF"}`,
+      valueText: `LAMP ${lamp + 1} ${state.active.includes(state.devices[lamp]) ? 'ON' : 'OFF'}`,
     };
   },
   draw: (input, { state }) => paintMask(input.parentElement!, state),
@@ -58,11 +62,12 @@ const mask: FaderSpec<CardFaderContext> = {
 };
 
 export const cardFaders: FaderSpec<CardFaderContext>[] = [
-  numeric("hue"),
-  numeric("saturation"),
-  numeric("brightness"),
-  numeric("velocity"),
+  numeric('hue'),
+  numeric('saturation'),
+  numeric('brightness'),
+  numeric('velocity'),
   effect,
   mask,
 ];
-export const cardFader = (field: string): FaderSpec<CardFaderContext> | undefined => cardFaders.find((spec) => spec.field === field);
+export const cardFader = (field: string): FaderSpec<CardFaderContext> | undefined =>
+  cardFaders.find((spec) => spec.field === field);

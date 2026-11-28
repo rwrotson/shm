@@ -1,12 +1,12 @@
 // LOG: the last commands like a terminal, newest at the bottom, as many whole rows as fit, and the RTT stats.
-import { effectName } from "../core/effects.ts";
-import { toMidi } from "../core/midi.ts";
-import type { Field, SceneId, ScenePatch } from "../core/types.ts";
-import { onResize } from "../ui/resize.ts";
-import { on } from "../state/events.ts";
-import { sceneNumbers, store } from "../state/store.ts";
-import { lampList, litLamps } from "./mask.ts";
-import { logKeys } from "./parameters.ts";
+import { effectName } from '../core/effects.ts';
+import { toMidi } from '../core/midi.ts';
+import type { Field, SceneId, ScenePatch } from '../core/types.ts';
+import { onResize } from '../ui/resize.ts';
+import { on } from '../state/events.ts';
+import { sceneNumbers, store } from '../state/store.ts';
+import { lampList, litLamps } from './mask.ts';
+import { logKeys } from './parameters.ts';
 
 const LOG_BUFFER = 200;
 const LOG_ROW_HEIGHT = 19;
@@ -20,39 +20,51 @@ export function createLog(list: HTMLOListElement, stats: HTMLElement): void {
   logList = list;
   logStats = stats;
   onResize(list, fitLog);
-  on("sent", ({ id, verb, body, patch, elapsed, error }) => logRow(id, verb, patch ? formatPatch(id, patch) : body!, elapsed, error));
-  on("state", updateStats);
+  on('sent', ({ id, verb, body, patch, elapsed, error }) =>
+    logRow(id, verb, patch ? formatPatch(id, patch) : body!, elapsed, error),
+  );
+  on('state', updateStats);
 }
 
 // Fields in MIDI positions, lamps by number.
 function formatPatch(id: SceneId, patch: ScenePatch): string {
   const state = store.states![id];
-  return (Object.keys(patch) as Field[]).map((key) => {
-    if (key === "power") return `pwr=${patch.power ? 1 : 0}`;
-    if (key === "active") return `mask=${lampList(litLamps({ ...state, active: patch.active! }))}`;
-    if (key === "disabled") return `dis=${lampList(state.devices.flatMap((device, i) => patch.disabled!.includes(device) ? [i + 1] : []))}`;
-    if (key === "effect") return `eff=${effectName(patch.effect ?? null)}`;
-    return `${logKeys[key]}=${Math.round(toMidi(key, patch[key]!))}`;
-  }).join(" ");
+  return (Object.keys(patch) as Field[])
+    .map((key) => {
+      if (key === 'power') return `pwr=${patch.power ? 1 : 0}`;
+      if (key === 'active')
+        return `mask=${lampList(litLamps({ ...state, active: patch.active! }))}`;
+      if (key === 'disabled')
+        return `dis=${lampList(state.devices.flatMap((device, i) => (patch.disabled!.includes(device) ? [i + 1] : [])))}`;
+      if (key === 'effect') return `eff=${effectName(patch.effect ?? null)}`;
+      return `${logKeys[key]}=${Math.round(toMidi(key, patch[key]!))}`;
+    })
+    .join(' ');
 }
 
-function logRow(id: SceneId, verb: string, body: string, elapsed: number, error: string | null): void {
+function logRow(
+  id: SceneId,
+  verb: string,
+  body: string,
+  elapsed: number,
+  error: string | null,
+): void {
   if (!error) {
     roundTrips.push(elapsed);
     if (roundTrips.length > RTT_WINDOW) roundTrips.shift();
   }
-  const row = document.createElement("li");
-  row.classList.toggle("is-error", error !== null);
+  const row = document.createElement('li');
+  row.classList.toggle('is-error', error !== null);
   const cells = [
     new Date().toTimeString().slice(0, 8),
-    error ? "ERR" : verb,
+    error ? 'ERR' : verb,
     sceneNumbers.get(id)!.label,
     error ? `${body} · ${error}` : body,
     `${Math.round(elapsed)} MS`,
   ];
   for (const [index, text] of cells.entries()) {
-    const cell = document.createElement("span");
-    cell.className = ["log-time", "log-verb", "log-scene", "log-body", "log-ms"][index];
+    const cell = document.createElement('span');
+    cell.className = ['log-time', 'log-verb', 'log-scene', 'log-body', 'log-ms'][index];
     cell.textContent = text;
     row.append(cell);
   }
@@ -79,6 +91,6 @@ function updateStats(): void {
   const revision = states ? Math.max(...ids.map((id) => states[id].revision)) : 0;
   const rtt = roundTrips.length
     ? `RTT ${Math.round(roundTrips.reduce((sum, value) => sum + value, 0) / roundTrips.length)} MS · MAX ${Math.round(Math.max(...roundTrips))}`
-    : "RTT —";
-  logStats.textContent = `${rtt} · REV ${String(revision).padStart(4, "0")}`;
+    : 'RTT —';
+  logStats.textContent = `${rtt} · REV ${String(revision).padStart(4, '0')}`;
 }

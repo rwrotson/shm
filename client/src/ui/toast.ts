@@ -10,7 +10,7 @@ export function notify(message: string): void {
   if (!toast) return;
   const element = toast;
   element.textContent = message;
-  element.classList.add("visible");
+  element.classList.add('visible');
   clearTimeout(timer);
-  timer = setTimeout(() => element.classList.remove("visible"), 3500);
+  timer = setTimeout(() => element.classList.remove('visible'), 3500);
 }

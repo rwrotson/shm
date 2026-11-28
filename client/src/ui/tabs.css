@@ -1,7 +1,31 @@
 /* Tabs: separate boxes like the scene number (1px --line-strong frame, 20px, muted caps 4px inside); ui/tabs.ts
    spreads them across the content with whole-pixel gaps of at least 3px. The active one is filled like a lit scene. */
-.scene-tabs { display: flex; height: 20px; }
-.scene-tab { display: inline-flex; flex: none; align-items: flex-start; justify-content: center; height: 20px; padding: 4px 2px 0; border: 1px solid var(--line-strong); border-radius: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.scene-tab:hover { border-color: var(--accent); }
-.scene-tab[aria-pressed=true] { border-color: var(--accent); background: var(--accent); color: var(--display); }
-.scene-tab:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.scene-tabs {
+  display: flex;
+  height: 20px;
+}
+.scene-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: center;
+  height: 20px;
+  padding: 4px 2px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.scene-tab:hover {
+  border-color: var(--accent);
+}
+.scene-tab[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--display);
+}
+.scene-tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}

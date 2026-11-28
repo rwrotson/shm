@@ -1,6 +1,6 @@
 // A tab screen of a scene card: it draws itself into its element and handles its buttons (by data-action).
-import type { Library, SceneConfig, SceneId, SceneState } from "../../core/types.ts";
-import type { CardState } from "../../state/store.ts";
+import type { Library, SceneConfig, SceneId, SceneState } from '../../core/types.ts';
+import type { CardState } from '../../state/store.ts';
 
 export type ScreenContext = {
   id: SceneId;
@@ -22,12 +22,19 @@ export type ScreenModule = {
 };
 
 // Replaces the screen's markup when it changed, keeping focus on the same control.
-export function showMarkup(context: ScreenContext, markup: string, after?: (element: HTMLElement) => void): void {
+export function showMarkup(
+  context: ScreenContext,
+  markup: string,
+  after?: (element: HTMLElement) => void,
+): void {
   const { element, card } = context;
   if (card.markup === markup) return;
-  const focused = element.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+  const focused = element.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.key
+    : undefined;
   element.innerHTML = markup;
   card.markup = markup;
   after?.(element);
-  if (focused) element.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+  if (focused)
+    element.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
 }

@@ -1,8 +1,8 @@
 // Fader row: a label, a right-aligned readout and a bar scale under a transparent range input.
 // Every fader of the panel (scene parameters, MASK, the TIME editor) is built and updated here.
-import { markup } from "./html.ts";
-import { MIDI_MAX } from "../core/midi.ts";
-import { zoneBoundaries } from "../core/scale.ts";
+import { markup } from './html.ts';
+import { MIDI_MAX } from '../core/midi.ts';
+import { zoneBoundaries } from '../core/scale.ts';
 
 export type SliderProps = {
   // Becomes slider-<field>, data-value, data-field and data-key="field:<field>".
@@ -12,12 +12,20 @@ export type SliderProps = {
   scene: string;
   ariaLabel: string;
   max?: number;
-  step?: "any" | number;
+  step?: 'any' | number;
   // Zone ticks over the scale (zoneTicks).
   ticks?: string;
 };
 
-export function sliderRow({ field, label, scene, ariaLabel, max = MIDI_MAX, step = "any", ticks = "" }: SliderProps): string {
+export function sliderRow({
+  field,
+  label,
+  scene,
+  ariaLabel,
+  max = MIDI_MAX,
+  step = 'any',
+  ticks = '',
+}: SliderProps): string {
   return markup`<label class="slider-row slider-${field}"><span class="slider-label">${label}</span>
     <span class="slider-readout"><span class="slider-value" data-value="${field}"></span></span>
     <span class="scale-track" aria-hidden="true"></span>${ticks}
@@ -26,14 +34,17 @@ export function sliderRow({ field, label, scene, ariaLabel, max = MIDI_MAX, step
 
 // Ticks at the boundaries of `count` equal zones; the scale observer places them in the gaps between bars.
 export function zoneTicks(count: number, max = MIDI_MAX): string {
-  return markup`<span class="zone-ticks" data-scale-max="${max}" aria-hidden="true">${
-    zoneBoundaries(count, max)
-      .map((boundary) => markup`<span class="zone-tick" data-boundary="${boundary}"></span>`).join("")
-  }</span>`;
+  return markup`<span class="zone-ticks" data-scale-max="${max}" aria-hidden="true">${zoneBoundaries(
+    count,
+    max,
+  )
+    .map((boundary) => markup`<span class="zone-tick" data-boundary="${boundary}"></span>`)
+    .join('')}</span>`;
 }
 
 // An empty row that keeps the rows of a scene aligned: the bar pattern as a 1px line.
-export const sliderPlaceholder = (): string => markup`<div class="slider-row control-placeholder" aria-hidden="true"></div>`;
+export const sliderPlaceholder = (): string =>
+  markup`<div class="slider-row control-placeholder" aria-hidden="true"></div>`;
 
 type SliderView = {
   position: number;
@@ -44,11 +55,15 @@ type SliderView = {
 };
 
 // Shows a position without moving a fader that is being dragged or keyed.
-function setSliderView(input: HTMLInputElement, { position, text, valueText, fill = true }: SliderView): void {
+function setSliderView(
+  input: HTMLInputElement,
+  { position, text, valueText, fill = true }: SliderView,
+): void {
   if (document.activeElement !== input) input.value = String(position);
-  if (fill) input.parentElement!.style.setProperty("--fill", `${position / Number(input.max) * 100}%`);
-  if (valueText !== undefined) input.setAttribute("aria-valuetext", valueText);
-  input.parentElement!.querySelector<HTMLElement>(".slider-value")!.textContent = text;
+  if (fill)
+    input.parentElement!.style.setProperty('--fill', `${(position / Number(input.max)) * 100}%`);
+  if (valueText !== undefined) input.setAttribute('aria-valuetext', valueText);
+  input.parentElement!.querySelector<HTMLElement>('.slider-value')!.textContent = text;
 }
 
 // A fader of the panel: what it shows for a context and what moving it does. The card faders

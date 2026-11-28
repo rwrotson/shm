@@ -1,13 +1,13 @@
 // A fader moved (pointer or key): a CTRL fader of the card, or a TIME editor fader.
-import { cardFader } from "../features/faders.ts";
-import { screenFaderInput } from "../features/screens/controller.ts";
-import { stepSlider } from "../ui/slider.ts";
-import { cardState, store } from "../state/store.ts";
+import { cardFader } from '../features/faders.ts';
+import { screenFaderInput } from '../features/screens/controller.ts';
+import { stepSlider } from '../ui/slider.ts';
+import { cardState, store } from '../state/store.ts';
 
 export function setSlider(input: HTMLInputElement, position: number): void {
   const id = input.dataset.scene!;
   const field = input.dataset.field!;
-  if (input.closest(".screen-time")) {
+  if (input.closest('.screen-time')) {
     screenFaderInput(id, field, position);
     return;
   }

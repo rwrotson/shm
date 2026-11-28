@@ -1,2 +1,20 @@
-#toast { position: fixed; bottom: 20px; left: 50%; transform: translate(-50%, 16px); max-width: calc(100vw - 24px); padding: 10px 14px; border: 1px solid var(--accent); background: #271914; color: #f2b59e; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
-#toast.visible { opacity: 1; transform: translate(-50%, 0); }
+#toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translate(-50%, 16px);
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  background: #271914;
+  color: #f2b59e;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+#toast.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}

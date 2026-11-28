@@ -1,11 +1,12 @@
 // Shortcut descriptors: one spec gives both the key and its visible mark, so they never drift apart.
-import { checkMarkGlyph, pixelText } from "./pixel-label.ts";
+import { checkMarkGlyph, pixelText } from './pixel-label.ts';
 
 export type ShortcutSpec = { label: string; underlineIndex: number };
 
 export function shortcutCharacter(spec: ShortcutSpec): string {
   const character = spec.label[spec.underlineIndex];
-  if (!character || !/^[A-Z0-9]$/.test(character)) throw new Error(`Invalid shortcut in ${spec.label}`);
+  if (!character || !/^[A-Z0-9]$/.test(character))
+    throw new Error(`Invalid shortcut in ${spec.label}`);
   checkMarkGlyph(character);
   return character;
 }
@@ -30,5 +31,6 @@ export function sceneNumberLabel(spec: ShortcutSpec): string {
 }
 
 export function requireUniqueShortcuts(specs: ShortcutSpec[], group: string): void {
-  if (new Set(specs.map(shortcutCode)).size !== specs.length) throw new Error(`${group} shortcuts must be unique`);
+  if (new Set(specs.map(shortcutCode)).size !== specs.length)
+    throw new Error(`${group} shortcuts must be unique`);
 }

@@ -5,8 +5,12 @@
 // called `html`: deno fmt would reformat such templates as HTML and change the output.)
 
 export const escapeHtml = (value: string): string =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 // Plain text in content position.
 export const text = (value: string): string => escapeHtml(value);
@@ -23,8 +27,8 @@ function quotedValues(strings: TemplateStringsArray): boolean[] {
         if (character === quote) quote = null;
       } else if (inTag) {
         if (character === '"' || character === "'") quote = character;
-        else if (character === ">") inTag = false;
-      } else if (character === "<") inTag = true;
+        else if (character === '>') inTag = false;
+      } else if (character === '<') inTag = true;
     }
     result.push(quote !== null);
   }
@@ -33,10 +37,10 @@ function quotedValues(strings: TemplateStringsArray): boolean[] {
 
 export function markup(strings: TemplateStringsArray, ...values: unknown[]): string {
   let inQuotes = quoted.get(strings);
-  if (!inQuotes) quoted.set(strings, inQuotes = quotedValues(strings));
+  if (!inQuotes) quoted.set(strings, (inQuotes = quotedValues(strings)));
   let result = strings[0];
   values.forEach((value, i) => {
-    const part = Array.isArray(value) ? value.join("") : String(value);
+    const part = Array.isArray(value) ? value.join('') : String(value);
     result += (inQuotes[i] ? escapeHtml(part) : part) + strings[i + 1];
   });
   return result;

@@ -1,8 +1,8 @@
 // Panel data shapes. Scene IDs, names, kinds and devices come from the setup config (GET /api/config);
 // the code knows only kinds.
-export type Effect = "solid" | "rainbow" | "pulse" | "chase" | null;
+export type Effect = 'solid' | 'rainbow' | 'pulse' | 'chase' | null;
 export type SceneId = string;
-export type SceneKind = "strip" | "zigbee";
+export type SceneKind = 'strip' | 'zigbee';
 export type SceneConfig = {
   id: SceneId;
   name: string;
@@ -14,9 +14,10 @@ export type SceneConfig = {
 };
 export type PsuConfig = { rating_ma: number; meter_max_ma: number; scenes: SceneId[] };
 export type SetupConfig = { scenes: SceneConfig[]; psu: PsuConfig | null };
-export type Field = "power" | "hue" | "saturation" | "brightness" | "effect" | "velocity" | "active" | "disabled";
-export type ParameterField = Exclude<Field, "power" | "active" | "disabled">;
-export type NumericField = Exclude<ParameterField, "effect">;
+export type Field =
+  'power' | 'hue' | 'saturation' | 'brightness' | 'effect' | 'velocity' | 'active' | 'disabled';
+export type ParameterField = Exclude<Field, 'power' | 'active' | 'disabled'>;
+export type NumericField = Exclude<ParameterField, 'effect'>;
 export type SceneState = {
   id: SceneId;
   name: string;
@@ -42,13 +43,29 @@ export type SceneState = {
 export type ScenePatch = Partial<Pick<SceneState, Field>>;
 
 // Presets and schedule (the server's library), sent with every state message.
-export type PresetState = { power: boolean; hue: number; saturation: number; brightness: number; effect?: string | null; velocity?: number; active?: string[] };
+export type PresetState = {
+  power: boolean;
+  hue: number;
+  saturation: number;
+  brightness: number;
+  effect?: string | null;
+  velocity?: number;
+  active?: string[];
+};
 export type Preset = { name: string | null; state: PresetState };
 // A schedule entry loads a preset slot or switches the scene off.
 export type Action = { preset: number } | { power: false };
 type Entry = { id: string; time: string; days: number[]; action: Action; enabled: boolean };
-export type Library = { slots: number; presets: Record<string, Record<string, Preset>>; schedule: Record<string, Entry[]> };
+export type Library = {
+  slots: number;
+  presets: Record<string, Record<string, Preset>>;
+  schedule: Record<string, Entry[]>;
+};
 export const EMPTY_LIBRARY: Library = { slots: 8, presets: {}, schedule: {} };
 
 // GET /api/state and every WebSocket message (the API calls scenes "zones").
-export type StateMessage = { zones: Record<SceneId, SceneState>; library?: Library; mqtt_connected: boolean };
+export type StateMessage = {
+  zones: Record<SceneId, SceneState>;
+  library?: Library;
+  mqtt_connected: boolean;
+};

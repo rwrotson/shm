@@ -1,25 +1,149 @@
 /* Fader rows: label, readout and a bar scale with a transparent range input over it (web/ui/slider.ts). */
-.slider-row { display: grid; grid-template-columns: 1fr auto; grid-template-rows: 23px 23px; align-items: end; column-gap: 8px; row-gap: 6px; min-width: 0; cursor: pointer; }
-.slider-row:focus-within { outline: 1px solid var(--accent); outline-offset: 5px; }
-.slider-row input:focus-visible { outline: none; }
-.control-placeholder { cursor: default; }
+.slider-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 23px 23px;
+  align-items: end;
+  column-gap: 8px;
+  row-gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+}
+.slider-row:focus-within {
+  outline: 1px solid var(--accent);
+  outline-offset: 5px;
+}
+.slider-row input:focus-visible {
+  outline: none;
+}
+.control-placeholder {
+  cursor: default;
+}
 /* Empty EFFECT/VELOCITY slot of a Zigbee scene: the bar pattern of the scales (8px on, 3px off) as a 1px line over the bar row. */
-.control-placeholder::before { content: ""; grid-column: 1 / -1; grid-row: 2; align-self: start; width: var(--track-width, 100%); height: 1px; margin-top: 12px;
-  background: repeating-linear-gradient(to right, var(--line) 0 var(--bar), transparent var(--bar) var(--bar-pitch)); }
+.control-placeholder::before {
+  content: '';
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  width: var(--track-width, 100%);
+  height: 1px;
+  margin-top: 12px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--line) 0 var(--bar),
+    transparent var(--bar) var(--bar-pitch)
+  );
+}
 /* 6px from the 23px row top: a whole-pixel position for the 10px label. */
-.slider-label { align-self: start; margin-top: 6px; color: var(--muted); }
-.slider-readout { display: flex; align-items: baseline; justify-content: flex-end; min-width: 0; margin-right: var(--track-rest, 0px); color: var(--bright); font-variant-numeric: tabular-nums; }
-.slider-value { font-size: 23px; line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
-.scale-track, input[type=range] { grid-column: 1 / -1; grid-row: 2; width: var(--track-width, 100%); }
-.scale-track { height: 8px; align-self: start; margin-top: 8px; pointer-events: none; background: linear-gradient(to right, var(--scale-on) 0 var(--fill), var(--bar-off) var(--fill) 100%); -webkit-mask: repeating-linear-gradient(to right, #000 0 var(--bar), transparent var(--bar) var(--bar-pitch)); mask: repeating-linear-gradient(to right, #000 0 var(--bar), transparent var(--bar) var(--bar-pitch)); }
+.slider-label {
+  align-self: start;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.slider-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-right: var(--track-rest, 0px);
+  color: var(--bright);
+  font-variant-numeric: tabular-nums;
+}
+.slider-value {
+  font-size: 23px;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+.scale-track,
+input[type='range'] {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: var(--track-width, 100%);
+}
+.scale-track {
+  height: 8px;
+  align-self: start;
+  margin-top: 8px;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    var(--scale-on) 0 var(--fill),
+    var(--bar-off) var(--fill) 100%
+  );
+  -webkit-mask: repeating-linear-gradient(
+    to right,
+    #000 0 var(--bar),
+    transparent var(--bar) var(--bar-pitch)
+  );
+  mask: repeating-linear-gradient(
+    to right,
+    #000 0 var(--bar),
+    transparent var(--bar) var(--bar-pitch)
+  );
+}
 /* MASK: lit lamps' zones in accent, the others dark (features/mask.ts paintMask); the fader thumb is the lamp cursor. */
-.slider-mask .scale-track { background: var(--mask-fill, var(--bar-off)); }
-.slider-hue .scale-track { background: linear-gradient(to right, #d76d64, #d2ac6a, #8da679, #75a7a9, #858fb8, #bc829d, #d76d64); }
-.zone-ticks { position: relative; grid-column: 1 / -1; grid-row: 2; width: var(--track-width, 100%); height: 23px; pointer-events: none; }
+.slider-mask .scale-track {
+  background: var(--mask-fill, var(--bar-off));
+}
+.slider-hue .scale-track {
+  background: linear-gradient(
+    to right,
+    #d76d64,
+    #d2ac6a,
+    #8da679,
+    #75a7a9,
+    #858fb8,
+    #bc829d,
+    #d76d64
+  );
+}
+.zone-ticks {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: var(--track-width, 100%);
+  height: 23px;
+  pointer-events: none;
+}
 /* left: set by ui/scale-observer.ts (gapTickLefts) to the middle of a gap between bars. */
-.zone-tick { position: absolute; top: 1px; width: 1px; height: 5px; background: var(--muted); }
-input[type=range] { z-index: 1; height: 23px; margin: 0; appearance: none; border-radius: 0; background: transparent; cursor: ew-resize; }
-input[type=range]::-webkit-slider-runnable-track { height: 23px; background: transparent; }
-input[type=range]::-moz-range-track { height: 23px; background: transparent; }
-input[type=range]::-webkit-slider-thumb { width: 7px; height: 18px; margin-top: 2px; appearance: none; border: 1px solid var(--bright); border-radius: 0; background: var(--bright); }
-input[type=range]::-moz-range-thumb { width: 7px; height: 18px; border: 1px solid var(--bright); border-radius: 0; background: var(--bright); }
+.zone-tick {
+  position: absolute;
+  top: 1px;
+  width: 1px;
+  height: 5px;
+  background: var(--muted);
+}
+input[type='range'] {
+  z-index: 1;
+  height: 23px;
+  margin: 0;
+  appearance: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 23px;
+  background: transparent;
+}
+input[type='range']::-moz-range-track {
+  height: 23px;
+  background: transparent;
+}
+input[type='range']::-webkit-slider-thumb {
+  width: 7px;
+  height: 18px;
+  margin-top: 2px;
+  appearance: none;
+  border: 1px solid var(--bright);
+  border-radius: 0;
+  background: var(--bright);
+}
+input[type='range']::-moz-range-thumb {
+  width: 7px;
+  height: 18px;
+  border: 1px solid var(--bright);
+  border-radius: 0;
+  background: var(--bright);
+}

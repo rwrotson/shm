@@ -20,7 +20,9 @@
               <dl></dl>
             </div>
           </details>
-          <div id="connection" class="connection"><span class="status-dot"></span><span>CONNECTING</span></div>
+          <div id="connection" class="connection">
+            <span class="status-dot"></span><span>CONNECTING</span>
+          </div>
         </div>
       </header>
       <main>
@@ -28,10 +30,17 @@
         <section aria-label="Bus" class="bus">
           <div class="psu" id="psu">
             <span class="bus-label"><span class="pixel-label">PSU</span></span>
-            <span class="psu-well"><span class="psu-meter"><span class="psu-track"></span></span></span>
-            <span class="psu-readout"><span class="psu-total">EST 0.00 A</span><span class="psu-split"></span></span>
+            <span class="psu-well"
+              ><span class="psu-meter"><span class="psu-track"></span></span
+            ></span>
+            <span class="psu-readout"
+              ><span class="psu-total">EST 0.00 A</span><span class="psu-split"></span
+            ></span>
           </div>
-          <div class="log-head"><span class="bus-label"><span class="pixel-label">LOG</span></span><span class="log-stats" id="log-stats">RTT — · REV 0000</span></div>
+          <div class="log-head">
+            <span class="bus-label"><span class="pixel-label">LOG</span></span
+            ><span class="log-stats" id="log-stats">RTT — · REV 0000</span>
+          </div>
           <ol class="log" id="log"></ol>
         </section>
       </main>

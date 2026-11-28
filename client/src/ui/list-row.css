@@ -1,29 +1,137 @@
 /* Screen lists: 20px rows framed in 1px --line, caps 4px inside like the scene number; 3px apart. */
-.row-line { display: flex; gap: 3px; min-width: 0; }
-.list-row { display: flex; flex: 1; align-items: flex-start; gap: 8px; min-width: 0; height: 20px; padding: 4px 4px 0; border: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); text-align: left; }
-button.list-row { cursor: pointer; }
-button.list-row:hover:not(:disabled) { border-color: var(--accent); }
-.list-row:focus-visible, .day-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
-.row-button { flex: none; }
-.row-index { flex: none; }
-.row-name { flex: 1; min-width: 0; overflow: hidden; }
-.row-value { flex: none; margin-left: auto; }
-.row-time { flex: none; }
-.row-days { display: flex; flex: none; gap: 4px; color: var(--line-strong); }
-.row-days .is-on { color: var(--bright); }
+.row-line {
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+}
+.list-row {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  height: 20px;
+  padding: 4px 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+}
+button.list-row {
+  cursor: pointer;
+}
+button.list-row:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.list-row:focus-visible,
+.day-toggle:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.row-button {
+  flex: none;
+}
+.row-index {
+  flex: none;
+}
+.row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.row-value {
+  flex: none;
+  margin-left: auto;
+}
+.row-time {
+  flex: none;
+}
+.row-days {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  color: var(--line-strong);
+}
+.row-days .is-on {
+  color: var(--bright);
+}
 /* A 10px colour square on the caps rows. */
-.row-swatch { flex: none; width: 10px; height: 10px; margin-left: auto; background: var(--swatch); }
-.slot-row.is-filled, .device-row:not(.is-disabled), .entry-row:not(.is-disabled), .add-row { color: var(--bright); }
-.slot-row.is-empty { color: var(--line-strong); }
-.slot-row.is-loaded { border-color: var(--accent); background: var(--accent); color: var(--display); }
-.slot-row.is-armed { border-color: var(--accent); color: var(--accent); }
-.device-row.is-disabled, .entry-row.is-disabled { color: var(--line-strong); }
-.device-row.is-static { color: var(--muted); }
-.name-row { flex: none; cursor: text; }
-.name-input { flex: 1; min-width: 0; height: 10px; padding: 0; border: 0; outline: none; background: transparent; color: var(--bright); font-family: "Silkscreen", monospace; font-size: 16px; line-height: .5625; text-transform: uppercase; -webkit-font-smoothing: none; }
-.name-input::placeholder { color: var(--line-strong); }
-.name-row:focus-within { border-color: var(--accent); }
+.row-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-left: auto;
+  background: var(--swatch);
+}
+.slot-row.is-filled,
+.device-row:not(.is-disabled),
+.entry-row:not(.is-disabled),
+.add-row {
+  color: var(--bright);
+}
+.slot-row.is-empty {
+  color: var(--line-strong);
+}
+.slot-row.is-loaded {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--display);
+}
+.slot-row.is-armed {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.device-row.is-disabled,
+.entry-row.is-disabled {
+  color: var(--line-strong);
+}
+.device-row.is-static {
+  color: var(--muted);
+}
+.name-row {
+  flex: none;
+  cursor: text;
+}
+.name-input {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--bright);
+  font-family: 'Silkscreen', monospace;
+  font-size: 16px;
+  line-height: 0.5625;
+  text-transform: uppercase;
+  -webkit-font-smoothing: none;
+}
+.name-input::placeholder {
+  color: var(--line-strong);
+}
+.name-row:focus-within {
+  border-color: var(--accent);
+}
 /* Fixed 30px cells: every Silkscreen advance is even, so (28 − width) / 2 centres each letter on a whole pixel. */
-.day-toggle { display: flex; justify-content: center; flex: none; width: 30px; height: 20px; padding: 4px 0 0; border: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--line-strong); cursor: pointer; }
-.day-toggle[aria-pressed=true] { border-color: var(--line-strong); color: var(--bright); }
-.button-line .row-button { padding: 4px 6px 0; }
+.day-toggle {
+  display: flex;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 20px;
+  padding: 4px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--line-strong);
+  cursor: pointer;
+}
+.day-toggle[aria-pressed='true'] {
+  border-color: var(--line-strong);
+  color: var(--bright);
+}
+.button-line .row-button {
+  padding: 4px 6px 0;
+}

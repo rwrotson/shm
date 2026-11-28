@@ -10,6 +10,7 @@ export default {
     'at-rule-empty-line-before': null,
     'rule-empty-line-before': null,
     'custom-property-empty-line-before': null,
+    'declaration-empty-line-before': null,
     // Attribute selectors and font names keep the quotes the markup and fonts use.
     'selector-attribute-quotes': null,
     'font-family-name-quotes': null,

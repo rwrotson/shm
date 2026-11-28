@@ -1,4 +1,15 @@
 /* Status dots: the page connection and each scene; an offline scene's dot is the accent. */
-.status-dot, .device-dot { display: inline-block; width: 7px; height: 7px; flex: none; background: var(--muted); }
-.device-dot { background: var(--text); }
-.is-offline .device-dot { background: var(--accent); }
+.status-dot,
+.device-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--muted);
+}
+.device-dot {
+  background: var(--text);
+}
+.is-offline .device-dot {
+  background: var(--accent);
+}

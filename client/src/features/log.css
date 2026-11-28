@@ -1,18 +1,72 @@
-.log-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 11px 0; }
-.log-stats { color: var(--muted); white-space: nowrap; }
-.log { position: relative; display: grid; flex: 1; contain: size; align-content: start; min-height: calc(6 * 19px + 16px); margin: 0; padding: 8px 11px; overflow: hidden; list-style: none; }
-.log li { display: grid; grid-template-columns: 1ch 9ch 6ch 3ch minmax(0, 1fr) auto; gap: 10px; height: 19px; align-items: center; color: var(--muted); }
-.log li:last-child { color: var(--text); }
-.log li[hidden] { display: none; }
-.log li::before { content: ">"; }
-.log:empty::before { content: "> IDLE"; color: var(--line-strong); }
-.log li:last-child::before { color: var(--accent); }
-.log li.is-error { color: var(--accent); }
-.log-body { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.log-ms { color: var(--bright); text-align: right; font-variant-numeric: tabular-nums; }
-.log li:not(:last-child) .log-ms { color: inherit; }
+.log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 11px 0;
+}
+.log-stats {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.log {
+  position: relative;
+  display: grid;
+  flex: 1;
+  contain: size;
+  align-content: start;
+  min-height: calc(6 * 19px + 16px);
+  margin: 0;
+  padding: 8px 11px;
+  overflow: hidden;
+  list-style: none;
+}
+.log li {
+  display: grid;
+  grid-template-columns: 1ch 9ch 6ch 3ch minmax(0, 1fr) auto;
+  gap: 10px;
+  height: 19px;
+  align-items: center;
+  color: var(--muted);
+}
+.log li:last-child {
+  color: var(--text);
+}
+.log li[hidden] {
+  display: none;
+}
+.log li::before {
+  content: '>';
+}
+.log:empty::before {
+  content: '> IDLE';
+  color: var(--line-strong);
+}
+.log li:last-child::before {
+  color: var(--accent);
+}
+.log li.is-error {
+  color: var(--accent);
+}
+.log-body {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-ms {
+  color: var(--bright);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.log li:not(:last-child) .log-ms {
+  color: inherit;
+}
 
 @media (max-width: 620px) {
-  .log li { grid-template-columns: 1ch 6ch 3ch minmax(0, 1fr) auto; }
-  .log-time { display: none; }
+  .log li {
+    grid-template-columns: 1ch 6ch 3ch minmax(0, 1fr) auto;
+  }
+  .log-time {
+    display: none;
+  }
 }

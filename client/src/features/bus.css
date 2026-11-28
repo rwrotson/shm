@@ -1,7 +1,21 @@
 /* The bus under the scenes: PSU and LOG share its frame and the scene-number style labels. */
-.bus { display: flex; flex: 1; flex-direction: column; border: 1px solid var(--line-strong); border-top: 0; background: var(--surface); }
+.bus {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-top: 0;
+  background: var(--surface);
+}
 /* PSU and LOG labels in the scene-number style: 1px --line-strong frame, 20px tall, muted 16px Silkscreen caps
    4px from the frame on every side (2px padding + the glyphs' own 2px). The 20px label and the 8px meter both
    centre on whole pixels in the 44px row. */
-.bus-label { display: inline-flex; align-items: flex-start; justify-content: center; height: 20px; padding: 4px 2px 0;
-  border: 1px solid var(--line-strong); color: var(--muted); }
+.bus-label {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  height: 20px;
+  padding: 4px 2px 0;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+}

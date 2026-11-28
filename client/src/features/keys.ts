@@ -2,16 +2,27 @@
 // card scope gets keys inside a scene card first; the global scope then gets every key on the page.
 // Bindings with `help` are the rows of the KEYS menu, in `help.rank` order, so the menu always lists
 // the keys that work.
-import type { SceneId } from "../core/types.ts";
-import { shortcutCharacter, shortcutCode } from "../ui/shortcut.ts";
-import { changeScene, firstOfKind, isDynamic, sceneNumbers, store } from "../state/store.ts";
-import type { Keymap } from "./keymap.ts";
-import { toggleLamp } from "./mask.ts";
-import { keymapShortcut, maskShortcut, parameterByCode, parameterOrder, parameterShortcuts } from "./parameters.ts";
-import { cardView, cardViews } from "./scene-card.ts";
-import { screenAction, screenEscape } from "./screens/controller.ts";
+import type { SceneId } from '../core/types.ts';
+import { shortcutCharacter, shortcutCode } from '../ui/shortcut.ts';
+import { changeScene, firstOfKind, isDynamic, sceneNumbers, store } from '../state/store.ts';
+import type { Keymap } from './keymap.ts';
+import { toggleLamp } from './mask.ts';
+import {
+  keymapShortcut,
+  maskShortcut,
+  parameterByCode,
+  parameterOrder,
+  parameterShortcuts,
+} from './parameters.ts';
+import { cardView, cardViews } from './scene-card.ts';
+import { screenAction, screenEscape } from './screens/controller.ts';
 
-export type KeyContext = { event: KeyboardEvent; target: HTMLElement; keymap: Keymap; adjust(input: HTMLInputElement, step: number): void };
+export type KeyContext = {
+  event: KeyboardEvent;
+  target: HTMLElement;
+  keymap: Keymap;
+  adjust(input: HTMLInputElement, step: number): void;
+};
 export type Binding = {
   // A matching binding gets the key; later bindings of its scope do not.
   match(context: KeyContext): boolean;
@@ -19,39 +30,50 @@ export type Binding = {
   help?: { rank: number; key: () => string; label: string };
 };
 
-const NAVIGABLE = "button.power, input[type=range], .screen button, .name-input, .scene-tab";
-const isRange = (target: HTMLElement): target is HTMLInputElement => target instanceof HTMLInputElement && target.type === "range";
-const noCommand = ({ altKey, ctrlKey, metaKey }: KeyboardEvent): boolean => !altKey && !ctrlKey && !metaKey;
+const NAVIGABLE = 'button.power, input[type=range], .screen button, .name-input, .scene-tab';
+const isRange = (target: HTMLElement): target is HTMLInputElement =>
+  target instanceof HTMLInputElement && target.type === 'range';
+const noCommand = ({ altKey, ctrlKey, metaKey }: KeyboardEvent): boolean =>
+  !altKey && !ctrlKey && !metaKey;
 const plain = (event: KeyboardEvent): boolean => noCommand(event) && !event.shiftKey;
 const isKey = (event: KeyboardEvent, ...keys: string[]): boolean => keys.includes(event.key);
-const sceneOf = (target: HTMLElement): SceneId | undefined => target.closest<HTMLElement>(".scene-card")?.dataset.scene;
+const sceneOf = (target: HTMLElement): SceneId | undefined =>
+  target.closest<HTMLElement>('.scene-card')?.dataset.scene;
 
 // Keyboard order in a card: power, the active screen's controls, the tabs.
 function focusables(element: HTMLElement): HTMLElement[] {
-  return [...element.querySelectorAll<HTMLElement>(
-    "button.power, .screen.is-active input:not(:disabled), .screen.is-active button:not(:disabled), .scene-tab",
-  )];
+  return [
+    ...element.querySelectorAll<HTMLElement>(
+      'button.power, .screen.is-active input:not(:disabled), .screen.is-active button:not(:disabled), .scene-tab',
+    ),
+  ];
 }
 
 // The same control in the next scene, or else the control in the same CTRL row (MASK ↔ EFFECT), or the same position.
 function moveAcross({ event, target }: KeyContext): void {
   event.preventDefault();
   const { ids } = store;
-  const nextId = ids[ids.indexOf(sceneOf(target)!) + (event.key === "ArrowRight" ? 1 : -1)];
+  const nextId = ids[ids.indexOf(sceneOf(target)!) + (event.key === 'ArrowRight' ? 1 : -1)];
   if (!nextId) return;
-  const current = target.closest<HTMLElement>(".scene-card")!;
+  const current = target.closest<HTMLElement>('.scene-card')!;
   const nextCard = cardView(nextId).element;
-  const rows = (element: HTMLElement) => [...element.querySelectorAll<HTMLElement>(".controls > .slider-row")];
-  const row = rows(current).indexOf(target.closest<HTMLElement>(".slider-row")!);
+  const rows = (element: HTMLElement) => [
+    ...element.querySelectorAll<HTMLElement>('.controls > .slider-row'),
+  ];
+  const row = rows(current).indexOf(target.closest<HTMLElement>('.slider-row')!);
   const others = focusables(nextCard);
-  const next = others.find((control) => control.dataset.key === target.dataset.key) ??
-    (row >= 0 && nextCard.querySelector(".controls.is-active") ? rows(nextCard)[row]?.querySelector<HTMLElement>("input[type=range]") : undefined) ??
+  const next =
+    others.find((control) => control.dataset.key === target.dataset.key) ??
+    (row >= 0 && nextCard.querySelector('.controls.is-active')
+      ? rows(nextCard)[row]?.querySelector<HTMLElement>('input[type=range]')
+      : undefined) ??
     others[Math.min(focusables(current).indexOf(target), others.length - 1)];
   next?.focus({ preventScroll: true });
 }
 
-const ADJUST_KEYS = ["+", "=", "-"];
-const isAdjust = (event: KeyboardEvent): boolean => ADJUST_KEYS.includes(event.key) || event.code === "NumpadAdd" || event.code === "NumpadSubtract";
+const ADJUST_KEYS = ['+', '=', '-'];
+const isAdjust = (event: KeyboardEvent): boolean =>
+  ADJUST_KEYS.includes(event.key) || event.code === 'NumpadAdd' || event.code === 'NumpadSubtract';
 
 export const cardKeys: Binding[] = [
   {
@@ -59,21 +81,29 @@ export const cardKeys: Binding[] = [
     // eslint-disable-next-line @typescript-eslint/unbound-method -- `adjust` is a plain function of the key context, not a method
     run: ({ event, target, adjust }) => {
       event.preventDefault();
-      adjust(target as HTMLInputElement, event.key === "+" || event.key === "=" || event.code === "NumpadAdd" ? 1 : -1);
+      adjust(
+        target as HTMLInputElement,
+        event.key === '+' || event.key === '=' || event.code === 'NumpadAdd' ? 1 : -1,
+      );
     },
-    help: { rank: 13, key: () => "= + −", label: "ADJUST" },
+    help: { rank: 13, key: () => '= + −', label: 'ADJUST' },
   },
   {
-    match: ({ event, target }) => target instanceof HTMLInputElement && target.dataset.field === "mask" && event.key === "Enter" && plain(event),
+    match: ({ event, target }) =>
+      target instanceof HTMLInputElement &&
+      target.dataset.field === 'mask' &&
+      event.key === 'Enter' &&
+      plain(event),
     run: ({ event, target }) => {
       event.preventDefault();
       toggleLamp(target.dataset.scene!, (target as HTMLInputElement).valueAsNumber);
     },
-    help: { rank: 9, key: () => "ENTER", label: "LAMP IN MASK" },
+    help: { rank: 9, key: () => 'ENTER', label: 'LAMP IN MASK' },
   },
   // Esc leaves the TIME editor, then any screen for CTRL.
   {
-    match: ({ event, target }) => !!sceneOf(target) && event.key === "Escape" && !!target.closest(".screen:not(.controls)"),
+    match: ({ event, target }) =>
+      !!sceneOf(target) && event.key === 'Escape' && !!target.closest('.screen:not(.controls)'),
     run: ({ event, target }) => {
       event.preventDefault();
       screenEscape(sceneOf(target)!);
@@ -81,7 +111,11 @@ export const cardKeys: Binding[] = [
   },
   // Delete or Backspace on a filled SAVE slot asks to delete it.
   {
-    match: ({ event, target }) => !!sceneOf(target) && plain(event) && isKey(event, "Delete", "Backspace") && target.matches('[data-action="save"]'),
+    match: ({ event, target }) =>
+      !!sceneOf(target) &&
+      plain(event) &&
+      isKey(event, 'Delete', 'Backspace') &&
+      target.matches('[data-action="save"]'),
     run: ({ event, target }) => {
       const remove = target.parentElement!.querySelector<HTMLElement>('[data-action="delete"]');
       if (!remove) return;
@@ -90,70 +124,89 @@ export const cardKeys: Binding[] = [
     },
   },
   {
-    match: ({ event, target }) => target.matches(NAVIGABLE) && plain(event) && isKey(event, "ArrowDown", "ArrowUp"),
+    match: ({ event, target }) =>
+      target.matches(NAVIGABLE) && plain(event) && isKey(event, 'ArrowDown', 'ArrowUp'),
     run: ({ event, target }) => {
-      const controls = focusables(target.closest<HTMLElement>(".scene-card")!);
-      const next = controls[controls.indexOf(target) + (event.key === "ArrowDown" ? 1 : -1)];
+      const controls = focusables(target.closest<HTMLElement>('.scene-card')!);
+      const next = controls[controls.indexOf(target) + (event.key === 'ArrowDown' ? 1 : -1)];
       event.preventDefault();
       next?.focus({ preventScroll: true });
     },
-    help: { rank: 10, key: () => "↑ ↓", label: "PARAMETER" },
+    help: { rank: 10, key: () => '↑ ↓', label: 'PARAMETER' },
   },
   {
     match: ({ event, target }) =>
-      target.matches(NAVIGABLE) && !target.matches(".name-input") && isKey(event, "ArrowLeft", "ArrowRight") &&
-      noCommand(event) && event.shiftKey,
+      target.matches(NAVIGABLE) &&
+      !target.matches('.name-input') &&
+      isKey(event, 'ArrowLeft', 'ArrowRight') &&
+      noCommand(event) &&
+      event.shiftKey,
     // eslint-disable-next-line @typescript-eslint/unbound-method -- `adjust` is a plain function of the key context, not a method
     run: ({ event, target, adjust }) => {
       if (!isRange(target)) return;
       event.preventDefault();
-      adjust(target, event.key === "ArrowRight" ? 1 : -1);
+      adjust(target, event.key === 'ArrowRight' ? 1 : -1);
     },
-    help: { rank: 12, key: () => "SHIFT + ← →", label: "ADJUST" },
+    help: { rank: 12, key: () => 'SHIFT + ← →', label: 'ADJUST' },
   },
   {
-    match: ({ event, target }) => target.matches(NAVIGABLE) && !target.matches(".name-input") && isKey(event, "ArrowLeft", "ArrowRight") && plain(event),
+    match: ({ event, target }) =>
+      target.matches(NAVIGABLE) &&
+      !target.matches('.name-input') &&
+      isKey(event, 'ArrowLeft', 'ArrowRight') &&
+      plain(event),
     run: moveAcross,
-    help: { rank: 11, key: () => "← →", label: "SCENE / SAME PARAMETER" },
+    help: { rank: 11, key: () => '← →', label: 'SCENE / SAME PARAMETER' },
   },
 ];
 
 // Moves focus to a control and closes the KEYS menu.
-function focusControl(control: HTMLElement | null | undefined, { event, keymap }: KeyContext): void {
+function focusControl(
+  control: HTMLElement | null | undefined,
+  { event, keymap }: KeyContext,
+): void {
   if (!control) return;
   event.preventDefault();
   keymap.menu.open = false;
   control.focus({ preventScroll: true });
 }
 
-const fader = (id: SceneId | null | undefined, field: string) => id ? cardViews.get(id)?.faders.get(field) : undefined;
-const sceneByCode = (code: string): SceneId | undefined => store.ids.find((id) => shortcutCode(sceneNumbers.get(id)!) === code);
+const fader = (id: SceneId | null | undefined, field: string) =>
+  id ? cardViews.get(id)?.faders.get(field) : undefined;
+const sceneByCode = (code: string): SceneId | undefined =>
+  store.ids.find((id) => shortcutCode(sceneNumbers.get(id)!) === code);
 const isTextInput = (target: HTMLElement): boolean =>
-  (target instanceof HTMLInputElement && target.type !== "range") ||
-  target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement || target.isContentEditable;
+  (target instanceof HTMLInputElement && target.type !== 'range') ||
+  target instanceof HTMLSelectElement ||
+  target instanceof HTMLTextAreaElement ||
+  target.isContentEditable;
 
 export const globalKeys: Binding[] = [
   // Shortcuts never take keys with command modifiers or while composing text.
   { match: ({ event }) => !noCommand(event) || event.isComposing, run: () => undefined },
   {
-    match: ({ event, keymap }) => event.key === "Escape" && keymap.menu.open,
+    match: ({ event, keymap }) => event.key === 'Escape' && keymap.menu.open,
     run: ({ event, keymap }) => {
       event.preventDefault();
       keymap.menu.open = false;
       keymap.toggle.focus({ preventScroll: true });
     },
-    help: { rank: 14, key: () => "ESC", label: "CLOSE" },
+    help: { rank: 14, key: () => 'ESC', label: 'CLOSE' },
   },
   // Text fields keep their keys.
   { match: ({ target }) => isTextInput(target), run: () => undefined },
   {
-    match: ({ event }) => event.code === shortcutCode(keymapShortcut) || event.key === "?",
+    match: ({ event }) => event.code === shortcutCode(keymapShortcut) || event.key === '?',
     run: ({ event, keymap }) => {
       event.preventDefault();
       keymap.menu.open = !keymap.menu.open;
       keymap.toggle.focus({ preventScroll: true });
     },
-    help: { rank: 0, key: () => `${shortcutCharacter(keymapShortcut)} / ?`, label: keymapShortcut.label },
+    help: {
+      rank: 0,
+      key: () => `${shortcutCharacter(keymapShortcut)} / ?`,
+      label: keymapShortcut.label,
+    },
   },
   // Scene numbers 1–9 focus the scene's power box.
   {
@@ -161,7 +214,7 @@ export const globalKeys: Binding[] = [
     run: (context) => focusControl(cardViews.get(sceneByCode(context.event.code)!)?.power, context),
     help: {
       rank: 1,
-      label: "SCENE",
+      label: 'SCENE',
       key: () => {
         const first = shortcutCharacter(sceneNumbers.get(store.ids[0])!);
         const last = shortcutCharacter(sceneNumbers.get(store.ids.at(-1)!)!);
@@ -170,21 +223,24 @@ export const globalKeys: Binding[] = [
     },
   },
   {
-    match: ({ event }) => event.code === "Space",
+    match: ({ event }) => event.code === 'Space',
     run: ({ event, target }) => {
       const id = store.selectedSceneId;
-      if (event.repeat || !id || target.closest("button, summary")) return;
+      if (event.repeat || !id || target.closest('button, summary')) return;
       event.preventDefault();
       if (store.states) changeScene(id, { power: !store.states[id].power });
     },
-    help: { rank: 2, key: () => "SPACE", label: "POWER" },
+    help: { rank: 2, key: () => 'SPACE', label: 'POWER' },
   },
   // MASK: the selected Zigbee scene's, else the first one's.
   {
     match: ({ event }) => event.code === shortcutCode(maskShortcut),
     run: (context) => {
       const selected = store.selectedSceneId;
-      focusControl(fader(selected && !isDynamic(selected) ? selected : firstOfKind("zigbee"), "mask"), context);
+      focusControl(
+        fader(selected && !isDynamic(selected) ? selected : firstOfKind('zigbee'), 'mask'),
+        context,
+      );
     },
     help: { rank: 8, key: () => shortcutCharacter(maskShortcut), label: maskShortcut.label },
   },
@@ -193,15 +249,26 @@ export const globalKeys: Binding[] = [
     match: ({ event }) => parameterByCode.get(event.code) === field,
     run: (context) => {
       const selected = store.selectedSceneId;
-      const id = field === "effect" || field === "velocity" ? selected && isDynamic(selected) ? selected : firstOfKind("strip") : selected ?? store.ids[0];
+      const id =
+        field === 'effect' || field === 'velocity'
+          ? selected && isDynamic(selected)
+            ? selected
+            : firstOfKind('strip')
+          : (selected ?? store.ids[0]);
       focusControl(fader(id, field), context);
     },
-    help: { rank: 3 + i, key: () => shortcutCharacter(parameterShortcuts[field]), label: parameterShortcuts[field].label },
+    help: {
+      rank: 3 + i,
+      key: () => shortcutCharacter(parameterShortcuts[field]),
+      label: parameterShortcuts[field].label,
+    },
   })),
 ];
 
 // The KEYS menu rows: key and label.
 export function keyHelp(): { key: string; label: string }[] {
-  return [...cardKeys, ...globalKeys].flatMap((binding) => binding.help ? [binding.help] : [])
-    .sort((a, b) => a.rank - b.rank).map((help) => ({ key: help.key(), label: help.label }));
+  return [...cardKeys, ...globalKeys]
+    .flatMap((binding) => (binding.help ? [binding.help] : []))
+    .sort((a, b) => a.rank - b.rank)
+    .map((help) => ({ key: help.key(), label: help.label }));
 }

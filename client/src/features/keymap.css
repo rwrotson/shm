@@ -1,15 +1,77 @@
 /* KEYS: the header toggle with its K keycap and the keyboard help panel. */
-kbd { min-width: 23px; padding: 4px 5px 3px; border: 1px solid var(--line-strong); color: var(--text); text-align: center; }
-.keymap { position: relative; z-index: 5; }
-.keymap summary { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; list-style: none; white-space: nowrap; }
-.keymap summary::-webkit-details-marker { display: none; }
+kbd {
+  min-width: 23px;
+  padding: 4px 5px 3px;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  text-align: center;
+}
+.keymap {
+  position: relative;
+  z-index: 5;
+}
+.keymap summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+.keymap summary::-webkit-details-marker {
+  display: none;
+}
 /* Keycap for K: 14×16, 1px frame with a 2px bottom edge; the K cell (12px) fills the inside and its caps share KEYS's rows. */
-.key-icon { display: flex; align-items: flex-start; justify-content: center; width: 14px; height: 16px; flex: none; padding-top: 2px; border: 1px solid currentColor; border-bottom-width: 2px; }
-.keymap summary:hover, .keymap[open] summary { color: var(--bright); }
-.keymap summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.keymap-panel { position: absolute; top: calc(100% + 13px); right: 0; width: 260px; padding: 14px; border: 1px solid var(--line-strong); background: var(--display); box-shadow: 8px 8px 0 #0008; }
-.keymap-title { padding-bottom: 10px; border-bottom: 1px solid var(--line); color: var(--bright); }
-.keymap dl { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 12px; margin: 12px 0 0; }
-.keymap dt, .keymap dd { margin: 0; }
-.keymap dt kbd { display: inline-block; white-space: nowrap; }
-.keymap dd { color: var(--muted); }
+.key-icon {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 14px;
+  height: 16px;
+  flex: none;
+  padding-top: 2px;
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+}
+.keymap summary:hover,
+.keymap[open] summary {
+  color: var(--bright);
+}
+.keymap summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.keymap-panel {
+  position: absolute;
+  top: calc(100% + 13px);
+  right: 0;
+  width: 260px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--display);
+  box-shadow: 8px 8px 0 #0008;
+}
+.keymap-title {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--bright);
+}
+.keymap dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 12px 0 0;
+}
+.keymap dt,
+.keymap dd {
+  margin: 0;
+}
+.keymap dt kbd {
+  display: inline-block;
+  white-space: nowrap;
+}
+.keymap dd {
+  color: var(--muted);
+}

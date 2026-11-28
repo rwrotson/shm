@@ -9,15 +9,22 @@ import {
   type ScenePatch,
   type SceneState,
   type SetupConfig,
-} from "../core/types.ts";
-import { requireUniqueShortcuts, type ShortcutSpec } from "../ui/shortcut.ts";
-import { emit } from "./events.ts";
+} from '../core/types.ts';
+import { requireUniqueShortcuts, type ShortcutSpec } from '../ui/shortcut.ts';
+import { emit } from './events.ts';
 
-export type ScreenName = "ctrl" | "save" | "load" | "conf" | "time";
+export type ScreenName = 'ctrl' | 'save' | 'load' | 'conf' | 'time';
 // A pending second press: overwrite or delete a slot.
-export type Armed = { action: "save" | "delete"; slot: number } | null;
+export type Armed = { action: 'save' | 'delete'; slot: number } | null;
 // The TIME entry being edited.
-export type Draft = { id: string | null; hour: number; minute: number; days: number[]; action: Action; enabled: boolean };
+export type Draft = {
+  id: string | null;
+  hour: number;
+  minute: number;
+  days: number[];
+  action: Action;
+  enabled: boolean;
+};
 
 // Client-side state of one scene card.
 export type CardState = {
@@ -55,13 +62,22 @@ export const localEdit = new Map<string, number>();
 const cards = new Map<SceneId, CardState>();
 
 // Strip scenes take effects and Velocity; Zigbee scenes have MASK.
-export const isDynamic = (id: SceneId): boolean => scenes.get(id)?.kind === "strip";
-export const firstOfKind = (kind: SceneKind): SceneId | undefined => store.ids.find((id) => scenes.get(id)!.kind === kind);
+export const isDynamic = (id: SceneId): boolean => scenes.get(id)?.kind === 'strip';
+export const firstOfKind = (kind: SceneKind): SceneId | undefined =>
+  store.ids.find((id) => scenes.get(id)!.kind === kind);
 
 export function cardState(id: SceneId): CardState {
   let card = cards.get(id);
   if (!card) {
-    card = { screen: "ctrl", positions: {}, armed: null, armTimer: 0, draft: null, saveName: "", markup: null };
+    card = {
+      screen: 'ctrl',
+      positions: {},
+      armed: null,
+      armTimer: 0,
+      draft: null,
+      saveName: '',
+      markup: null,
+    };
     cards.set(id, card);
   }
   return card;
@@ -75,7 +91,10 @@ export function applySetupConfig(config: SetupConfig): void {
     sceneNumbers.set(scene.id, { label: `0${i + 1}`, underlineIndex: 1 });
     names.set(scene.id, scene.name.toUpperCase());
   });
-  requireUniqueShortcuts(store.ids.map((id) => sceneNumbers.get(id)!), "Scene");
+  requireUniqueShortcuts(
+    store.ids.map((id) => sceneNumbers.get(id)!),
+    'Scene',
+  );
 }
 
 // A change made here: shown at once and sent to the light server.
@@ -83,9 +102,9 @@ export function changeScene(id: SceneId, patch: ScenePatch): void {
   if (!store.states) return;
   Object.assign(store.states[id], patch);
   for (const key of Object.keys(patch)) localEdit.set(`${id}:${key}`, Date.now());
-  emit("scene", id);
-  emit("patch", { id, patch });
+  emit('scene', id);
+  emit('patch', { id, patch });
 }
 
 // Only the card's UI state changed (a fader position): drawn, not sent.
-export const touchScene = (id: SceneId): void => emit("scene", id);
+export const touchScene = (id: SceneId): void => emit('scene', id);

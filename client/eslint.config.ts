@@ -47,7 +47,9 @@ export default defineConfig(
     languageOptions: { globals: globals.browser },
     plugins: { 'import-x': importX },
     settings: {
-      'import-x/resolver-next': [createTypeScriptImportResolver({ project: './tsconfig.app.json' })],
+      'import-x/resolver-next': [
+        createTypeScriptImportResolver({ project: './tsconfig.app.json' }),
+      ],
     },
     rules: {
       'import-x/no-cycle': 'error',
