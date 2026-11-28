@@ -1,0 +1,41 @@
+# Test setup: the shape of a real home (two strip scenes, three Zigbee scenes of 5/3/3 lamps) with
+# abstract IDs and names, so tests never depend on the user's config/setup.toml.
+# Names: a long one, a medium one and short ones, so narrow headers both squeeze and truncate.
+
+[psu]
+rating_ma = 10000
+meter_max_ma = 12000
+scenes = ["strip_a", "strip_b"]
+
+[[scenes]]
+id = "strip_a"
+name = "Strip Alpha"
+kind = "strip"
+current_limit_ma = 8000
+strips = [{ id = "strip_a_1", leds = 432 }]
+
+[[scenes]]
+id = "strip_b"
+name = "Strip Bravo"
+kind = "strip"
+topic = "test/strip/bravo"
+strips = [{ id = "strip_b_1", leds = 300 }, { id = "strip_b_2", leds = 300 }]
+
+[[scenes]]
+id = "zigbee_a"
+name = "Zigbee Alpha"
+kind = "zigbee"
+group = "group_a"
+lamps = ["zigbee_a_1", "zigbee_a_2", "zigbee_a_3", "zigbee_a_4", "zigbee_a_5"]
+
+[[scenes]]
+id = "zigbee_b"
+name = "Zigbee Bx"
+kind = "zigbee"
+lamps = ["zigbee_b_1", "zigbee_b_2", "zigbee_b_3"]
+
+[[scenes]]
+id = "zigbee_c"
+name = "ZB C"
+kind = "zigbee"
+lamps = ["zigbee_c_1", "zigbee_c_2", "zigbee_c_3"]

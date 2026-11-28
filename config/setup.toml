@@ -1,0 +1,49 @@
+# SHM Lights setup: the scenes of this home, their devices and the strip power supply.
+# The code knows only scene kinds; everything specific to this setup lives here.
+# Restart the API (and the strip agent) after editing. SHM_CONFIG points to another file.
+#
+# Scenes are listed in panel order; the panel numbers them 1–9.
+#   id    API path, MQTT topics and panel key: lowercase letters, digits and _
+#   name  shown in the panel
+#   kind  "strip"  — addressable LED strips: effects, Velocity, current estimate
+#         "zigbee" — a Zigbee2MQTT group: per-lamp MASK
+
+[psu]
+rating_ma = 60000              # supply rating (5 V 60 A, 300 W); the meter shows OVER above it
+meter_max_ma = 72000           # meter full scale
+scenes = ["line", "garland"]   # strip scenes fed by this supply
+
+[[scenes]]
+id = "line"
+name = "Line"
+kind = "strip"
+# topic = "shm/strip/line"     # default shm/strip/<id>; the agent reads <topic>/set, reports <topic>/state
+current_limit_ma = 20000       # the strip agent's current limiter; line + garland ≤ 40 A, what the generic 60 A supply is trusted with
+strips = [{ id = "strip_1", leds = 432 }]
+
+[[scenes]]
+id = "garland"
+name = "Garland"
+kind = "strip"
+current_limit_ma = 20000
+strips = [{ id = "strip_2", leds = 300 }, { id = "strip_3", leds = 300 }]
+
+[[scenes]]
+id = "main"
+name = "Main"
+kind = "zigbee"
+# group = "main"               # default id; the Zigbee2MQTT group friendly name
+# Zigbee2MQTT friendly names of the lamps, in MASK order (left to right).
+lamps = ["main_1", "main_2", "main_3", "main_4", "main_5"]
+
+[[scenes]]
+id = "dining"
+name = "Dining"
+kind = "zigbee"
+lamps = ["dining_1", "dining_2", "dining_3"]
+
+[[scenes]]
+id = "wc"
+name = "WC"
+kind = "zigbee"
+lamps = ["wc_1", "wc_2", "wc_3"]

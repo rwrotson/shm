@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <title>shm</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/main.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand"><img src="/mark.svg" width="26" height="26" alt="" />shm</div>
+        <div class="topbar-right">
+          <details class="keymap" id="keymap">
+            <summary>KEYS</summary>
+            <div class="keymap-panel">
+              <div class="keymap-title">KEYBOARD</div>
+              <dl></dl>
+            </div>
+          </details>
+          <div id="connection" class="connection"><span class="status-dot"></span><span>CONNECTING</span></div>
+        </div>
+      </header>
+      <main>
+        <section aria-label="Lighting scenes" class="scenes" id="scenes"></section>
+        <section aria-label="Bus" class="bus">
+          <div class="psu" id="psu">
+            <span class="bus-label"><span class="pixel-label">PSU</span></span>
+            <span class="psu-well"><span class="psu-meter"><span class="psu-track"></span></span></span>
+            <span class="psu-readout"><span class="psu-total">EST 0.00 A</span><span class="psu-split"></span></span>
+          </div>
+          <div class="log-head"><span class="bus-label"><span class="pixel-label">LOG</span></span><span class="log-stats" id="log-stats">RTT — · REV 0000</span></div>
+          <ol class="log" id="log"></ol>
+        </section>
+      </main>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

@@ -216,3 +216,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local configuration and frontend build
+.env
+.venv/
+web/dist/
+data/
+.idea/

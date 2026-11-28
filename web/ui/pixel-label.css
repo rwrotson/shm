@@ -1,0 +1,9 @@
+/* Pixel labels (ui/pixel-label.ts): Silkscreen 16px = 10px caps on the font's 2× grid. Caps are 10/16em and
+   ascent minus descent is 11/16em, so line-height 9/16em puts the cap top exactly on the box top. */
+.pixel-label { display: inline-block; height: 10px; vertical-align: top; font-family: "Silkscreen", monospace; font-size: 16px; line-height: .5625; letter-spacing: 0; white-space: nowrap; -webkit-font-smoothing: none; }
+/* The transparent real character keeps the normal glyph's advance, so letter gaps never change. */
+.pixel-key { position: relative; display: inline-block; }
+.pixel-key-char { color: transparent; }
+/* 8px bitmap at the cap top, 1px gap, 1px underline on the bottom cap row under the normal glyph's ink (2px side bearings). */
+.pixel-mark { position: absolute; top: 1px; right: 0; left: 0; display: block; margin: 0 auto; fill: currentColor; shape-rendering: crispEdges; }
+.pixel-key::after { content: ""; position: absolute; top: 10px; right: 2px; left: 2px; height: 1px; background: currentColor; }

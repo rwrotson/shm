@@ -1,0 +1,29 @@
+// Panel events: the state layer announces changes, the features draw them. Listeners run in the order
+// they were added, synchronously.
+import type { SceneId, ScenePatch, SetupConfig } from "../core/types.ts";
+
+export type PanelEvents = {
+  // The setup config arrived (once).
+  setup: SetupConfig;
+  // A state message was applied; `first` when it brought the scenes for the first time.
+  state: { first: boolean };
+  // A scene or its card's UI state changed: draw it again.
+  scene: SceneId;
+  // A scene was changed here: the change to send.
+  patch: { id: SceneId; patch: ScenePatch };
+  // A command finished: a PATCH (`patch`) or a library request (`verb`, `body`).
+  sent: { id: SceneId; verb: string; body: string | null; patch: ScenePatch | null; elapsed: number; error: string | null };
+  // The connection to the light server.
+  connection: { text: string; connected: boolean };
+};
+
+type Listener<T> = (value: T) => void;
+const listeners: { [K in keyof PanelEvents]?: Listener<PanelEvents[K]>[] } = {};
+
+export function on<K extends keyof PanelEvents>(event: K, listener: Listener<PanelEvents[K]>): void {
+  ((listeners[event] ??= []) as Listener<PanelEvents[K]>[]).push(listener);
+}
+
+export function emit<K extends keyof PanelEvents>(event: K, value: PanelEvents[K]): void {
+  for (const listener of (listeners[event] ?? []) as Listener<PanelEvents[K]>[]) listener(value);
+}

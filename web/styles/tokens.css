@@ -1,0 +1,40 @@
+/* Design tokens: fonts, colours and the page defaults every component inherits. */
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/Silkscreen-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Departure Mono";
+  src: url("/fonts/DepartureMono-1.500.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  font-family: "Silkscreen", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: -.04em;
+  color: var(--text);
+  background: #000;
+  --surface: #121210;
+  --display: #0b0b0a;
+  --line: #45443f;
+  --line-strong: #85837a;
+  --muted: #a7a49a;
+  --accent: #f06b43;
+  /* Text: bright for values and titles, normal for body text. */
+  --bright: #f3f1e9;
+  --text: #e8e6df;
+  /* Bar scales: 8px square bars 3px apart (core/scale.ts holds the same numbers); unlit and disabled bars. */
+  --bar: 8px;
+  --bar-gap: 3px;
+  --bar-pitch: calc(var(--bar) + var(--bar-gap));
+  --bar-off: #43423e;
+  --bar-disabled: #1d1c1a;
+}

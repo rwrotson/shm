@@ -1,0 +1,34 @@
+/* Page layout: shell, header and the whole-pixel scene grid (web/ui/whole-pixel.ts sets the columns). */
+.shell { display: flex; flex-direction: column; width: 100%; min-height: 100dvh; padding: 18px; }
+main { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.topbar-right { display: flex; align-items: center; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 9px; color: var(--bright); font-family: "Departure Mono", monospace; font-size: 22px; line-height: 1; letter-spacing: -.06em; }
+.brand img { display: block; width: 26px; height: 26px; flex: none; image-rendering: pixelated; }
+/* Fixed whole-pixel width, so KEYS to its left never moves or lands on a fractional pixel when the text changes. */
+.connection { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; width: 120px; color: var(--muted); white-space: nowrap; }
+.connection.connected { color: var(--text); }
+.connection.connected .status-dot { background: var(--text); }
+
+/* --columns drives the whole-pixel column widths set by ui/whole-pixel.ts. */
+.scenes { --columns: 5; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); margin-top: 18px; border: 1px solid var(--line-strong); background: var(--surface); }
+.scene-card { --scene-color: #fff; --scale-on: var(--accent); display: flex; flex-direction: column; min-width: 0; min-height: 430px; padding: 0 11px; border-right: 1px solid var(--line-strong); }
+.scene-card:last-child { border-right: 0; }
+.scene-card.is-selected { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+@media (max-width: 1492px) {
+  .scenes { --columns: 2; }
+  .scene-card:nth-child(2n) { border-right: 0; }
+  .scene-card:nth-child(-n + 4) { border-bottom: 1px solid var(--line-strong); }
+}
+/* Two columns: an odd last card sits alone in the left column and still needs its right edge. */
+@media (min-width: 621px) and (max-width: 1492px) {
+  .scene-card:last-child:nth-child(odd) { border-right: 1px solid var(--line-strong); }
+}
+@media (max-width: 620px) {
+  .shell { padding: 14px; }
+  .topbar-right { gap: 12px; }
+  .scenes { --columns: 1; margin-top: 14px; }
+  .scene-card { min-height: 385px; border-right: 0; border-bottom: 1px solid var(--line-strong); }
+  .scene-card:last-child { border-bottom: 0; }
+}

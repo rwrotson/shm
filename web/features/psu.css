@@ -1,0 +1,25 @@
+/* Whole-pixel PSU meter, so its bars and ticks stay crisp: an even content height (44px + 1px border).
+   --fill draws empty bars before the first update. */
+.psu { --fill: 0%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 45px; padding: 0 11px; border-bottom: 1px solid var(--line-strong); }
+.psu-well { min-width: 0; }
+.psu-meter { position: relative; display: block; width: var(--track-width, 100%); height: 8px; }
+.psu-track { position: absolute; inset: 0;
+  background: linear-gradient(to right, var(--accent) 0 var(--fill), var(--bar-off) var(--fill) 100%); filter: grayscale(1);
+  -webkit-mask: repeating-linear-gradient(to right, #000 0 var(--bar), transparent var(--bar) var(--bar-pitch));
+  mask: repeating-linear-gradient(to right, #000 0 var(--bar), transparent var(--bar) var(--bar-pitch)); }
+/* PSU below the 10 A limit: the accent fill of OVER in greys, the same rule as off scenes. */
+.psu.is-over .psu-track { filter: none; }
+/* PSU ticks like the effect ticks: 5px, upward only, 2px above the bars. */
+.psu-tick { position: absolute; top: -7px; left: var(--at); width: 1px; height: 5px; background: var(--muted); }
+.psu-tick i { position: absolute; bottom: 100%; left: 3px; color: var(--muted); font-style: normal; font-size: 8px; line-height: 1; white-space: nowrap; }
+.psu-readout { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+.psu-total { width: 136px; color: var(--bright); font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+.psu.is-over .psu-total { color: var(--accent); }
+.psu-split { width: 180px; color: var(--muted); text-align: right; }
+.psu[hidden] { display: none; }
+
+@media (max-width: 620px) {
+  .psu { grid-template-columns: auto minmax(0, 1fr); padding: 8px 11px; }
+  .psu-readout { grid-column: 1 / -1; }
+  .psu-total, .psu-split { width: auto; }
+}

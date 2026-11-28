@@ -1,0 +1,16 @@
+[Unit]
+Description=SHM LED strip agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/shm
+EnvironmentFile=/etc/shm-pi.env
+ExecStart=/opt/shm/.venv/bin/python -m shm.pi_agent --scene line
+User=root
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

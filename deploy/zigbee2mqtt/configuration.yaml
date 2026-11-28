@@ -1,0 +1,20 @@
+version: 5
+mqtt:
+  base_topic: zigbee2mqtt
+  server: mqtt://mosquitto:1883
+serial:
+  port: /dev/ttyZigbee
+  adapter: ember
+frontend:
+  enabled: true
+  port: 8080
+homeassistant:
+  enabled: false
+permit_join: false
+groups:
+  '1':
+    friendly_name: main
+  '2':
+    friendly_name: dining
+  '3':
+    friendly_name: wc
