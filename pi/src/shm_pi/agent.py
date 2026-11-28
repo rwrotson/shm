@@ -1,5 +1,4 @@
-# Run on Raspberry Pi 3 B+ beside a strip scene's LEDs: `python -m app.pi_agent --scene <id>`.
-# Temporary home until the separate pi/ package; it is outside the layer contract and coverage.
+# Run on Raspberry Pi 3 B+ beside a strip scene's LEDs: `python -m shm_pi.agent --scene <id>`.
 
 import argparse
 import json
@@ -13,10 +12,9 @@ from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from app.core.config import Scene, load_setup
-from app.core.env import EnvSettings, load_env_settings
-from app.devices.adapters import StripAdapter
-from app.devices.strip import Pixel, StripCommand, render
+from shm_pi.env import DEFAULT_CONFIG, Env, load_env
+from shm_pi.scene import StripScene, load_scene
+from shm_pi.strip import Pixel, StripCommand, render
 
 log = logging.getLogger(__name__)
 
@@ -66,10 +64,9 @@ class PiPixels:
 class PiAgent:
     """Render a strip scene's MQTT commands and report its state."""
 
-    def __init__(self, scene: Scene, pixels: Pixels, env: EnvSettings) -> None:
-        adapter = StripAdapter(scene.topic)
-        self.set_topic = adapter.topic
-        self.state_topic = adapter.state_topic
+    def __init__(self, scene: StripScene, pixels: Pixels, env: Env) -> None:
+        self.set_topic = scene.set_topic
+        self.state_topic = scene.state_topic
         self.count = scene.leds
         self.limit_ma = scene.current_limit_ma
         self.pixels = pixels
@@ -151,13 +148,13 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="render without GPIO")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    env = load_env_settings()
+    env = load_env()
     try:
-        scene = load_setup(args.config or env.shm_config).scene(args.scene)
+        scene = load_scene(args.config or env.shm_config or DEFAULT_CONFIG, args.scene)
     except KeyError:
         parser.error(f"unknown scene {args.scene!r}")
-    if scene.kind != "strip":
-        parser.error(f"scene {args.scene!r} is not a strip scene")
+    except ValueError as exc:
+        parser.error(str(exc))
     PiAgent(scene, DryRunPixels() if args.dry_run else PiPixels(scene.leds), env).run()
 
 

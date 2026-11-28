@@ -46,10 +46,6 @@ xfail_strict = true
 filterwarnings = ["error"]
 timeout = 30
 
-[tool.coverage.run]
-# Moves to the pi/ package; it needs the Pi's GPIO library.
-omit = ["src/app/pi_agent.py"]
-
 [tool.ruff]
 target-version = "py314"
 line-length = 100

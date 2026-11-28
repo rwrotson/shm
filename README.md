@@ -152,10 +152,9 @@ WLED уже предоставляет собственный веб-интер�
 Скопируйте репозиторий на Pi в `/opt/shm`, затем:
 
 ```sh
-cd /opt/shm
-python3 -m venv .venv
-.venv/bin/pip install '.[pi]'
-.venv/bin/python -m shm.pi_agent --scene line --dry-run
+cd /opt/shm/pi
+uv sync --no-dev   # или: python3 -m venv .venv && .venv/bin/pip install .
+.venv/bin/python -m shm_pi.agent --scene line --dry-run
 ```
 
 Последняя команда запускает агент сцены `line` без GPIO: топики, число LED и ограничитель он берёт из этой сцены в `config/setup.toml` (`--config` или `SHM_CONFIG` задают другой файл; служба `deploy/shm-pi.service` запускает `--scene line`); остановите её через Ctrl+C. Создайте `/etc/shm-pi.env`:

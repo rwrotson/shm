@@ -85,7 +85,7 @@ class ZigbeeGroupAdapter:
 
 @dataclass(frozen=True)
 class StripAdapter:
-    """One command for every strip of the scene, read by the strip agent (`app.pi_agent`)."""
+    """One command for every strip of the scene, read by the strip agent (`shm_pi.agent` in pi/)."""
 
     prefix: str
     effects = True

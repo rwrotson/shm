@@ -5,9 +5,9 @@ After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/shm
+WorkingDirectory=/opt/shm/pi
 EnvironmentFile=/etc/shm-pi.env
-ExecStart=/opt/shm/.venv/bin/python -m shm.pi_agent --scene line
+ExecStart=/opt/shm/pi/.venv/bin/python -m shm_pi.agent --scene line
 User=root
 Restart=always
 RestartSec=3
