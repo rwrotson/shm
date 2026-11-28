@@ -1,4 +1,4 @@
-/* Page layout: shell, header and the whole-pixel scene grid (web/ui/whole-pixel.ts sets the columns). */
+/* Page layout: shell, header and the whole-pixel scene grid (client/src/ui/whole-pixel.ts sets the columns). */
 .shell {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,4 @@
-/* Fader rows: label, readout and a bar scale with a transparent range input over it (web/ui/slider.ts). */
+/* Fader rows: label, readout and a bar scale with a transparent range input over it (client/src/ui/slider.ts). */
 .slider-row {
   display: grid;
   grid-template-columns: 1fr auto;
