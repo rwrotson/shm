@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.core.config import Scene, Setup
-from app.devices.zones import ZoneState
+from app.devices.zones import ZoneState, zigbee_level
 
 # White at saturation 0: hue then sets the white LEDs' colour temperature in mired, warmest at hue 0
 # and coolest at the top of the hue scale (MIDI position 127, 127 * 360 / 128 degrees). Zigbee2MQTT
@@ -186,7 +186,7 @@ class ZigbeeGroupAdapter:
             return {"state": "OFF"}
         return {
             "state": "ON",
-            "brightness": max(1, round(state.brightness * 254 / 100)),
+            "brightness": zigbee_level(state.brightness),
             **(
                 {"color_temp": color_temp(state.hue)}
                 if state.saturation == 0

@@ -277,3 +277,12 @@ def test_zigbee_broadcast_costs_count_the_tuya_read() -> None:
     # Lamp commands are unicast.
     assert adapter.broadcasts([(adapter.topic, full), ("zigbee2mqtt/zigbee_a_1/set", full)]) == 3
     assert ADAPTERS["strip_a"].broadcasts([(ADAPTERS["strip_a"].topic, {})]) == 0
+
+
+def test_zigbee_report_of_the_same_level_keeps_the_precise_brightness() -> None:
+    state = initial_zones()["zigbee_a"]
+    apply_patch(state, {"power": True, "brightness": 80})
+    apply_report(state, {"state": "ON", "brightness": 203})
+    assert state.brightness == 80
+    apply_report(state, {"state": "ON", "brightness": 127})
+    assert state.brightness == 50

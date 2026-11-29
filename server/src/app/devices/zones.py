@@ -127,6 +127,11 @@ def apply_patch(state: ZoneState, patch: dict[str, Any]) -> None:
     state.error = None
 
 
+def zigbee_level(brightness: float) -> int:
+    """Return the Zigbee level (1-254) of a brightness in percent."""
+    return max(1, round(brightness * 254 / 100))
+
+
 def _apply_color(state: ZoneState, color: object) -> None:
     # Zigbee2MQTT reports hue and saturation under `color`.
     if isinstance(color, dict):
@@ -136,6 +141,24 @@ def _apply_color(state: ZoneState, color: object) -> None:
             state.saturation = float(color["saturation"])
 
 
+def _apply_values(state: ZoneState, report: dict[str, Any]) -> None:
+    if "state" in report:
+        state.power = report["state"] == "ON"
+    if "power" in report:
+        state.power = bool(report["power"])
+    if "brightness" in report:
+        value = float(report["brightness"])
+        if "state" not in report:
+            state.brightness = value
+        elif round(value) != zigbee_level(state.brightness):
+            # A Zigbee level; one that the current value already maps to keeps its precision.
+            state.brightness = value * 100 / 254
+    _apply_color(state, report.get("color"))
+    for key in ("hue", "saturation", "effect", "velocity"):
+        if key in report:
+            setattr(state, key, float(report[key]) if key != "effect" else report[key])
+
+
 def apply_report(state: ZoneState, report: dict[str, Any], *, values: bool = True) -> None:
     """Translate transport reports into the public zone state.
 
@@ -143,17 +166,7 @@ def apply_report(state: ZoneState, report: dict[str, Any], *, values: bool = Tru
     than the one the server just sent, so its power and parameters would roll the scene back.
     """
     if values:
-        if "state" in report:
-            state.power = report["state"] == "ON"
-        if "power" in report:
-            state.power = bool(report["power"])
-        if "brightness" in report:
-            value = report["brightness"]
-            state.brightness = float(value) * 100 / 254 if "state" in report else float(value)
-        _apply_color(state, report.get("color"))
-        for key in ("hue", "saturation", "effect", "velocity"):
-            if key in report:
-                setattr(state, key, float(report[key]) if key != "effect" else report[key])
+        _apply_values(state, report)
     state.online = True
     state.pending = False
     state.error = None
