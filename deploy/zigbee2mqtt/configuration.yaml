@@ -18,3 +18,8 @@ groups:
     friendly_name: dining
   '3':
     friendly_name: wc
+advanced:
+  # Generated on first start into the untracked data/zigbee2mqtt; never the well-known default key.
+  network_key: GENERATE
+  pan_id: GENERATE
+  ext_pan_id: GENERATE
