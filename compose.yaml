@@ -25,6 +25,7 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile.api
+      network: host  # the build reaches registries through the host's DNS
     restart: unless-stopped
     depends_on:
       - mosquitto
@@ -43,6 +44,7 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile.web
+      network: host  # the build reaches registries through the host's DNS
     restart: unless-stopped
     depends_on:
       - api
