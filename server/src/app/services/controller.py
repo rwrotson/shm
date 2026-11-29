@@ -182,6 +182,10 @@ class Controller:
         zone_id = self.report_topics.get(topic)
         if zone_id is None or not isinstance(report, dict):
             return
+        self._apply_zone_report(zone_id, report)
+        self._spawn_broadcast()
+
+    def _apply_zone_report(self, zone_id: str, report: dict[str, Any]) -> None:
         state = self.zones[zone_id]
         if report.get("online") is False:
             state.online = False
@@ -190,10 +194,17 @@ class Controller:
             state.error = str(report["error"])
             state.pending = False
         else:
+            adapter = self.adapters[zone_id]
+            group = isinstance(adapter, ZigbeeGroupAdapter)
+            # Lamp-by-lamp commands reach the bulbs in any order, so the group's state passes
+            # through OFF (all members off) while the mask changes; it is not the scene's power.
+            keep_power = isinstance(adapter, ZigbeeGroupAdapter) and adapter.per_lamp(state)
+            power = state.power
             apply_report(state, report)
-            if isinstance(self.adapters[zone_id], ZigbeeGroupAdapter):
+            if keep_power:
+                state.power = power
+            if group:
                 self._update_group_status()
-        self._spawn_broadcast()
 
     def _update_group_status(self) -> None:
         for zone_id, adapter in self.adapters.items():

@@ -49,3 +49,19 @@ def test_start_in_demo_marks_every_zone_online(runtime: Runtime) -> None:
 
     asyncio.run(scenario())
     assert all(zone.online for zone in runtime.controller.zones.values())
+
+
+def test_group_state_does_not_switch_a_masked_scene(runtime: Runtime) -> None:
+    controller = runtime.controller
+    zone = controller.zones["zigbee_a"]
+    zone.power = True
+    zone.active = zone.devices[:1]
+
+    async def scenario() -> None:
+        # All members pass through OFF while lamp-by-lamp commands land.
+        controller.handle_report("zigbee2mqtt/group_a", {"state": "OFF", "brightness": 127})
+        await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+    assert zone.power is True
+    assert zone.brightness == 50

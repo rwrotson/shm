@@ -64,13 +64,17 @@ class ZigbeeGroupAdapter:
             "transition": 0,
         }
 
+    def per_lamp(self, state: ZoneState) -> bool:
+        """Whether the scene is commanded lamp by lamp rather than through its group."""
+        return bool(state.disabled) or (state.power and state.active != state.devices)
+
     def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
         """Return the group or per-lamp commands."""
         # Whole group when no lamp is disabled and the scene is off or every lamp is lit; otherwise
         # lamp by lamp, so masked lamps never flash on through a group ON and disabled lamps get
         # nothing.
         # Lamps use their config names as Zigbee2MQTT friendly names.
-        if not state.disabled and (not state.power or state.active == state.devices):
+        if not self.per_lamp(state):
             return [(self.topic, self.payload(state))]
         lit = self.payload(state)
         return [
