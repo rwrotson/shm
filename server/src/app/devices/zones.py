@@ -136,19 +136,24 @@ def _apply_color(state: ZoneState, color: object) -> None:
             state.saturation = float(color["saturation"])
 
 
-def apply_report(state: ZoneState, report: dict[str, Any]) -> None:
-    """Translate transport reports into the public zone state."""
-    if "state" in report:
-        state.power = report["state"] == "ON"
-    if "power" in report:
-        state.power = bool(report["power"])
-    if "brightness" in report:
-        value = report["brightness"]
-        state.brightness = float(value) * 100 / 254 if "state" in report else float(value)
-    _apply_color(state, report.get("color"))
-    for key in ("hue", "saturation", "effect", "velocity"):
-        if key in report:
-            setattr(state, key, float(report[key]) if key != "effect" else report[key])
+def apply_report(state: ZoneState, report: dict[str, Any], *, values: bool = True) -> None:
+    """Translate transport reports into the public zone state.
+
+    Without `values` only the scene's health is taken: the report may describe an earlier command
+    than the one the server just sent, so its power and parameters would roll the scene back.
+    """
+    if values:
+        if "state" in report:
+            state.power = report["state"] == "ON"
+        if "power" in report:
+            state.power = bool(report["power"])
+        if "brightness" in report:
+            value = report["brightness"]
+            state.brightness = float(value) * 100 / 254 if "state" in report else float(value)
+        _apply_color(state, report.get("color"))
+        for key in ("hue", "saturation", "effect", "velocity"):
+            if key in report:
+                setattr(state, key, float(report[key]) if key != "effect" else report[key])
     state.online = True
     state.pending = False
     state.error = None

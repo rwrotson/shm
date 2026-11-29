@@ -1,0 +1,161 @@
+"""Measure how a fader drag on one Zigbee scene reaches its lamps.
+
+Runs where the API and MQTT are reachable, e.g. inside the API container:
+
+    docker compose exec -T api python - --scene main < scripts/measure_drag.py
+
+It sends a series of PATCH requests (a simulated drag of one parameter), records every MQTT command
+the API publishes and every lamp report, then reads each lamp back and prints a JSON summary.
+Count `Failed to send ... BUSY` in the Zigbee2MQTT log over the same window separately.
+"""
+
+import argparse
+import json
+import threading
+import time
+import urllib.request
+from typing import Any
+
+import paho.mqtt.client as mqtt
+from paho.mqtt.enums import CallbackAPIVersion
+
+
+def patch(api: str, scene: str, body: dict[str, Any]) -> float:
+    """Send one PATCH and return its round trip in seconds."""
+    request = urllib.request.Request(  # noqa: S310 - local API URL
+        f"{api}/api/zones/{scene}",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+        method="PATCH",
+    )
+    started = time.monotonic()
+    with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
+        response.read()
+    return time.monotonic() - started
+
+
+def main() -> None:  # noqa: PLR0915 - a linear measurement script
+    """Run one drag and print the summary."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--api", default="http://localhost:8000")
+    parser.add_argument("--mqtt", default="mosquitto")
+    parser.add_argument("--scene", default="main")
+    parser.add_argument("--field", default="brightness", choices=["brightness", "hue"])
+    parser.add_argument("--start", type=float, default=20)
+    parser.add_argument("--end", type=float, default=80)
+    parser.add_argument("--steps", type=int, default=30)
+    parser.add_argument("--duration", type=float, default=3)
+    parser.add_argument("--settle", type=float, default=4)
+    parser.add_argument("--pause", type=float, default=12, help="wait first: the window drains")
+    args = parser.parse_args()
+
+    time.sleep(args.pause)
+    state = json.load(urllib.request.urlopen(f"{args.api}/api/state"))  # noqa: S310
+    lamps: list[str] = state["zones"][args.scene]["active"]
+    events: list[tuple[float, str, dict[str, Any]]] = []
+    lock = threading.Lock()
+
+    def on_message(_c: object, _u: object, message: mqtt.MQTTMessage) -> None:
+        try:
+            payload = json.loads(message.payload)
+        except ValueError:
+            return
+        with lock:
+            events.append((time.monotonic(), message.topic, payload))
+
+    client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="shm-measure")
+    client.on_message = on_message
+    client.connect(args.mqtt)
+    client.subscribe("zigbee2mqtt/+/set")
+    client.subscribe("zigbee2mqtt/+")
+    client.loop_start()
+    time.sleep(0.5)
+
+    values = [
+        args.start + (args.end - args.start) * i / (args.steps - 1) for i in range(args.steps)
+    ]
+    rtts = []
+    started = time.monotonic()
+    for i, value in enumerate(values):
+        rtts.append(patch(args.api, args.scene, {args.field: value}))
+        delay = started + (i + 1) * args.duration / args.steps - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+    released = time.monotonic()
+    time.sleep(args.settle)
+
+    # Read every lamp back: the reports above are partly optimistic.
+    read_from = time.monotonic()
+    attribute = "brightness" if args.field == "brightness" else "color"
+    for lamp in lamps:
+        client.publish(f"zigbee2mqtt/{lamp}/get", json.dumps({attribute: ""}))
+        time.sleep(0.3)
+    time.sleep(2)
+    client.loop_stop()
+    client.disconnect()
+
+    with lock:
+        log = list(events)
+    commands = [(t, topic, p) for t, topic, p in log if topic.endswith("/set") and t < read_from]
+    drag_commands = [c for c in commands if c[0] <= released]
+    target = round(args.end * 254 / 100) if args.field == "brightness" else args.end
+    report_topics = {f"zigbee2mqtt/{lamp}" for lamp in lamps}
+
+    def value_of(payload: dict[str, Any]) -> float | None:
+        if args.field == "brightness":
+            return payload.get("brightness")
+        color = payload.get("color")
+        return color.get("hue") if isinstance(color, dict) else None
+
+    def matches(value: float | None) -> bool:
+        return value is not None and abs(value - target) <= (1 if args.field == "brightness" else 2)
+
+    reports = [(t, topic, value_of(p)) for t, topic, p in log if topic in report_topics]
+    caught_up: dict[str, float | None] = {}
+    for lamp in lamps:
+        own = [(t, v) for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t < read_from]
+        # The last time the lamp reached the final value and kept it.
+        when = None
+        for t, v in own:
+            if v is None:
+                continue
+            when = t if matches(v) and when is None else (when if matches(v) else None)
+        caught_up[lamp] = round(when - released, 3) if when is not None else None
+    read_back = {
+        lamp: next(
+            (v for t, topic, v in reversed(reports) if topic == f"zigbee2mqtt/{lamp}" and t >= read_from),
+            None,
+        )
+        for lamp in lamps
+    }
+    during = {
+        lamp: len({v for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t <= released})
+        for lamp in lamps
+    }
+    print(
+        json.dumps(
+            {
+                "field": args.field,
+                "patches": len(values),
+                "patch_rtt_ms_max": round(max(rtts) * 1000, 1),
+                "mqtt_commands": len(commands),
+                "mqtt_commands_during_drag": len(drag_commands),
+                "first_command_ms": round((commands[0][0] - started) * 1000) if commands else None,
+                "last_command_after_release_ms": round((commands[-1][0] - released) * 1000)
+                if commands
+                else None,
+                "command_keys": sorted({k for _, _, p in commands for k in p}),
+                "command_times_s": [round(t - started, 2) for t, _, _ in commands],
+                "distinct_values_reported_during_drag": during,
+                "caught_up_after_release_s": caught_up,
+                "target": target,
+                "read_back": read_back,
+                "read_back_ok": all(matches(v) for v in read_back.values()),
+            },
+            indent=1,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

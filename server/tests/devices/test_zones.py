@@ -1,6 +1,14 @@
 import pytest
 
-from app.devices.adapters import COOLEST_MIRED, WARMEST_MIRED, color_temp
+from app.devices.adapters import (
+    COOLEST_MIRED,
+    WARMEST_MIRED,
+    Sent,
+    color_temp,
+    level_command,
+    zigbee_broadcasts,
+    zigbee_changes,
+)
 from app.devices.zones import (
     ZoneState,
     apply_patch,
@@ -161,3 +169,111 @@ def test_zigbee_white_at_zero_saturation_uses_colour_temperature() -> None:
     assert color_temp(400) == COOLEST_MIRED
     apply_patch(state, {"saturation": 1})
     assert "color_temp" not in ADAPTERS["zigbee_a"].payload(state)
+
+
+def test_zigbee_changes_send_only_what_differs() -> None:
+    on = {"state": "ON", "brightness": 100, "color": {"hue": 10, "saturation": 50}, "transition": 0}
+    off = {"state": "OFF"}
+    assert zigbee_changes(None, on) == [on]
+    assert zigbee_changes(off, on) == [on]
+    assert zigbee_changes(on, on) == []
+    assert zigbee_changes(on, {**on, "brightness": 120}) == [level_command(120)]
+    hue = {**on, "color": {"hue": 20, "saturation": 50}}
+    assert zigbee_changes(on, hue) == [{"color": hue["color"], "transition": 0}]
+    both = {**hue, "brightness": 7}
+    assert zigbee_changes(on, both) == [
+        {"color": hue["color"], "transition": 0},
+        level_command(7),
+    ]
+    white = {"state": "ON", "brightness": 100, "color_temp": 300, "transition": 0}
+    assert zigbee_changes(on, white) == [{"color_temp": 300, "transition": 0}]
+    assert zigbee_changes(on, off) == [off]
+    assert zigbee_changes(None, off) == [off]
+    assert zigbee_changes(off, off) == []
+
+
+def test_level_command_is_a_raw_zcl_move_with_a_short_transition() -> None:
+    command = level_command(200)["command"]
+    assert command["cluster"] == "genLevelCtrl"
+    assert command["command"] == "moveToLevelWithOnOff"
+    assert command["payload"]["level"] == 200
+    assert command["payload"]["transtime"] == 1
+
+
+def test_zigbee_commands_follow_group_and_mask_state() -> None:
+    adapter = ADAPTERS["zigbee_b"]
+    state = initial_zones()["zigbee_b"]
+    sent: Sent = {}
+    apply_patch(state, {"power": True})
+    full = adapter.payload(state)
+    assert adapter.commands(state, sent) == [("zigbee2mqtt/zigbee_b/set", full)]
+    assert adapter.commands(state, sent) == []
+    apply_patch(state, {"brightness": 20})
+    assert adapter.commands(state, sent) == [("zigbee2mqtt/zigbee_b/set", level_command(51))]
+    # Masking one lamp sends only its OFF: the others are already lit by the group.
+    apply_patch(state, {"active": ["zigbee_b_1", "zigbee_b_3"]})
+    assert adapter.commands(state, sent) == [("zigbee2mqtt/zigbee_b_2/set", {"state": "OFF"})]
+    assert "zigbee2mqtt/zigbee_b/set" not in sent
+    # A parameter change reaches only the lit lamps; the dark one is not told OFF again.
+    apply_patch(state, {"hue": 90})
+    colour = {"color": {"hue": 90, "saturation": 100}, "transition": 0}
+    assert adapter.commands(state, sent) == [
+        ("zigbee2mqtt/zigbee_b_1/set", colour),
+        ("zigbee2mqtt/zigbee_b_3/set", colour),
+    ]
+    # Lighting every lamp again goes back to one complete group command.
+    apply_patch(state, {"active": state.devices})
+    assert adapter.commands(state, sent) == [
+        ("zigbee2mqtt/zigbee_b/set", adapter.payload(state)),
+    ]
+    apply_patch(state, {"power": False})
+    assert adapter.commands(state, sent) == [("zigbee2mqtt/zigbee_b/set", {"state": "OFF"})]
+    # A parameter change while off sends nothing.
+    apply_patch(state, {"brightness": 90})
+    assert adapter.commands(state, sent) == []
+
+
+def test_zigbee_settle_resends_the_last_raw_brightness_through_zigbee2mqtt() -> None:
+    adapter = ADAPTERS["zigbee_a"]
+    topic = "zigbee2mqtt/group_a/set"
+    burst = [
+        (topic, level_command(10)),
+        (topic, {"color": {"hue": 1, "saturation": 1}, "transition": 0}),
+        (topic, level_command(30)),
+    ]
+    assert adapter.settle(burst) == [(topic, {"brightness": 30, "transition": 0})]
+    assert adapter.settle([(topic, {"state": "OFF"})]) == []
+
+
+def test_strip_commands_skip_unchanged_states() -> None:
+    adapter = ADAPTERS["strip_b"]
+    state = initial_zones()["strip_b"]
+    sent: Sent = {}
+    assert adapter.commands(state, sent) == [(adapter.topic, adapter.payload(state))]
+    assert adapter.commands(state, sent) == []
+    apply_patch(state, {"hue": 5})
+    assert adapter.commands(state, sent) == [(adapter.topic, adapter.payload(state))]
+    assert adapter.settle([(adapter.topic, adapter.payload(state))]) == []
+
+
+def test_held_report_keeps_values_but_marks_health() -> None:
+    state = initial_zones()["zigbee_a"]
+    apply_patch(state, {"power": True, "brightness": 80})
+    apply_report(state, {"state": "OFF", "brightness": 10}, values=False)
+    assert state.power is True
+    assert state.brightness == 80
+    assert state.online is True
+    assert state.pending is False
+
+
+def test_zigbee_broadcast_costs_count_the_tuya_read() -> None:
+    adapter = ADAPTERS["zigbee_a"]
+    full = {"state": "ON", "brightness": 1, "color_temp": 300, "transition": 0}
+    assert zigbee_broadcasts(full) == 3
+    assert zigbee_broadcasts({"brightness": 5, "transition": 0}) == 2
+    assert zigbee_broadcasts({"color": {"hue": 1, "saturation": 1}, "transition": 0}) == 1
+    assert zigbee_broadcasts(level_command(5)) == 1
+    assert zigbee_broadcasts({"state": "OFF"}) == 1
+    # Lamp commands are unicast.
+    assert adapter.broadcasts([(adapter.topic, full), ("zigbee2mqtt/zigbee_a_1/set", full)]) == 3
+    assert ADAPTERS["strip_a"].broadcasts([(ADAPTERS["strip_a"].topic, {})]) == 0

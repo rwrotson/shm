@@ -12,18 +12,104 @@ COOLEST_MIRED = 153
 HUE_TOP = 127 * 360 / 128
 
 
+# The last payload sent to each topic (`messages` form), so a change sends only what differs.
+Sent = dict[str, dict[str, Any]]
+
+
 def color_temp(hue: float) -> int:
     """Return the colour temperature (mired) that `hue` selects for white."""
     share = min(max(hue / HUE_TOP, 0.0), 1.0)
     return round(WARMEST_MIRED - (WARMEST_MIRED - COOLEST_MIRED) * share)
 
 
+def level_command(brightness: int, transition: float = 0.0) -> dict[str, Any]:
+    """Return a raw ZCL brightness command for Zigbee2MQTT's generic `command` converter.
+
+    The Tuya TS0505B converter of Zigbee2MQTT reads the group's on/off state after every
+    `brightness` command, a second broadcast that the coordinator cannot afford while a fader
+    moves; the raw command skips it. The transition is at least 0.1 s, as that converter sends,
+    because these lamps treat 0 as 1 s.
+    """
+    return {
+        "command": {
+            "cluster": "genLevelCtrl",
+            "command": "moveToLevelWithOnOff",
+            "payload": {
+                "level": brightness,
+                "transtime": max(1, round(transition * 10)),
+                "optionsMask": 0,
+                "optionsOverride": 0,
+            },
+        },
+    }
+
+
+def zigbee_broadcasts(payload: dict[str, Any]) -> int:
+    """Return how many Zigbee broadcasts a group payload costs.
+
+    A raw command is one. Through Zigbee2MQTT a colour is one, and power ON or brightness is a
+    level command plus the Tuya converter's read of the group's state (see `level_command`); OFF
+    is one.
+    """
+    if "command" in payload:
+        return 1
+    cost = 1 if "color" in payload or "color_temp" in payload else 0
+    if "brightness" in payload or payload.get("state") == "ON":
+        cost += 2
+    elif payload.get("state") == "OFF":
+        cost += 1
+    return cost
+
+
+def zigbee_changes(
+    previous: dict[str, Any] | None,
+    payload: dict[str, Any],
+    transition: float = 0.0,
+) -> list[dict[str, Any]]:
+    """Return the commands that change a lamp or group from `previous` to `payload`.
+
+    Only power changes send `state`, the whole payload (unknown before, or switching on);
+    otherwise a changed colour and a changed brightness go out separately, each as one command
+    that fades over `transition` seconds.
+    """
+    if previous == payload:
+        return []
+    if payload["state"] == "OFF":
+        return [] if previous is not None and previous["state"] == "OFF" else [payload]
+    if previous is None or previous["state"] != "ON":
+        return [payload]
+    out: list[dict[str, Any]] = []
+    colour: dict[str, Any] = {
+        key: payload[key] for key in ("color", "color_temp") if key in payload
+    }
+    if any(previous.get(key) != value for key, value in colour.items()):
+        out.append({**colour, "transition": transition})
+    if previous["brightness"] != payload["brightness"]:
+        out.append(level_command(payload["brightness"], transition))
+    return out
+
+
 class LightAdapter(Protocol):
     """How one scene's state reaches its devices over MQTT."""
 
-    # Strips take effects and Velocity; their commands are retained and sent sooner.
+    # Strips take effects and Velocity; their commands are retained.
     effects: bool
-    flush_delay: float
+    # Least time between two commands of a scene; Zigbee groups are further paced by the shared
+    # broadcast window (`app.services.pacing`). The last change always goes out.
+    interval: float
+    # How long after the last command the scene's own reports are stale: they may describe an
+    # earlier command, so they do not overwrite the values the server set.
+    hold: float
+    # Whether every command is confirmed by a state report (otherwise the scene stops pending once
+    # its commands are sent).
+    reports: bool
+    # Idle time after which `settle` commands go out.
+    settle_delay: float
+    # When only the reserved broadcast is left, a change waits for the scene to be quiet this long
+    # (the fader released) before spending it; see `app.services.pacing`.
+    quiet: float
+    # Longest fade of a change; while commands are paced apart, each fades over the gap.
+    max_transition: float
     qos: int
     retain: bool
 
@@ -45,6 +131,23 @@ class LightAdapter(Protocol):
         """Return the (topic, payload) commands that bring the devices to the state."""
         ...
 
+    def commands(
+        self,
+        state: ZoneState,
+        sent: Sent,
+        transition: float = 0.0,
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return only what must be sent after `sent` to reach the state, and record it there."""
+        ...
+
+    def broadcasts(self, commands: list[tuple[str, dict[str, Any]]]) -> int:
+        """Return how many Zigbee broadcasts the commands cost."""
+        ...
+
+    def settle(self, burst: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
+        """Return the commands to send once a burst of `commands` is over (none by default)."""
+        ...
+
 
 @dataclass(frozen=True)
 class ZigbeeGroupAdapter:
@@ -52,7 +155,18 @@ class ZigbeeGroupAdapter:
 
     group: str
     effects = False
-    flush_delay = 0.1
+    # A group command is a Zigbee broadcast. The coordinator (EmberZNet 7.4 on the ZBDongle-E)
+    # originates at most 9 broadcasts at a time and keeps each in its table for about 10.6 s
+    # (measured 2026-11-29); more fail with BUSY. Every group shares this window: 8 entries over
+    # 11 s, one left for Zigbee2MQTT's own broadcasts.
+    broadcast_limit = 8
+    broadcast_lifetime = 11.0
+    interval = 0.4
+    hold = 2.0
+    reports = False
+    settle_delay = 1.0
+    quiet = 0.15
+    max_transition = 2.0
     qos = 0
     retain = False
 
@@ -103,6 +217,44 @@ class ZigbeeGroupAdapter:
             if device not in state.disabled
         ]
 
+    def commands(
+        self,
+        state: ZoneState,
+        sent: Sent,
+        transition: float = 0.0,
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return the changed parts of the group or per-lamp commands and record them."""
+        out = []
+        for topic, payload in self.messages(state):
+            changes = zigbee_changes(sent.get(topic), payload, transition)
+            out += [(topic, change) for change in changes]
+            if topic == self.topic:
+                # A group command reaches every member.
+                for device in state.devices:
+                    sent[f"zigbee2mqtt/{device}/set"] = payload
+            else:
+                # The members now differ, so the group's last command no longer describes them.
+                sent.pop(self.topic, None)
+            sent[topic] = payload
+        return out
+
+    def broadcasts(self, commands: list[tuple[str, dict[str, Any]]]) -> int:
+        """Return the broadcasts of the group commands; lamp commands are unicast."""
+        return sum(zigbee_broadcasts(payload) for topic, payload in commands if topic == self.topic)
+
+    def settle(self, burst: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
+        """Resend each topic's last raw brightness through Zigbee2MQTT's own `brightness` key.
+
+        Zigbee2MQTT does not see raw commands, so this updates its cached brightness (which its
+        later reports carry) and retries a final value that the network dropped.
+        """
+        levels = {
+            topic: payload["command"]["payload"]["level"]
+            for topic, payload in burst
+            if "command" in payload
+        }
+        return [(topic, {"brightness": level, "transition": 0}) for topic, level in levels.items()]
+
 
 @dataclass(frozen=True)
 class StripAdapter:
@@ -110,7 +262,12 @@ class StripAdapter:
 
     prefix: str
     effects = True
-    flush_delay = 0.04
+    interval = 0.04
+    hold = 0.5
+    reports = True
+    settle_delay = 0.0
+    quiet = 0.0
+    max_transition = 0.0
     qos = 1
     retain = True
 
@@ -138,6 +295,27 @@ class StripAdapter:
     def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
         """Return the one command for every strip."""
         return [(self.topic, self.payload(state))]
+
+    def commands(
+        self,
+        state: ZoneState,
+        sent: Sent,
+        _transition: float = 0.0,
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return the whole strip command if it changed, and record it."""
+        payload = self.payload(state)
+        if sent.get(self.topic) == payload:
+            return []
+        sent[self.topic] = payload
+        return [(self.topic, payload)]
+
+    def broadcasts(self, _commands: list[tuple[str, dict[str, Any]]]) -> int:
+        """Return 0: strip commands are not Zigbee broadcasts."""
+        return 0
+
+    def settle(self, _burst: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
+        """Return nothing: the strip command is complete and retained."""
+        return []
 
 
 def adapter_for(scene: Scene) -> LightAdapter:
