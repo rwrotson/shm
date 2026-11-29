@@ -4,6 +4,19 @@ from typing import Any, Protocol
 from app.core.config import Scene, Setup
 from app.devices.zones import ZoneState
 
+# White at saturation 0: hue then sets the white LEDs' colour temperature in mired, warmest at hue 0
+# and coolest at the top of the hue scale (MIDI position 127, 127 * 360 / 128 degrees). Zigbee2MQTT
+# clamps the value to each lamp's own range.
+WARMEST_MIRED = 500
+COOLEST_MIRED = 153
+HUE_TOP = 127 * 360 / 128
+
+
+def color_temp(hue: float) -> int:
+    """Return the colour temperature (mired) that `hue` selects for white."""
+    share = min(max(hue / HUE_TOP, 0.0), 1.0)
+    return round(WARMEST_MIRED - (WARMEST_MIRED - COOLEST_MIRED) * share)
+
 
 class LightAdapter(Protocol):
     """How one scene's state reaches its devices over MQTT."""
@@ -60,7 +73,11 @@ class ZigbeeGroupAdapter:
         return {
             "state": "ON",
             "brightness": max(1, round(state.brightness * 254 / 100)),
-            "color": {"hue": state.hue, "saturation": state.saturation},
+            **(
+                {"color_temp": color_temp(state.hue)}
+                if state.saturation == 0
+                else {"color": {"hue": state.hue, "saturation": state.saturation}}
+            ),
             "transition": 0,
         }
 

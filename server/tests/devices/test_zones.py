@@ -1,5 +1,6 @@
 import pytest
 
+from app.devices.adapters import COOLEST_MIRED, WARMEST_MIRED, color_temp
 from app.devices.zones import (
     ZoneState,
     apply_patch,
@@ -146,3 +147,17 @@ def test_loading_marks_preset_until_the_next_change() -> None:
     state.preset = 4
     apply_patch(state, {"hue": 10})
     assert state.preset is None
+
+
+def test_zigbee_white_at_zero_saturation_uses_colour_temperature() -> None:
+    state = initial_zones()["zigbee_a"]
+    apply_patch(state, {"power": True, "hue": 0, "saturation": 0, "brightness": 50})
+    payload = ADAPTERS["zigbee_a"].payload(state)
+    assert "color" not in payload
+    assert payload["color_temp"] == WARMEST_MIRED
+    apply_patch(state, {"hue": 127 * 360 / 128})
+    assert ADAPTERS["zigbee_a"].payload(state)["color_temp"] == COOLEST_MIRED
+    assert color_temp(-5) == WARMEST_MIRED
+    assert color_temp(400) == COOLEST_MIRED
+    apply_patch(state, {"saturation": 1})
+    assert "color_temp" not in ADAPTERS["zigbee_a"].payload(state)
