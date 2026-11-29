@@ -7,7 +7,7 @@ Run commands from the package directory they belong to. Node and pnpm come from 
 - `server/` — uv package `shm` (Python 3.14), see [Backend](server.md).
 - `pi/` — uv package `shm-pi` (Python 3.11+), see [Pi agent](pi.md).
 - `client/` — Vite + pnpm panel, see [Frontend](client.md).
-- `config/setup.toml` — the home setup (declarative, shared by all packages); `compose.yaml` and `deploy/` — Docker Compose, nginx, Mosquitto, Zigbee2MQTT and the Pi service; `scripts/probe_gateway.py` — read-only probe of the old ZY-GO2 gateway (`python3 scripts/probe_gateway.py 192.168.1.10`).
+- `config/setup.toml` — the home setup (declarative, shared by all packages); `compose.yaml` and `deploy/` — Docker Compose, nginx, Mosquitto, Zigbee2MQTT and the Pi service; `scripts/probe_gateway.py` — read-only probe of the old ZY-GO2 gateway (`python3 scripts/probe_gateway.py 192.168.1.10`); `scripts/measure_drag.py` — simulates a fader drag on a Zigbee scene and reports the MQTT commands and lamp read-backs (run in the API container: `docker compose exec -T api python - --scene main < scripts/measure_drag.py`; count `BUSY` in the Zigbee2MQTT log over the same window).
 
 ## Ports
 

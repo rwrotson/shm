@@ -19,6 +19,10 @@ groups:
   '3':
     friendly_name: wc
 advanced:
+  # Above the Wi-Fi channels in use here (strong 1, 4, 6 and 10; 11 and a 40 MHz 13 are weak at
+  # 25), chosen 2026-11-29. A change takes effect on restart: Zigbee2MQTT tells the powered
+  # routers (bulbs) to follow; a bulb without power then needs pairing again.
+  channel: 25
   # Generated on first start into the untracked data/zigbee2mqtt; never the well-known default key.
   network_key: GENERATE
   pan_id: GENERATE

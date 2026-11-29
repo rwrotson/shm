@@ -33,6 +33,7 @@ in `api` and `main`.
 | `services/controller.py` | `Controller`: scene states, MQTT client, reports, broadcast to panels |
 | `services/library.py` | presets, schedule and disabled devices in `library.json`; `due_entries` |
 | `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` |
+| `services/pacing.py` | Zigbee broadcast window and `plan_send`: when a scene's next command may go out |
 | `devices/zones.py` | `ZoneState`, `ZonePatch`, patch and report rules, MASK and disabled lamps |
 | `devices/adapters.py` | Zigbee group and strip MQTT adapters |
 | `devices/strip.py` | strip command, frame rendering and current estimate |
