@@ -14,7 +14,11 @@ export default defineConfig((env) =>
       coverage: {
         provider: 'v8',
         // The pure modules; the DOM parts are covered by the Playwright tests.
-        include: ['src/core/**/*.ts', 'src/ui/{html,list-row,pixel-label,zone-fader}.ts'],
+        include: [
+          'src/core/**/*.ts',
+          'src/net/throttle.ts',
+          'src/ui/{html,list-row,pixel-label,zone-fader}.ts',
+        ],
         thresholds: { lines: 90, branches: 85, functions: 85, statements: 90 },
       },
     },

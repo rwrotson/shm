@@ -59,6 +59,10 @@ export const sceneNumbers = new Map<SceneId, ShortcutSpec>();
 export const names = new Map<SceneId, string>();
 // When each scene field was last changed here: remote updates do not overwrite it for a second.
 export const localEdit = new Map<string, number>();
+// Scene fields whose fader the pointer holds: remote values never move them until it lets go.
+export const heldFields = new Set<string>();
+// The scene field a fader edits (MASK edits `active`).
+export const faderField = (field: string): string => (field === 'mask' ? 'active' : field);
 const cards = new Map<SceneId, CardState>();
 
 // Strip scenes take effects and Velocity; Zigbee scenes have MASK.

@@ -1,10 +1,33 @@
 // Pointer and form events of the scene grid: faders, tabs, screen buttons, power and scene selection.
 import type { Keymap } from '../features/keymap.ts';
 import { screenAction, setScreen } from '../features/screens/controller.ts';
-import { cardState, changeScene, type ScreenName, store } from '../state/store.ts';
+import {
+  cardState,
+  changeScene,
+  faderField,
+  heldFields,
+  localEdit,
+  type ScreenName,
+  store,
+} from '../state/store.ts';
 import { setSlider } from './sliders.ts';
 
 export function bindPointer(root: HTMLElement, keymap: Keymap): void {
+  // A held scene fader keeps its value against remote updates, then for the usual grace after release.
+  root.addEventListener('pointerdown', (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.type !== 'range') return;
+    const { scene, field } = input.dataset;
+    if (scene && field && !input.closest('.screen-time'))
+      heldFields.add(`${scene}:${faderField(field)}`);
+  });
+  const release = (): void => {
+    for (const key of heldFields) localEdit.set(key, Date.now());
+    heldFields.clear();
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+
   root.addEventListener('input', (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;

@@ -1,6 +1,6 @@
 // A short status message at the bottom of the window (initToast gives it its element).
 let toast: HTMLElement | null = null;
-let timer = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
 
 export const initToast = (element: HTMLElement): void => {
   toast = element;

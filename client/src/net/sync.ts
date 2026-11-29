@@ -1,10 +1,11 @@
 // The panel's copy of the server state: the setup once, then every state message (GET /api/state and
-// the WebSocket), merged so that fields changed here in the last second keep their local value.
+// the WebSocket), merged so that fields changed here in the last second, or whose fader is held, keep
+// their local value.
 import type { Field, SetupConfig, StateMessage } from '../core/types.ts';
 import { EMPTY_LIBRARY } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit } from '../state/events.ts';
-import { applySetupConfig, localEdit, store } from '../state/store.ts';
+import { applySetupConfig, heldFields, localEdit, store } from '../state/store.ts';
 import { getJson } from './http.ts';
 
 // A field changed here ignores remote values for this long.
@@ -47,7 +48,8 @@ export function applyState(message: StateMessage): void {
       const remote = message.zones[id];
       const current = store.states[id];
       for (const key of SYNCED_FIELDS) {
-        if (Date.now() - (localEdit.get(`${id}:${key}`) ?? 0) > LOCAL_EDIT_MS) {
+        const local = `${id}:${key}`;
+        if (!heldFields.has(local) && Date.now() - (localEdit.get(local) ?? 0) > LOCAL_EDIT_MS) {
           (current as unknown as Record<string, unknown>)[key] = remote[key];
         }
       }
