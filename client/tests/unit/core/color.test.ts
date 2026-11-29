@@ -1,7 +1,18 @@
 // src/core/color.ts: HSV to RGB, the same as the strip agent (server/src/app/devices/strip.py).
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import { hsvToHex, hsvToRgb } from '../../../src/core/color.ts';
+import {
+  COOLEST_MIRED,
+  hsvToHex,
+  hsvToRgb,
+  isWhite,
+  kelvinToRgb,
+  sceneHex,
+  WARMEST_MIRED,
+  whiteMired,
+} from '../../../src/core/color.ts';
 import { python } from '../../support/python.ts';
 
 describe('colour', () => {
@@ -31,5 +42,42 @@ describe('colour', () => {
         `hsv ${String(hue)},${String(saturation)}: ${actual.join()} vs ${python.join()}`,
       ).toBe(true);
     });
+  });
+
+  it('shows a Zigbee scene at saturation 0 as white of the colour temperature its hue selects', () => {
+    const top = (127 * 360) / 128;
+    expect(isWhite(true, 0)).toBe(true);
+    expect(isWhite(true, 0.5), 'any saturation is colour').toBe(false);
+    expect(isWhite(false, 0), 'strips have no white LEDs').toBe(false);
+    expect(whiteMired(0)).toBe(WARMEST_MIRED);
+    expect(whiteMired(top)).toBe(COOLEST_MIRED);
+    expect(whiteMired(-10)).toBe(WARMEST_MIRED);
+    expect(sceneHex(true, 0, 0)).toBe('#ff890e');
+    expect(sceneHex(true, top, 0)).toBe('#fffffb');
+    expect(sceneHex(false, 30, 0), 'a strip at saturation 0 is plain white').toBe('#ffffff');
+    expect(sceneHex(true, 30, 100)).toBe(hsvToHex(30, 100));
+  });
+
+  it('maps hue to the same colour temperature as the server', () => {
+    const hues = [0, 45, 90, 178.6, 270, 357.1875];
+    const expected = python<number[]>(
+      `import json; from app.devices.adapters import color_temp; print(json.dumps([color_temp(h) for h in ${JSON.stringify(hues)}]))`,
+    );
+    expect(hues.map(whiteMired)).toEqual(expected);
+  });
+
+  it('draws the white HUE scale with the warmest, middle and coolest white', () => {
+    const css = readFileSync(new URL('../../../src/ui/slider.css', import.meta.url), 'utf8');
+    const stops = [WARMEST_MIRED, 326, COOLEST_MIRED]
+      .map(
+        (mired) =>
+          `#${kelvinToRgb(1e6 / mired)
+            .map((v) => v.toString(16).padStart(2, '0'))
+            .join('')}`,
+      )
+      .join(', ');
+    expect(css).toContain(
+      `.is-white .slider-hue .scale-track {\n  background: linear-gradient(to right, ${stops});`,
+    );
   });
 });

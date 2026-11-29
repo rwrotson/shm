@@ -2,7 +2,7 @@
 // faders and the tab screens) and the foot (tabs, status). A view keeps its elements, so an update
 // touches them directly.
 import { markup } from '../ui/html.ts';
-import { hsvToHex } from '../core/color.ts';
+import { isWhite, sceneHex } from '../core/color.ts';
 import { effectRate } from '../core/current.ts';
 import { effectGlyphs, effectOptions } from '../core/effects.ts';
 import type { ParameterField, SceneId, SceneState } from '../core/types.ts';
@@ -104,8 +104,11 @@ export class SceneCardView {
   // Shows the scene's state (not the tab screens).
   update(state: SceneState, card: CardState): void {
     const { element } = this;
-    const color = hsvToHex(state.hue, state.saturation);
+    const zigbee = !isDynamic(this.id);
+    const color = sceneHex(zigbee, state.hue, state.saturation);
     element.classList.toggle('is-off', !state.power);
+    // Zigbee white: HUE is the colour temperature, its scale goes from warm to cool.
+    element.classList.toggle('is-white', isWhite(zigbee, state.saturation));
     element.style.setProperty('--scene-color', color);
     this.#hex.textContent = color.toUpperCase();
     const activeEffect = isDynamic(this.id) && state.power ? state.effect : null;

@@ -1,22 +1,23 @@
 // SAVE and LOAD: one row per preset slot. SAVE stores the scene into a slot (a filled one asks for a
 // second press) and deletes slots; LOAD applies one.
 import { markup } from '../../ui/html.ts';
-import { hsvToHex } from '../../core/color.ts';
+import { sceneHex } from '../../core/color.ts';
 import type { Library, Preset, PresetState, SceneState } from '../../core/types.ts';
 import { pixelText } from '../../ui/pixel-label.ts';
 import { rowButton, rowCell, rowLine, swatch } from '../../ui/list-row.ts';
 import { request } from '../../net/library.ts';
-import type { Armed, CardState } from '../../state/store.ts';
+import { type Armed, type CardState, isDynamic } from '../../state/store.ts';
 import { slotLabel } from './model.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
 const ARM_MS = 4000;
-const presetColor = (state: PresetState): string => hsvToHex(state.hue, state.saturation);
+const presetColor = (zigbee: boolean, state: PresetState): string =>
+  sceneHex(zigbee, state.hue, state.saturation);
 
 function slotRow(
   slot: number,
   preset: Preset | undefined,
-  options: { screen: 'save' | 'load'; loaded: boolean; armed: Armed },
+  options: { screen: 'save' | 'load'; loaded: boolean; armed: Armed; zigbee: boolean },
 ): string {
   const armed = options.armed?.slot === slot ? options.armed.action : null;
   const name =
@@ -25,7 +26,7 @@ function slotRow(
       : armed === 'delete'
         ? 'DELETE?'
         : preset
-          ? (preset.name ?? presetColor(preset.state).slice(1).toUpperCase())
+          ? (preset.name ?? presetColor(options.zigbee, preset.state).slice(1).toUpperCase())
           : 'EMPTY';
   const classes = [
     'list-row',
@@ -43,7 +44,7 @@ function slotRow(
     action: options.screen,
     attrs: { 'data-slot': slot, 'aria-label': label },
     disabled: options.screen === 'load' && !preset,
-    content: `${rowCell('row-index', slotLabel(slot))}${rowCell('row-name', name)}${preset ? swatch(presetColor(preset.state)) : ''}`,
+    content: `${rowCell('row-index', slotLabel(slot))}${rowCell('row-name', name)}${preset ? swatch(presetColor(options.zigbee, preset.state)) : ''}`,
   });
   const remove =
     options.screen === 'save' && preset
@@ -61,7 +62,12 @@ function slotRow(
 function saveMarkup(library: Library, sceneId: string, armed: Armed): string {
   const presets = library.presets[sceneId] ?? {};
   const slots = Array.from({ length: library.slots }, (_, i) =>
-    slotRow(i + 1, presets[i + 1], { screen: 'save', loaded: false, armed }),
+    slotRow(i + 1, presets[i + 1], {
+      screen: 'save',
+      loaded: false,
+      armed,
+      zigbee: !isDynamic(sceneId),
+    }),
   ).join('');
   return (
     markup`<label class="list-row name-row">${rowCell('row-index', 'NAME')}` +
@@ -72,7 +78,12 @@ function saveMarkup(library: Library, sceneId: string, armed: Armed): string {
 function loadMarkup(library: Library, sceneId: string, state: Pick<SceneState, 'preset'>): string {
   const presets = library.presets[sceneId] ?? {};
   return Array.from({ length: library.slots }, (_, i) =>
-    slotRow(i + 1, presets[i + 1], { screen: 'load', loaded: state.preset === i + 1, armed: null }),
+    slotRow(i + 1, presets[i + 1], {
+      screen: 'load',
+      loaded: state.preset === i + 1,
+      armed: null,
+      zigbee: !isDynamic(sceneId),
+    }),
   ).join('');
 }
 
