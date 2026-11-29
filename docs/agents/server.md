@@ -15,6 +15,7 @@ uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`
 - `devices/zones.py` builds zone states from the setup (`initial_zones(setup)`); `devices/adapters.py` builds the transport adapters (`build_adapters(setup)`). Adapters declare their topics, state topic, effects support, flush delay, QoS and retain.
 - Zigbee scenes publish to Zigbee2MQTT group topics. Strip scenes publish one command for all their strips to `<topic>/set` (default `shm/strip/<id>`); the Pi agent (`python -m shm_pi.agent --scene line`, see [Pi agent](pi.md)) takes topics, LED count and current limit from its scene. Garland has no hardware consumer yet.
 - A JSON `effect: null` clears a dynamic effect and renders a steady color. Do not add per-strip adjustment controls to the Garland card; the user asked to remove them.
+- While a Zigbee scene is commanded lamp by lamp (`ZigbeeGroupAdapter.per_lamp`), the group's reported `state` does not change the scene's power: Zigbee2MQTT handles the lamp commands concurrently, so the group passes through OFF during a mask change.
 - Zigbee scenes have `active` (lit devices, default all, validated by `normalize_active`); `ZigbeeGroupAdapter.messages` sends one group command when all are lit or the scene is off, otherwise one command per lamp (`zigbee2mqtt/<device>/set`, OFF for masked lamps), so bulbs must use their `lamps` names as Zigbee2MQTT friendly names.
 - The API stores finite float values in the original native units (hue 0–360, others 0–100) and still accepts legacy integer requests; the Pi strip command accepts floats, while Zigbee brightness is quantized only for its device payload. Preserve current physical defaults. Numeric controls display MIDI positions 0–127 (see [Frontend](client.md)); hue position maps to degrees by `position * 360 / 128`, saturation, brightness and Velocity by `position * 100 / 127`.
 - Changing a parameter or the effect of an off scene never switches it on (the PATCH carries no `power`); only power, presets and the schedule change power.
@@ -26,7 +27,7 @@ The server keeps presets, schedule and disabled devices in `server/src/app/servi
 
 ## Deploy
 
-`compose.yaml` contains Mosquitto, Zigbee2MQTT, API and web services (see [Local development](local-dev.md#docker)). `deploy/zigbee2mqtt/configuration.yaml` sets `serial.adapter: ember` for the chosen SONOFF Dongle-M and assumes USB serial passthrough. Bulbs will need pairing to the new Zigbee network and assignment to the `main`, `dining` and `wc` groups ([Hardware](hardware.md)).
+`compose.yaml` contains Mosquitto, Zigbee2MQTT, API and web services (see [Local development](local-dev.md#docker)). `deploy/zigbee2mqtt/configuration.yaml` sets `serial.adapter: ember` for the SONOFF ZBDongle-E in use, generates the network key and PAN IDs on first start, and assumes USB serial passthrough. Bulbs will need pairing to the new Zigbee network and assignment to the `main`, `dining` and `wc` groups ([Hardware](hardware.md)).
 
 ## README
 
