@@ -11,7 +11,6 @@ Before editing, read every guide that applies.
 
 - Work in `client/` (the panel) → [Frontend](docs/agents/client.md) and the visual rules in [Styles](docs/agents/styles.md).
 - Work in `server/`, including tests, `config/setup.toml`, the API, adapters, presets or the schedule → [Backend](docs/agents/server.md).
-- Work in `pi/` (the Raspberry Pi strip agent) → [Pi agent](docs/agents/pi.md).
 - Hardware, wiring, power supply, WT32-ETH01/WLED, Zigbee gateway and bulbs → [Hardware](docs/agents/hardware.md).
 - Work on `scripts/`, `deploy/`, `compose.yaml`, ports or local checks → [Local development](docs/agents/local-dev.md).
 
@@ -19,7 +18,7 @@ Before editing, read every guide that applies.
 
 - Keep the demo FastAPI server (`server/scripts/dev_server.py`, serving `client/dist`) on port 8765 and Vite on 8766. Inspect frontend changes in Vite, which proxies `/api` and `/api/ws` to 8765. The preview server (`pnpm preview`) uses 4173.
 - Restart the API server after backend changes; run `pnpm build` in `client/` to refresh the panel it serves on 8765.
-- Before reporting a change complete, run the checks of the areas you touched (`uv run poe check` in `server/` and `pi/`, `pnpm check` in `client/`, plus `pnpm check:full` for visual changes) and confirm HTTP 200 on `:8765/`, `:8765/api/state`, `:8766/` and `:8766/api/state`. Commands are in [Local development](docs/agents/local-dev.md).
+- Before reporting a change complete, run the checks of the areas you touched (`uv run poe check` in `server/`, `pnpm check` in `client/`, plus `pnpm check:full` for visual changes) and confirm HTTP 200 on `:8765/`, `:8765/api/state`, `:8766/` and `:8766/api/state`. Commands are in [Local development](docs/agents/local-dev.md).
 
 ## Commits
 

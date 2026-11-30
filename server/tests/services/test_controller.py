@@ -237,7 +237,7 @@ def test_unchanged_strip_state_ends_pending_without_a_command(
     async def scenario() -> None:
         await controller.patch("strip_a", ZonePatch(hue=10))
         await idle(controller)
-        # A strip command waits for the agent's report.
+        # A strip command waits for a device state report.
         assert zone.pending is True
         await controller.patch("strip_a", ZonePatch(hue=10))
         await idle(controller)

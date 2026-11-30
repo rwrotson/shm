@@ -1,7 +1,7 @@
 # shm server
 
-FastAPI service that keeps the scene states, sends them to Zigbee2MQTT and the strip agents over
-MQTT, and serves the panel's API (`/api/config`, `/api/state`, `/api/zones/…`, `/api/ws`).
+FastAPI service that keeps scene states, publishes Zigbee2MQTT and strip commands over MQTT,
+and serves the panel's API (`/api/config`, `/api/state`, `/api/zones/…`, `/api/ws`).
 
 ```sh
 uv sync --all-groups
@@ -41,7 +41,6 @@ in `api` and `main`.
 | `core/env.py` | `EnvSettings`, `load_env_settings()` |
 | `core/errors.py` | `ShmError` and its HTTP-mapped subclasses |
 | `core/logs.py` | `get_logger` |
-| `pi_agent.py` | Raspberry Pi strip agent (temporary; outside the layers and coverage) |
 
 Tests live in `tests/{api,services,devices,core}` and use the abstract `tests/fixtures/setup.toml`,
 never the home config.

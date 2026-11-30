@@ -51,7 +51,7 @@ def test_strip_command_rejects_invalid_data() -> None:
         raise AssertionError("Invalid command was accepted")
 
 
-def test_fractional_values_survive_api_state_and_pi_command() -> None:
+def test_fractional_values_survive_api_state_and_strip_command() -> None:
     state = initial_zones()["strip_a"]
     apply_patch(state, {"hue": 181.125, "saturation": 50.25, "brightness": 42.75, "velocity": 63.5})
     payload = ADAPTERS["strip_a"].payload(state)

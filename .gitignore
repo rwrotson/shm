@@ -1,5 +1,5 @@
 # Rules shared by the whole repository. Language-specific rules live in
-# client/.gitignore (Node), server/.gitignore and pi/.gitignore (Python).
+# client/.gitignore (Node), and server/.gitignore (Python).
 
 # OS and editors
 .DS_Store

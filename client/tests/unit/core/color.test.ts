@@ -1,4 +1,4 @@
-// src/core/color.ts: HSV to RGB, the same as the strip agent (server/src/app/devices/strip.py).
+// src/core/color.ts: HSV to RGB, compared with the server reference (server/src/app/devices/strip.py).
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ describe('colour', () => {
     expect(hsvToHex(30, 100), 'hex').toBe('#ff8000');
   });
 
-  it('gives the same RGB as the strip agent (Python colorsys)', () => {
+  it('gives the same RGB as the server (Python colorsys)', () => {
     const cases = [0, 17.5, 30, 59.9, 60, 90, 179, 180, 222.2, 300, 357.1875].flatMap((hue) =>
       [0, 33, 50, 100].map((saturation) => [hue, saturation] as const),
     );

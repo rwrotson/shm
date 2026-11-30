@@ -1,4 +1,4 @@
-# Pure rendering and current limiting for the Raspberry Pi strip agent and the panel's PSU estimate.
+# Reference rendering and current limiting for the panel's PSU estimate.
 
 import colorsys
 import math
@@ -16,7 +16,7 @@ EFFECTS = {None, "solid", "rainbow", "pulse", "chase"}
 
 @dataclass
 class StripCommand:
-    """The command a strip scene's agent renders."""
+    """The command to render for a strip scene."""
 
     power: bool = False
     hue: float = 30.0

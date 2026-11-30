@@ -39,7 +39,7 @@ class Scene:
     kind: Kind
     # Zigbee: lamp friendly names in MASK order. Strip: strip IDs.
     devices: tuple[str, ...]
-    # Zigbee: the group friendly name. Strip: the agent's topic prefix (<topic>/set, <topic>/state).
+    # Zigbee: the group friendly name. Strip: the scene topic prefix (<topic>/set, <topic>/state).
     topic: str
     strips: tuple[Strip, ...] = ()
     current_limit_ma: int | None = None

@@ -5,9 +5,8 @@ Run commands from the package directory they belong to. Node and pnpm come from 
 ## Layout
 
 - `server/` — uv package `shm` (Python 3.14), see [Backend](server.md).
-- `pi/` — uv package `shm-pi` (Python 3.11+), see [Pi agent](pi.md).
 - `client/` — Vite + pnpm panel, see [Frontend](client.md).
-- `config/setup.toml` — the home setup (declarative, shared by all packages); `compose.yaml` and `deploy/` — Docker Compose, nginx, Mosquitto, Zigbee2MQTT and the Pi service; `scripts/probe_gateway.py` — read-only probe of the old ZY-GO2 gateway (`python3 scripts/probe_gateway.py 192.168.1.10`); `scripts/measure_drag.py` — simulates a fader drag on a Zigbee scene and reports the MQTT commands and lamp read-backs (run in the API container: `docker compose exec -T api python - --scene main < scripts/measure_drag.py`; count `BUSY` in the Zigbee2MQTT log over the same window).
+- `config/setup.toml` — the home setup (declarative, shared by all packages); `compose.yaml` and `deploy/` — Docker Compose, nginx, Mosquitto and Zigbee2MQTT; `scripts/probe_gateway.py` — read-only probe of the old ZY-GO2 gateway (`python3 scripts/probe_gateway.py 192.168.1.10`); `scripts/measure_drag.py` — simulates a fader drag on a Zigbee scene and reports the MQTT commands and lamp read-backs (run in the API container: `docker compose exec -T api python - --scene main < scripts/measure_drag.py`; count `BUSY` in the Zigbee2MQTT log over the same window).
 
 ## Ports
 
@@ -37,7 +36,6 @@ done
 ## Checks
 
 - `cd server && uv sync --all-groups --locked && uv run poe check` — ruff format check, ruff, import-linter, mypy (strict), pytest with a coverage floor of 90 %. Single test file: `uv run pytest tests/devices/test_zones.py`.
-- `cd pi && uv sync --all-groups && uv run poe check`.
 - `cd client && pnpm install && pnpm check` — Prettier, `tsc -b`, ESLint, Stylelint, knip, Vitest with coverage. `pnpm check:full` adds `pnpm test:e2e` (a `vite build` and all Playwright specs, including the snapshot spec; needs the system Chrome). `pnpm test:snapshot` runs only the snapshot spec; run it for every refactoring that must not change the panel. Other scripts: `dev build preview fmt fmt:check lint lint:css lint:dead typecheck test`.
 - Snapshot hashes are tied to Chrome 157 (skipped on other majors); store new ones after an intended visual change with `SNAPSHOT_UPDATE=1 pnpm test:snapshot`; `SNAPSHOT_DUMP=<dir>` writes full dumps for diffing.
 - Vitest's `core` cross-check against `strip.py` and the Playwright setup run Python through `uv run --project ../server` (or `server/.venv`), with the abstract `server/tests/fixtures/setup.toml`.

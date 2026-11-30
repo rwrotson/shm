@@ -39,7 +39,7 @@ function updatePsu(psu: HTMLElement): void {
   const { states } = store;
   if (!states || !config) return;
   const seconds = performance.now() / 1000;
-  // Each fed strip scene, capped by its agent's current limiter.
+  // Each fed strip scene, capped by its configured current limit.
   const parts = config.scenes.map((id) => {
     const scene = scenes.get(id)!;
     const ma = stripCurrentMa(states[id], scene.leds ?? 0, seconds);
