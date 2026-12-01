@@ -289,7 +289,7 @@ def test_scene_telemetry_keeps_http_and_websocket_consistent(
     controller = runtime.controller
     zone = controller.zone("zigbee_a")
     zone.pending = True
-    zone.error = "previous error"
+    zone.errors.status = "previous error"
     topic = controller.adapters[zone.id].state_topic
 
     async def scenario() -> None:

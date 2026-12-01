@@ -46,7 +46,7 @@ class Scheduler:
                 else:
                     await controller.patch(zone_id, ZonePatch(power=False))
             except ShmError as error:
-                state.error = f"TIME {now:%H:%M}: {error}"
+                state.errors.status = f"TIME {now:%H:%M}: {error}"
                 controller.broadcast()
 
     def now(self) -> datetime:

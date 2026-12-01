@@ -42,6 +42,7 @@ class MqttCallbacks:
     report: Callable[[str, object], None]
     connection: Callable[[bool], None]
     send_done: Callable[[str, str | None], None]
+    send_succeeded: Callable[[str], None]
     off_errors: Callable[[LampOffErrors], None]
 
 
@@ -296,6 +297,7 @@ class MqttTransport:
             self.window.add(adapter.broadcasts(commands), now)
             self._last_sent[zone_id] = now
             self._held_until[zone_id] = now + adapter.hold
+            self.callbacks.send_succeeded(zone_id)
         # Unconfirmed commands, or nothing to send: no report will end the pending state.
         if not (sent_any and adapter.reports):
             self.callbacks.send_done(zone_id, None)

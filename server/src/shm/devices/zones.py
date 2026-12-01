@@ -48,6 +48,16 @@ class ZonePatch(BaseModel):
 
 
 @dataclass
+class ZoneErrors:
+    """Independent sources for a scene's public error."""
+
+    conf_off: str | None = None
+    send: str | None = None
+    status: str | None = None
+    group: str | None = None
+
+
+@dataclass
 class ZoneState:
     """The public state of one scene, as the panel shows it."""
 
@@ -69,12 +79,21 @@ class ZoneState:
     velocity: float = 50.0
     online: bool = False
     pending: bool = False
-    error: str | None = None
     revision: int = 0
+    errors: ZoneErrors = field(default_factory=ZoneErrors)
+
+    @property
+    def error(self) -> str | None:
+        """Return the error shown to the panel."""
+        errors = self.errors
+        return errors.conf_off or errors.send or errors.status or errors.group
 
     def json(self) -> dict[str, Any]:
         """Return the state as sent to the panel."""
-        return asdict(self)
+        public = asdict(self)
+        del public["errors"]
+        public["error"] = self.error
+        return public
 
 
 def initial_zones(setup: Setup) -> dict[str, ZoneState]:
@@ -138,7 +157,7 @@ def apply_patch(state: ZoneState, patch: dict[str, Any]) -> None:
     state.preset = None
     state.revision += 1
     state.pending = True
-    state.error = None
+    state.errors.status = None
 
 
 def zigbee_level(brightness: float) -> int:
@@ -243,9 +262,9 @@ def apply_report(
     if parsed.get("online") is False:
         state.online = False
     elif error := parsed.get("error"):
-        state.error = error
+        state.errors.status = error
     else:
         state.online = True
-        state.error = None
+        state.errors.status = None
         return values and _apply_values(state, parsed, keep_power=keep_power)
     return False

@@ -30,8 +30,6 @@ from shm.services.mqtt_transport import (
     paho_client,
 )
 
-OFF_ERROR_PREFIX = "CONF OFF "
-
 
 class Controller:
     """Scene state, library, device reports and panel snapshots."""
@@ -62,7 +60,6 @@ class Controller:
         self.bridge_online = False
         self._group_members: dict[str, list[str | None]] | None = None
         self._device_names: dict[str, str] | None = None
-        self._off_errors: LampOffErrors = {}
         self._clients: set[asyncio.Queue[str]] = set()
         self.transport = MqttTransport(
             env,
@@ -72,6 +69,7 @@ class Controller:
                 report=self.handle_report,
                 connection=self._set_connected,
                 send_done=self._send_done,
+                send_succeeded=self._send_succeeded,
                 off_errors=self._set_off_errors,
             ),
             mqtt_factory,
@@ -116,13 +114,26 @@ class Controller:
     def _send_done(self, zone_id: str, error: str | None) -> None:
         state = self.zones[zone_id]
         if error is not None:
-            state.error = error
+            state.errors.send = error
         if state.pending or error is not None:
             state.pending = False
             self.broadcast()
 
+    def _send_succeeded(self, zone_id: str) -> None:
+        state = self.zones[zone_id]
+        if state.errors.send is not None:
+            previous = state.error
+            state.errors.send = None
+            if previous != state.error:
+                self.broadcast()
+
     def _set_off_errors(self, errors: LampOffErrors) -> None:
-        self._off_errors = errors
+        by_zone: dict[str, list[str]] = {}
+        for (zone_id, device), error in errors.items():
+            by_zone.setdefault(zone_id, []).append(f"{device}: {error}")
+        for zone_id, state in self.zones.items():
+            messages = by_zone.get(zone_id)
+            state.errors.conf_off = "CONF OFF " + "; ".join(messages) if messages else None
         self.broadcast()
 
     def handle_report(self, topic: str, report: object) -> None:
@@ -211,23 +222,24 @@ class Controller:
 
     def _update_zone_group_status(self, zone: ZoneState, group: str) -> None:
         zone.online = False
-        zone.error = None
+        zone.errors.status = None
+        zone.errors.group = None
         if not self.bridge_online or self._group_members is None or self._device_names is None:
             return
         members = self._group_members.get(group)
         if members is None:
-            zone.error = "Zigbee group is missing"
+            zone.errors.group = "Zigbee group is missing"
             return
         names = {
             self._device_names.get(address) if address is not None else None for address in members
         }
         if names.difference(zone.devices):
-            zone.error = "Zigbee group has unexpected members"
+            zone.errors.group = "Zigbee group has unexpected members"
             return
         enabled = set(zone.devices).difference(zone.disabled)
         count = len(enabled.intersection(names))
         if count < len(enabled):
-            zone.error = f"Bulbs in group: {count}/{len(enabled)}"
+            zone.errors.group = f"Bulbs in group: {count}/{len(enabled)}"
             return
         zone.online = True
 
@@ -293,15 +305,6 @@ class Controller:
             raise InvalidInputError("Effects are only available for strip scenes")
         if patch.effect is not None and patch.effect not in EFFECTS:
             raise InvalidInputError("Unknown effect")
-
-    def _show_off_errors(self) -> None:
-        for (zone_id, device), error in self._off_errors.items():
-            state = self.zones[zone_id]
-            message = f"{device}: {error}"
-            if state.error and state.error.startswith(OFF_ERROR_PREFIX):
-                state.error += f"; {message}"
-            else:
-                state.error = f"{OFF_ERROR_PREFIX}{message}"
 
     # Presets and schedule
 
@@ -407,10 +410,6 @@ class Controller:
     def broadcast(self) -> None:
         """Queue the latest state for each panel without waiting for the network."""
         self._sequence += 1
-        for state in self.zones.values():
-            if state.error and state.error.startswith(OFF_ERROR_PREFIX):
-                state.error = None
-        self._show_off_errors()
         if not self._clients:
             return
         frame = self._state_frame()

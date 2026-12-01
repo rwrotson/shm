@@ -355,7 +355,7 @@ def test_malformed_report_leaves_values_and_health_unchanged(
     state = initial_zones()[zone_id]
     state.online = True
     state.pending = True
-    state.error = "previous error"
+    state.errors.status = "previous error"
     before = state.json()
 
     assert apply_report(state, report, values=values) is None
@@ -365,7 +365,7 @@ def test_malformed_report_leaves_values_and_health_unchanged(
 def test_zigbee_xy_report_updates_health_without_changing_color() -> None:
     state = initial_zones()["zigbee_a"]
     state.pending = True
-    state.error = "previous error"
+    state.errors.status = "previous error"
 
     assert apply_report(state, {"color": {"x": 0.3, "y": 0.4}, "linkquality": 100}) is False
     assert (state.hue, state.saturation) == (30, 100)

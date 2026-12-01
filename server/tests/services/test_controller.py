@@ -599,13 +599,61 @@ def test_failed_publish_reports_error_and_forgets_what_was_sent(
     async def scenario() -> None:
         await controller.patch("zigbee_a", ZonePatch(power=True))
         await idle(controller)
+        error = mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
+        assert controller.snapshot()[zone.id]["error"] == error
+
+        client.report("zigbee2mqtt/zigbee_b", {"state": "OFF"})
+        await asyncio.sleep(0)
+        assert zone.error == error
+        client.report("zigbee2mqtt/group_a", {"state": "OFF"})
+        await asyncio.sleep(0)
+        assert zone.error == error
+
         client.rc = mqtt.MQTT_ERR_SUCCESS
-        await controller.patch("zigbee_a", ZonePatch(brightness=40))
+        await controller.patch("zigbee_b", ZonePatch(power=True))
+        await idle(controller)
+        assert zone.error == error
+
+        await controller.patch(zone.id, ZonePatch(brightness=40))
+        assert zone.error == error
+        controller.handle_report(BRIDGE_GROUPS, [group_report("group_a", zone.devices[:-1])])
+        await idle(controller)
+        assert not zone.online
+        assert zone.error == error
+        assert [topic for topic, _ in client.published].count("zigbee2mqtt/group_a/set") == 1
+
+        client.report(BRIDGE_GROUPS, bridge_group_list(controller))
+        client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+        await asyncio.sleep(0)
+        assert zone.online
+        assert zone.error == error
+        await controller.patch(zone.id, ZonePatch(brightness=40))
         await idle(controller)
 
     run_live(live, scenario)
     assert client.published[-1] == ("zigbee2mqtt/group_a/set", ADAPTERS["zigbee_a"].payload(zone))
     assert zone.error is None
+
+
+def test_successful_strip_send_clears_error_while_waiting_for_report(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    zone = controller.zone("strip_a")
+
+    async def scenario() -> None:
+        client.rc = mqtt.MQTT_ERR_NO_CONN
+        await controller.patch(zone.id, ZonePatch(power=True))
+        await idle(controller)
+        assert zone.error == mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
+
+        client.rc = mqtt.MQTT_ERR_SUCCESS
+        await controller.patch(zone.id, ZonePatch(power=True))
+        await idle(controller)
+        assert zone.error is None
+        assert zone.pending
+
+    run_live(live, scenario)
 
 
 def test_disabled_lamp_is_switched_off_once(live: tuple[Controller, FakeMqtt]) -> None:
@@ -699,7 +747,7 @@ def test_conf_off_retries_and_can_be_cancelled(
         await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
         assert controller.library.disabled[zone.id] == [lamp]
         assert lamp not in zone.active
-        controller.handle_report("zigbee2mqtt/group_b", {"state": "OFF"})
+        controller.handle_report("zigbee2mqtt/zigbee_b", {"state": "OFF"})
         assert zone.error
         assert lamp in zone.error
         await controller.patch(zone.id, ZonePatch(hue=60))
@@ -709,6 +757,9 @@ def test_conf_off_retries_and_can_be_cancelled(
         client.rc = mqtt.MQTT_ERR_SUCCESS
         await asyncio.sleep(0.06)
         assert client.published.count(off) == 2
+        assert zone.error == mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
+        await controller.patch(zone.id, ZonePatch(hue=60))
+        await idle(controller)
         assert zone.error is None
 
         await controller.patch(zone.id, ZonePatch(disabled=[], active=[lamp]))
@@ -781,6 +832,14 @@ def test_reconnect_retries_pending_off_immediately(live: tuple[Controller, FakeM
         await asyncio.sleep(0)
         assert controller.mqtt_connected
         assert client.published.count(off) == 2
+        assert zone.error == mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
+
+        client.report(BRIDGE_STATE, {"state": "online"})
+        client.report(BRIDGE_GROUPS, bridge_group_list(controller))
+        client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+        await asyncio.sleep(0)
+        await controller.patch(zone.id, ZonePatch(power=True))
+        await idle(controller)
         assert zone.error is None
 
     run_live(live, scenario)
