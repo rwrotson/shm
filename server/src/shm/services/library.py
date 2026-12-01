@@ -23,7 +23,10 @@ PRESET_SLOTS = 8
 MAX_SCHEDULE = 6
 NAME_LENGTH = 12
 _NAME = re.compile(r"^[A-Z0-9 .\-]*$")
-_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+SCHEDULE_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+_TIME = re.compile(SCHEDULE_TIME_PATTERN)
+# Keep entries accepted by the former write validation readable without changing their times.
+_STORED_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 STRIP_FIELDS = ("power", "hue", "saturation", "brightness", "effect", "velocity")
 ZIGBEE_FIELDS = ("power", "hue", "saturation", "brightness", "active")
 # Weekdays as in datetime.weekday(): Monday is 0.
@@ -49,7 +52,7 @@ def check_slot(slot: int) -> int:
     return slot
 
 
-def normalize_entry(raw: object) -> dict[str, Any]:
+def normalize_entry(raw: object, *, stored: bool = False) -> dict[str, Any]:
     """Validate a schedule entry (without its id)."""
     if not isinstance(raw, dict):
         raise ValueError("entry must be an object")
@@ -57,7 +60,9 @@ def normalize_entry(raw: object) -> dict[str, Any]:
     if unknown:
         raise ValueError(f"unknown field {min(unknown)}")
     time = raw.get("time")
-    if not isinstance(time, str) or not _TIME.match(time):
+    if not isinstance(time, str) or not (
+        _STORED_TIME.match(time) if stored else _TIME.fullmatch(time)
+    ):
         raise ValueError("time must be HH:MM")
     days = _days(raw.get("days"))
     action = _action(raw.get("action"))
@@ -144,7 +149,7 @@ class Library:
         for zone_id, entries in (data.get("schedule") or {}).items():
             if zone_id in scenes:
                 self.schedule[zone_id] = [
-                    {"id": entry["id"], **normalize_entry(entry)} for entry in entries
+                    {"id": entry["id"], **normalize_entry(entry, stored=True)} for entry in entries
                 ][:MAX_SCHEDULE]
         for zone_id, devices in (data.get("disabled") or {}).items():
             if zone_id in scenes and scenes[zone_id].kind == "zigbee":

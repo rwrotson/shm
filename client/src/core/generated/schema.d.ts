@@ -119,7 +119,7 @@ export interface paths {
     put?: never;
     /**
      * Add Entry
-     * @description Add a schedule entry; the library validates it.
+     * @description Add a schedule entry.
      */
     post: operations['add_entry_api_zones__zone_id__schedule_post'];
     delete?: never;
@@ -324,6 +324,23 @@ export interface components {
       enabled: boolean;
       /** Id */
       id: string;
+      /** Time */
+      time: string;
+    };
+    /**
+     * ScheduleEntryInput
+     * @description Fields for creating or replacing a TIME schedule entry.
+     */
+    ScheduleEntryInput: {
+      /** Action */
+      action: components['schemas']['LoadPresetAction'] | components['schemas']['PowerOffAction'];
+      /** Days */
+      days: number[];
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
       /** Time */
       time: string;
     };
@@ -590,9 +607,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': {
-          [key: string]: unknown;
-        };
+        'application/json': components['schemas']['ScheduleEntryInput'];
       };
     };
     responses: {
@@ -628,9 +643,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': {
-          [key: string]: unknown;
-        };
+        'application/json': components['schemas']['ScheduleEntryInput'];
       };
     };
     responses: {

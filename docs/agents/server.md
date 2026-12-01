@@ -49,6 +49,8 @@ CONF validates explicit MASK against the final disabled list before writing. A C
 
 Library writes replace the on-disk file before applying changes in memory. A failed write returns HTTP 500 and leaves the current library and scene state available.
 
+TIME POST and PUT use the `ScheduleEntryInput` OpenAPI model. New and edited times must be exactly five ASCII characters in 24-hour `HH:MM` format. Existing library entries retain their original times when loaded, including values accepted by the former time validator. The server assigns IDs on create and uses the path ID on update.
+
 ## Deploy
 
 `compose.yaml` contains Mosquitto, Zigbee2MQTT, API and web services (see [Local development](local-dev.md#docker)). `deploy/zigbee2mqtt/configuration.yaml` sets `serial.adapter: ember` for the SONOFF ZBDongle-E in use and Zigbee channel 25, generates the network key and PAN IDs on first start, and assumes USB serial passthrough. Bulbs will need pairing to the new Zigbee network and assignment to the `main`, `dining` and `wc` groups ([Hardware](hardware.md)).

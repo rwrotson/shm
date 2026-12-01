@@ -126,6 +126,20 @@ def test_schedule_is_sorted_limited_and_editable(tmp_path: Path) -> None:
         )
 
 
+def test_legacy_schedule_times_survive_loading_and_later_writes(tmp_path: Path) -> None:
+    path = tmp_path / "library.json"
+    entries = [
+        {"id": "a", "time": "07:30\n", "days": [0], "action": {"power": False}, "enabled": True},
+        {"id": "b", "time": "0\u0667:30", "days": [1], "action": {"preset": 1}, "enabled": False},
+    ]
+    path.write_text(json.dumps({"schedule": {"strip_a": entries}}))
+
+    library = Library.open(SETUP, tmp_path)
+    assert library.schedule["strip_a"] == entries
+    library.add_entry("strip_b", {"time": "08:00", "days": [0], "action": {"power": False}})
+    assert Library.open(SETUP, tmp_path).schedule["strip_a"] == entries
+
+
 def test_due_entries_run_once_per_minute_on_their_days() -> None:
     schedule = {
         "strip_a": [

@@ -207,7 +207,7 @@ async function storeEntry(context: EditorContext): Promise<void> {
     days: draft.days,
     action: draft.action,
     enabled: draft.enabled,
-  } satisfies Omit<components['schemas']['ScheduleEntry'], 'id'>;
+  } satisfies components['schemas']['ScheduleEntryInput'];
   const text = `time${draft.id ? '=' : '+'} ${time}${draft.enabled ? '' : ' paused'} ${actionLabel(draft.action)}`;
   if (
     await request(

@@ -34,6 +34,7 @@ Imports go down through `main → input → features → net → state → ui �
 - The panel keeps the last server snapshot and overlays versioned local edits. A successful PATCH confirms its fields by scene revision in the same instance. Each field reconciles after the one-second protection following an edit or fader release, using the last saved snapshot and making a control GET if the series has no confirming snapshot. Errors remove only the edits in the failed request. CONF derives visible MASK from the final disabled list.
 - HTTP requests have a three-second deadline covering headers and body. Timeout, network and HTTP errors have distinct messages, and HTTP errors show server validation details. After a failed PATCH the queue releases the scene and reconciles in the background without retrying the command. Library requests also reload state after a failure.
 - Run `pnpm api:gen` after server contract changes. The generator uses the fixture setup and an in-memory library. Commit the generated types. `pnpm api:check` compares them against a fresh generation as part of `pnpm check`.
+- TIME create and edit use the generated `ScheduleEntryInput` request type. The schedule in state uses `ScheduleEntry` and supplies the ID used in edit and delete URLs.
 
 ## Tests
 

@@ -115,21 +115,42 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
 
 
 def test_schedule_add_update_and_remove(app: FastAPI) -> None:
-    entry = {"time": "07:30", "days": [1, 0], "action": {"preset": 1}}
-    created = request(app, "POST", "/api/zones/strip_a/schedule", json=entry).json()
+    entry = {"time": "00:00", "days": [1, 0], "action": {"preset": 1}}
+    response = request(app, "POST", "/api/zones/strip_a/schedule", json={**entry, "id": "ignored"})
+    assert response.status_code == 200
+    created = response.json()
     assert ScheduleEntry.model_validate(created).model_dump() == created
     assert created == {**entry, "id": created["id"], "days": [0, 1], "enabled": True}
+    assert created["id"] != "ignored"
 
     path = f"/api/zones/strip_a/schedule/{created['id']}"
-    updated = request(app, "PUT", path, json={**entry, "enabled": False}).json()
+    off = {"time": "23:59", "days": [6], "action": {"power": False}, "enabled": False}
+    response = request(app, "PUT", path, json={**off, "id": "ignored"})
+    assert response.status_code == 200
+    updated = response.json()
     assert ScheduleEntry.model_validate(updated).model_dump() == updated
-    assert updated["enabled"] is False
+    assert updated == {**off, "id": created["id"]}
     assert request(app, "PUT", path, json={"time": "x"}).status_code == 422
     assert request(app, "POST", "/api/zones/strip_a/schedule", json={}).status_code == 422
     assert request(app, "DELETE", path).status_code == 204
     gone = request(app, "PUT", path, json=entry)
     assert (gone.status_code, gone.json()) == (404, {"detail": "Unknown entry"})
     assert request(app, "DELETE", path).status_code == 404
+
+
+@pytest.mark.parametrize("time", ["07:30\n", "0\u0667:30", "07:3\uff10"])
+def test_schedule_rejects_malformed_times_on_create_and_update(app: FastAPI, time: str) -> None:
+    path = "/api/zones/strip_a/schedule"
+    valid = {"time": "07:30", "days": [0], "action": {"power": False}}
+    created = request(app, "POST", path, json=valid).json()
+    invalid = {**valid, "time": time}
+
+    for method, url in [("POST", path), ("PUT", f"{path}/{created['id']}")]:
+        response = request(app, method, url, json=invalid)
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "time"]
+
+    assert request(app, "GET", "/api/state").json()["library"]["schedule"] == {"strip_a": [created]}
 
 
 def test_websocket_sends_state_now_and_after_changes(runtime: Runtime) -> None:

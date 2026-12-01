@@ -1,8 +1,9 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from shm.core.config import Kind
+from shm.services.library import SCHEDULE_TIME_PATTERN
 
 
 class SceneConfig(BaseModel):
@@ -75,13 +76,36 @@ class PresetResponse(BaseModel):
 class LoadPresetAction(BaseModel):
     """Load a preset slot at the scheduled time."""
 
-    preset: int
+    model_config = ConfigDict(extra="forbid")
+
+    preset: StrictInt
 
 
 class PowerOffAction(BaseModel):
     """Switch the scene off at the scheduled time."""
 
+    model_config = ConfigDict(extra="forbid")
+
     power: Literal[False]
+
+
+class ScheduleEntryInput(BaseModel):
+    """Fields for creating or replacing a TIME schedule entry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    time: str = Field(strict=True, min_length=5, max_length=5, pattern=SCHEDULE_TIME_PATTERN)
+    days: list[StrictInt]
+    action: LoadPresetAction | PowerOffAction
+    enabled: StrictBool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def ignore_body_id(cls, values: object) -> object:
+        """Allow older clients to send an entry ID; the server controls its identity."""
+        if isinstance(values, dict) and "id" in values:
+            return {key: value for key, value in values.items() if key != "id"}
+        return values
 
 
 class ScheduleEntry(BaseModel):
