@@ -29,7 +29,8 @@ Imports go down through `main → input → features → net → state → ui �
 
 - Use scene names in client code (`SceneId`, `SceneState`, `.scene-card`, `data-scene`). The API keeps its `zones` field and `/api/zones/` paths. A fader zone is a segment of a control.
 - Preserve the PATCH queue behavior in `net/patch-queue.ts`. The first edit goes out immediately. Later edits merge and go out at most once every 40 ms with one request in flight per scene. [Backend](server.md#sending-to-devices) covers device pacing.
-- `net/sync.ts` merges HTTP and WebSocket state. Remote values leave local fields alone for one second after an edit and while the pointer holds their fader.
+- `net/sync.ts` orders full HTTP and WebSocket snapshots by server instance and sequence. A connected socket that has delivered a snapshot owns instance changes. The panel retains the first frame if setup is still loading and guards overlapping GETs for older servers.
+- The panel keeps the last server snapshot and overlays versioned local edits. A successful PATCH confirms its fields by scene revision in the same instance. Each field reconciles after the one-second protection following an edit or fader release, using the last saved snapshot and making a control GET if the series has no confirming snapshot. Errors remove only the edits in the failed request. CONF derives visible MASK from the final disabled list.
 - Run `pnpm api:gen` after server contract changes. The generator uses the fixture setup and an in-memory library. Commit the generated types. `pnpm api:check` compares them against a fresh generation as part of `pnpm check`.
 
 ## Tests

@@ -46,7 +46,6 @@ export const conf: ScreenModule = {
       const disabled = state.disabled.includes(device)
         ? state.disabled.filter((item) => item !== device)
         : [...state.disabled, device];
-      state.active = state.active.filter((item) => !disabled.includes(item));
       changeScene(id, { disabled: state.devices.filter((item) => disabled.includes(item)) });
     },
   },

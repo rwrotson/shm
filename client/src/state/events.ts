@@ -1,6 +1,6 @@
 // Panel events: the state layer announces changes, the features draw them. Listeners run in the order
 // they were added, synchronously.
-import type { SceneId, ScenePatch, SetupConfig } from '../core/types.ts';
+import type { SceneEdits, SceneId, ScenePatch, SetupConfig } from '../core/types.ts';
 
 export type PanelEvents = {
   // The setup config arrived (once).
@@ -10,7 +10,8 @@ export type PanelEvents = {
   // A scene or its card's UI state changed: draw it again.
   scene: SceneId;
   // A scene was changed here: the change to send.
-  patch: { id: SceneId; patch: ScenePatch };
+  patch: { id: SceneId; edits: SceneEdits };
+  release: undefined;
   // A command finished: a PATCH (`patch`) or a library request (`verb`, `body`).
   sent: {
     id: SceneId;

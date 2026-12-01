@@ -27,8 +27,9 @@ def test_config_is_the_public_setup(app: FastAPI, runtime: Runtime) -> None:
 def test_state_lists_zones_library_and_connection(app: FastAPI) -> None:
     body = request(app, "GET", "/api/state").json()
     assert StateResponse.model_validate(body).model_dump(exclude_unset=True) == body
-    assert set(body) == {"zones", "library", "mqtt_connected"}
+    assert set(body) == {"zones", "library", "mqtt_connected", "sync"}
     assert body["mqtt_connected"] is True
+    assert body["sync"] == request(app, "GET", "/api/state").json()["sync"]
     assert body["library"] == {"slots": 8, "presets": {}, "schedule": {}}
     assert body["zones"]["zigbee_a"]["active"] == body["zones"]["zigbee_a"]["devices"]
 
@@ -36,6 +37,10 @@ def test_state_lists_zones_library_and_connection(app: FastAPI) -> None:
 def test_patch_returns_the_changed_zone(app: FastAPI) -> None:
     response = request(app, "PATCH", "/api/zones/strip_a", json={"power": True, "hue": 181.125})
     assert response.status_code == 200
+    assert (
+        response.headers["X-SHM-Instance-ID"]
+        == (request(app, "GET", "/api/state").json()["sync"]["instance_id"])
+    )
     zone = response.json()
     assert SceneState.model_validate(zone).model_dump() == zone
     assert (zone["power"], zone["hue"], zone["revision"], zone["pending"]) == (
@@ -144,7 +149,10 @@ def test_websocket_sends_state_now_and_after_changes(runtime: Runtime) -> None:
             assert StateResponse.model_validate(first).model_dump(exclude_unset=True) == first
             assert first["zones"]["strip_a"]["power"] is False
             await runtime.controller.patch("strip_a", ZonePatch(power=True))
-            assert json.loads((await outgoing.get())["text"])["zones"]["strip_a"]["power"] is True
+            changed = json.loads((await outgoing.get())["text"])
+            assert changed["zones"]["strip_a"]["power"] is True
+            assert changed["sync"]["sequence"] == first["sync"]["sequence"] + 1
+            assert changed["sync"] == runtime.controller.message()["sync"]
             incoming.put_nowait({"type": "websocket.disconnect"})
 
     with patch.object(

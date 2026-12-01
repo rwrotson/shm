@@ -1,72 +1,189 @@
-// The panel's copy of the server state: the setup once, then every state message (GET /api/state and
-// the WebSocket), merged so that fields changed here in the last second, or whose fader is held, keep
-// their local value.
-import type { Field, SetupConfig, StateMessage } from '../core/types.ts';
+// HTTP and WebSocket share one stream of accepted snapshots. The panel projects its local edits
+// over the latest snapshot until the server revision and the fader's protection allow reconciliation.
+import type { SceneEdits, SceneId, SetupConfig, StateMessage } from '../core/types.ts';
 import { EMPTY_LIBRARY } from '../core/types.ts';
+import { emit, on } from '../state/events.ts';
+import {
+  applySetupConfig,
+  fields,
+  heldFields,
+  LOCAL_EDIT_MS,
+  localEdits,
+  releasedFields,
+  store,
+  visibleScene,
+} from '../state/store.ts';
 import { notify } from '../ui/toast.ts';
-import { emit } from '../state/events.ts';
-import { applySetupConfig, heldFields, localEdit, store } from '../state/store.ts';
 import { readConfig, readState } from './http.ts';
 
-// A field changed here ignores remote values for this long.
-const LOCAL_EDIT_MS = 1000;
-const SYNCED_FIELDS: Field[] = [
-  'power',
-  'hue',
-  'saturation',
-  'brightness',
-  'effect',
-  'velocity',
-  'active',
-  'disabled',
-];
+let latest: StateMessage | undefined;
+const retired = new Set<string>();
+let generation = 0;
+let httpRequests = 0;
+let lastAcceptedRead = 0;
+let socketFrames = 0;
+let socketHasSnapshot = false;
+let configRequest: Promise<SetupConfig> | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
 
-function applySetup(config: SetupConfig): void {
-  applySetupConfig(config);
-  emit('setup', config);
+export const instance = (): string | null => latest?.sync?.instance_id ?? null;
+
+export function socketClosed(): void {
+  socketHasSnapshot = false;
 }
 
-export function applyState(message: StateMessage): void {
+type ReadOrder = { request: number; frames: number; generation: number };
+
+export function applyState(message: StateMessage, read?: ReadOrder): void {
+  const incoming = message.sync?.instance_id ?? null;
+  const previous = instance();
+  if (incoming && retired.has(incoming)) return;
+  if (read) {
+    if (
+      incoming !== previous &&
+      (socketHasSnapshot || read.request < lastAcceptedRead || read.generation !== generation)
+    )
+      return;
+    if (
+      !message.sync &&
+      (read.request !== httpRequests ||
+        read.frames !== socketFrames ||
+        read.generation !== generation)
+    )
+      return;
+  } else {
+    socketHasSnapshot = true;
+    socketFrames += 1;
+  }
+  if (
+    latest?.sync &&
+    message.sync &&
+    incoming === previous &&
+    message.sync.sequence < latest.sync.sequence
+  )
+    return;
+  if (latest && incoming !== previous) {
+    if (previous) retired.add(previous);
+    generation += 1;
+    for (const edits of localEdits.values()) {
+      for (const field of fields) {
+        const ack = edits[field]?.ack;
+        if (ack && ack.instance !== incoming) delete edits[field];
+      }
+    }
+  }
+  if (read) lastAcceptedRead = Math.max(lastAcceptedRead, read.request);
+  latest = message;
+  if (store.setup) renderSnapshot(message);
+}
+
+function renderSnapshot(message: StateMessage): void {
+  const { zones } = message;
+  // Older servers omit per-lamp fields and the library.
+  store.serverStates = Object.fromEntries(
+    store.ids.map((id) => {
+      const remote = zones[id];
+      return [
+        id,
+        {
+          ...remote,
+          active: remote.active ?? [...remote.devices],
+          disabled: remote.disabled ?? [],
+          preset: remote.preset ?? null,
+        },
+      ];
+    }),
+  );
+  store.library = message.library ?? EMPTY_LIBRARY;
   store.brokerOnline = message.mqtt_connected;
   emit('connection', {
     text: store.brokerOnline ? 'CONNECTED' : 'DISCONNECTED',
     connected: store.brokerOnline,
   });
-  const { ids } = store;
-  // A server without per-lamp control lights every lamp and has no library.
-  for (const id of ids) {
-    message.zones[id].active ??= [...message.zones[id].devices];
-    message.zones[id].disabled ??= [];
-    message.zones[id].preset ??= null;
+  reconcile();
+}
+
+function reconcile(): void {
+  if (!store.serverStates) return;
+  const now = Date.now();
+  clearTimeout(timer);
+  let next = Infinity;
+  for (const [key, until] of releasedFields) {
+    if (until <= now) releasedFields.delete(key);
+    else next = Math.min(next, until);
   }
-  store.library = message.library ?? EMPTY_LIBRARY;
-  const first = !store.states;
-  if (!store.states) {
-    store.states = message.zones;
-  } else {
-    for (const id of ids) {
-      const remote = message.zones[id];
-      const current = store.states[id];
-      for (const key of SYNCED_FIELDS) {
-        const local = `${id}:${key}`;
-        if (!heldFields.has(local) && Date.now() - (localEdit.get(local) ?? 0) > LOCAL_EDIT_MS) {
-          (current as unknown as Record<string, unknown>)[key] = remote[key];
-        }
+
+  let reload = false;
+  for (const [id, edits] of localEdits) {
+    const revision = store.serverStates[id].revision;
+    const seriesFinished = Object.values(edits).every((edit) => edit.ack);
+    let checkScene = false;
+    for (const field of fields) {
+      const edit = edits[field];
+      if (!edit?.ack) continue;
+      const key = `${id}:${field}`;
+      if (heldFields.has(key)) continue;
+      const until = Math.max(edit.changedAt + LOCAL_EDIT_MS, releasedFields.get(key) ?? 0);
+      if (until > now) {
+        next = Math.min(next, until);
+      } else if (edit.ack.instance === instance() && revision >= edit.ack.revision) {
+        delete edits[field];
+      } else if (seriesFinished && !edit.ack.checked) {
+        checkScene = true;
       }
-      current.online = remote.online;
-      current.pending = remote.pending;
-      current.error = remote.error;
-      current.revision = remote.revision;
-      current.preset = remote.preset;
+    }
+    if (checkScene) {
+      for (const edit of Object.values(edits)) {
+        if (edit.ack) edit.ack.checked = true;
+      }
+      reload = true;
+    }
+    if (Object.keys(edits).length === 0) localEdits.delete(id);
+  }
+  if (Number.isFinite(next)) timer = setTimeout(reconcile, next - now);
+
+  const first = !store.states;
+  store.states = Object.fromEntries(store.ids.map((id) => [id, visibleScene(id)]));
+  emit('state', { first });
+  if (reload) void load();
+}
+
+on('release', reconcile);
+
+export function finishEdits(
+  id: SceneId,
+  sent: SceneEdits,
+  reply?: { instance: string | null; revision: number },
+): void {
+  const edits = localEdits.get(id);
+  if (!edits) return;
+  for (const field of fields) {
+    const edit = edits[field];
+    if (!edit || edit.version !== sent[field]?.version) continue;
+    if (reply && !(reply.instance && retired.has(reply.instance))) {
+      edit.ack = { ...reply, checked: false };
+    } else {
+      delete edits[field];
     }
   }
-  emit('state', { first });
+  reconcile();
 }
 
 export async function load(): Promise<void> {
   try {
-    if (!store.setup) applySetup(await readConfig());
-    applyState(await readState());
+    if (!store.setup) {
+      configRequest ??= readConfig().finally(() => {
+        configRequest = undefined;
+      });
+      const config = await configRequest;
+      if (!store.setup) {
+        applySetupConfig(config);
+        emit('setup', config);
+        if (latest) renderSnapshot(latest);
+      }
+    }
+    const order = { request: ++httpRequests, frames: socketFrames, generation };
+    applyState(await readState(), order);
   } catch {
     notify('Light server unavailable');
   }

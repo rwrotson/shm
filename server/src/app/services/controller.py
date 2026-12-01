@@ -3,6 +3,7 @@ import json
 import math
 import time
 from typing import Any
+from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
@@ -40,6 +41,8 @@ class Controller:
     """Scene states, their MQTT transport and the panels that watch them."""
 
     def __init__(self, setup: Setup, library: Library, env: EnvSettings) -> None:
+        self.instance_id = uuid4().hex
+        self._sequence = 0
         self.setup = setup
         self.env = env
         self.zones = initial_zones(setup)
@@ -84,6 +87,7 @@ class Controller:
         """Return the state message of `GET /api/state` and the WebSocket."""
         return {
             "zones": self.snapshot(),
+            "sync": {"instance_id": self.instance_id, "sequence": self._sequence},
             "library": self.library.public(),
             "mqtt_connected": self.mqtt_connected or self.demo,
         }
@@ -581,6 +585,7 @@ class Controller:
 
     def broadcast(self) -> None:
         """Queue the latest state for each panel without waiting for the network."""
+        self._sequence += 1
         for state in self.zones.values():
             if state.error and state.error.startswith(OFF_ERROR_PREFIX):
                 state.error = None

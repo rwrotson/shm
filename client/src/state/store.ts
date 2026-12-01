@@ -3,6 +3,8 @@
 import {
   type Action,
   EMPTY_LIBRARY,
+  type Field,
+  type SceneEdits,
   type SceneConfig,
   type SceneId,
   type SceneKind,
@@ -47,6 +49,7 @@ export const store = {
   // Scene order from the config.
   ids: [] as SceneId[],
   states: null as Record<SceneId, SceneState> | null,
+  serverStates: null as Record<SceneId, SceneState> | null,
   library: EMPTY_LIBRARY,
   selectedSceneId: null as SceneId | null,
   brokerOnline: false,
@@ -57,10 +60,29 @@ export const scenes = new Map<SceneId, SceneConfig>();
 export const sceneNumbers = new Map<SceneId, ShortcutSpec>();
 // Names in caps.
 export const names = new Map<SceneId, string>();
-// When each scene field was last changed here: remote updates do not overwrite it for a second.
-export const localEdit = new Map<string, number>();
-// Scene fields whose fader the pointer holds: remote values never move them until it lets go.
+export const LOCAL_EDIT_MS = 1000;
+export const fields: Field[] = [
+  'power',
+  'hue',
+  'saturation',
+  'brightness',
+  'effect',
+  'velocity',
+  'active',
+  'disabled',
+];
+export const localEdits = new Map<SceneId, SceneEdits>();
+let version = 0;
 export const heldFields = new Set<string>();
+export const releasedFields = new Map<string, number>();
+
+export function releaseFaders(): void {
+  if (!heldFields.size) return;
+  for (const key of heldFields) releasedFields.set(key, Date.now() + LOCAL_EDIT_MS);
+  heldFields.clear();
+  emit('release', undefined);
+}
+
 // The scene field a fader edits (MASK edits `active`).
 export const faderField = (field: string): string => (field === 'mask' ? 'active' : field);
 const cards = new Map<SceneId, CardState>();
@@ -101,13 +123,35 @@ export function applySetupConfig(config: SetupConfig): void {
   );
 }
 
+export function visibleScene(id: SceneId): SceneState {
+  const state = { ...store.serverStates![id] };
+  const current = store.states?.[id];
+  const edits = localEdits.get(id);
+  for (const field of fields) {
+    const edit = edits?.[field];
+    const key = `${id}:${field}`;
+    if (edit) Object.assign(state, { [field]: edit.value });
+    else if (current && (heldFields.has(key) || releasedFields.has(key))) {
+      Object.assign(state, { [field]: current[field] });
+    }
+  }
+  state.active = state.active.filter((device) => !state.disabled.includes(device));
+  return state;
+}
+
 // A change made here: shown at once and sent to the light server.
 export function changeScene(id: SceneId, patch: ScenePatch): void {
   if (!store.states) return;
-  Object.assign(store.states[id], patch);
-  for (const key of Object.keys(patch)) localEdit.set(`${id}:${key}`, Date.now());
+  const edits: SceneEdits = {};
+  const changedAt = Date.now();
+  version += 1;
+  for (const field of Object.keys(patch) as Field[]) {
+    edits[field] = { version, value: patch[field], changedAt };
+  }
+  localEdits.set(id, { ...localEdits.get(id), ...edits });
+  store.states[id] = visibleScene(id);
   emit('scene', id);
-  emit('patch', { id, patch });
+  emit('patch', { id, edits });
 }
 
 // Only the card's UI state changed (a fader position): drawn, not sent.

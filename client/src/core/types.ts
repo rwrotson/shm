@@ -17,6 +17,14 @@ export type NumericField = Exclude<ParameterField, 'effect'>;
 // UI controls use the known effects and send only editable fields.
 export type SceneState = Omit<Schemas['SceneState'], 'effect'> & { effect: Effect };
 export type ScenePatch = Partial<Pick<SceneState, Field>>;
+type EditAck = { instance: string | null; revision: number; checked: boolean };
+type LocalEdit = {
+  version: number;
+  value: ScenePatch[Field];
+  changedAt: number;
+  ack?: EditAck;
+};
+export type SceneEdits = Partial<Record<Field, LocalEdit>>;
 export type PresetState = Schemas['PresetState'];
 export type Preset = Schemas['PresetResponse'];
 export type Action = Schemas['ScheduleEntry']['action'];
@@ -27,4 +35,5 @@ export const EMPTY_LIBRARY: Library = { slots: 8, presets: {}, schedule: {} };
 export type StateMessage = Pick<Schemas['StateResponse'], 'mqtt_connected'> & {
   zones: Record<SceneId, SceneState>;
   library?: Library;
+  sync?: Schemas['StateSync'];
 };

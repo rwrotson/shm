@@ -344,10 +344,21 @@ export interface components {
       library: components['schemas']['LibraryState'];
       /** Mqtt Connected */
       mqtt_connected: boolean;
+      sync: components['schemas']['StateSync'];
       /** Zones */
       zones: {
         [key: string]: components['schemas']['SceneState'];
       };
+    };
+    /**
+     * StateSync
+     * @description The server instance and publication number of a full state snapshot.
+     */
+    StateSync: {
+      /** Instance Id */
+      instance_id: string;
+      /** Sequence */
+      sequence: number;
     };
     /** ValidationError */
     ValidationError: {
@@ -451,6 +462,7 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          'X-SHM-Instance-ID'?: string;
           [name: string]: unknown;
         };
         content: {

@@ -81,6 +81,20 @@ test('two panels synchronize changes and recover after a WebSocket disconnect', 
   await power.click();
   await expect(remotePower).toHaveAttribute('aria-pressed', 'true');
 
+  const brightness = page.locator('input[data-scene="strip_a"][data-field="brightness"]');
+  const remoteBrightness = second.locator('input[data-scene="strip_a"][data-field="brightness"]');
+  const initialBrightness = await remoteBrightness.inputValue();
+  await remoteBrightness.dispatchEvent('pointerdown');
+  await brightness.evaluate((input: HTMLInputElement) => {
+    input.value = '102';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(second.locator('#log-stats')).toContainText('REV 0002');
+  await expect(remoteBrightness).toHaveValue(initialBrightness);
+  await remoteBrightness.dispatchEvent('pointercancel');
+  await expect(remoteBrightness).toHaveValue(initialBrightness);
+  await expect(remoteBrightness).toHaveValue('102');
+
   disconnected = true;
   await firstSocket?.close();
   await expect(second.locator('#connection')).toContainText('RECONNECTING');

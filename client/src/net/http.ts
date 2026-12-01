@@ -6,9 +6,12 @@ import type { ScenePatch, SetupConfig, StateMessage } from '../core/types.ts';
 type PatchBody =
   paths['/api/zones/{zone_id}']['patch']['requestBody']['content']['application/json'];
 
-export function patchScene(id: string, patch: ScenePatch): Promise<void> {
+export async function patchScene(id: string, patch: ScenePatch) {
   const body: PatchBody = patch;
-  return command(`/api/zones/${id}`, 'PATCH', body, 'any');
+  const response = await command(`/api/zones/${id}`, 'PATCH', body, 'any');
+  const scene =
+    (await response.json()) as paths['/api/zones/{zone_id}']['patch']['responses'][200]['content']['application/json'];
+  return { instance: response.headers.get('X-SHM-Instance-ID'), revision: scene.revision };
 }
 
 export function readConfig(): Promise<SetupConfig> {
@@ -28,7 +31,7 @@ export async function command(
   method: string,
   body: unknown,
   detail: 'any' | 'text',
-): Promise<void> {
+): Promise<Response> {
   const response = await fetch(url, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -45,6 +48,7 @@ export async function command(
           : fallback) as string,
     );
   }
+  return response;
 }
 
 async function getJson<T>(url: string): Promise<T> {

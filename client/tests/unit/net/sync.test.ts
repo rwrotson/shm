@@ -1,8 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { SceneState, StateMessage } from '../../../src/core/types.ts';
-import { applyState } from '../../../src/net/sync.ts';
-import { heldFields, localEdit, store } from '../../../src/state/store.ts';
+import type { SceneState, SetupConfig, StateMessage } from '../../../src/core/types.ts';
 
 const scene = (brightness: number): SceneState => ({
   id: 'a',
@@ -29,20 +27,158 @@ const message = (brightness: number): StateMessage => ({
   mqtt_connected: true,
 });
 
-describe('applyState', () => {
-  it('keeps a held fader and a fresh local edit, and takes remote values otherwise', () => {
-    store.ids = ['a'];
-    store.states = null;
-    applyState(message(10));
-    heldFields.add('a:brightness');
-    applyState(message(20));
-    expect(store.states!.a.brightness).toBe(10);
-    heldFields.clear();
-    localEdit.set('a:brightness', Date.now());
-    applyState(message(30));
-    expect(store.states!.a.brightness).toBe(10);
-    localEdit.set('a:brightness', Date.now() - 5000);
+const config: SetupConfig = {
+  scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
+  psu: null,
+};
+const versioned = (brightness: number, sequence: number, instance_id = 'first'): StateMessage => ({
+  ...message(brightness),
+  sync: { instance_id, sequence },
+});
+
+const deferred = <T>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+const json = (body: unknown) => new Response(JSON.stringify(body));
+
+async function setup() {
+  vi.resetModules();
+  return {
+    ...(await import('../../../src/net/sync.ts')),
+    ...(await import('../../../src/state/store.ts')),
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('snapshot reconciliation', () => {
+  it('uses the first socket snapshot before config and ignores a late GET', async () => {
+    const { applyState, load, store } = await setup();
+    const configReply = deferred<Response>();
+    const getReply = deferred<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => (url === '/api/config' ? configReply.promise : getReply.promise)),
+    );
+    const startup = load();
+    applyState(versioned(20, 2));
+    expect(store.states).toBeNull();
+    configReply.resolve(json(config));
+    await vi.waitFor(() => expect(store.states?.a.brightness).toBe(20));
+    getReply.resolve(json(versioned(10, 1)));
+    await startup;
+    expect(store.states?.a.brightness).toBe(20);
+  });
+
+  it('prefers the active socket, switches after reconnect, and discards the retired instance', async () => {
+    const { applySetupConfig, applyState, load, socketClosed, store } = await setup();
+    applySetupConfig(config);
+    applyState(versioned(20, 9));
+    const reply = deferred<Response>();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(versioned(40, 0, 'next')))
+      .mockReturnValueOnce(reply.promise);
+    vi.stubGlobal('fetch', fetch);
+    await load();
+    expect(store.states?.a.brightness).toBe(20);
+    const old = load();
+    socketClosed();
+    applyState(versioned(40, 0, 'next'));
+    reply.resolve(json(versioned(25, 10)));
+    await old;
+    expect(store.states?.a.brightness).toBe(40);
+    socketClosed();
+    fetch.mockResolvedValueOnce(json(versioned(50, 0, 'third')));
+    await load();
+    expect(store.states?.a.brightness).toBe(50);
+  });
+
+  it('applies only the latest legacy GET unless the socket advances in the meantime', async () => {
+    const { applySetupConfig, applyState, load, store } = await setup();
+    applySetupConfig(config);
+    const old = deferred<Response>();
+    const second = deferred<Response>();
+    const third = deferred<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(second.promise)
+        .mockReturnValueOnce(third.promise),
+    );
+    const firstRead = load();
+    const secondRead = load();
+    second.resolve(json(message(20)));
+    await secondRead;
+    old.resolve(json(message(10)));
+    await firstRead;
+    expect(store.states?.a.brightness).toBe(20);
+    const thirdRead = load();
     applyState(message(40));
-    expect(store.states!.a.brightness).toBe(40);
+    third.resolve(json(message(30)));
+    await thirdRead;
+    expect(store.states?.a.brightness).toBe(40);
+  });
+
+  it('takes the last received fader value one second after release with no new frame', async () => {
+    const { applySetupConfig, applyState, heldFields, releaseFaders, store } = await setup();
+    vi.useFakeTimers();
+    applySetupConfig(config);
+    applyState(versioned(10, 1));
+    heldFields.add('a:brightness');
+    applyState(versioned(20, 2));
+    expect(store.states?.a.brightness).toBe(10);
+    expect(store.serverStates?.a.brightness).toBe(20);
+    releaseFaders();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(store.states?.a.brightness).toBe(10);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(store.states?.a.brightness).toBe(20);
+  });
+
+  it('keeps the newer edit when an old PATCH fails and waits for the acknowledged revision', async () => {
+    const { applySetupConfig, applyState, changeScene, finishEdits, localEdits, store } =
+      await setup();
+    vi.useFakeTimers();
+    applySetupConfig(config);
+    applyState(versioned(10, 1));
+    changeScene('a', { brightness: 20 });
+    const first = localEdits.get('a')!;
+    changeScene('a', { brightness: 30 });
+    const second = localEdits.get('a')!;
+    finishEdits('a', first);
+    expect(store.states?.a.brightness).toBe(30);
+    finishEdits('a', second, { instance: 'first', revision: 3 });
+    applyState(versioned(15, 2));
+    const confirmed = versioned(35, 3);
+    confirmed.zones.a.revision = 3;
+    const fetch = vi.fn().mockResolvedValueOnce(json(confirmed));
+    vi.stubGlobal('fetch', fetch);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(store.states?.a.brightness).toBe(30);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(store.states?.a.brightness).toBe(35);
+  });
+
+  it('drops old acknowledgements when a new instance sends a full snapshot', async () => {
+    const { applySetupConfig, applyState, changeScene, finishEdits, localEdits, store } =
+      await setup();
+    vi.useFakeTimers();
+    applySetupConfig(config);
+    applyState(versioned(10, 1));
+    changeScene('a', { brightness: 30 });
+    finishEdits('a', localEdits.get('a')!, { instance: 'first', revision: 3 });
+    applyState(versioned(50, 0, 'next'));
+    expect(store.states?.a.brightness).toBe(50);
   });
 });

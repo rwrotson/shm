@@ -102,9 +102,17 @@ class LibraryState(BaseModel):
     schedule: dict[str, list[ScheduleEntry]]
 
 
+class StateSync(BaseModel):
+    """The server instance and publication number of a full state snapshot."""
+
+    instance_id: str
+    sequence: int
+
+
 class StateResponse(BaseModel):
     """The complete HTTP state snapshot and the body of a WebSocket state frame."""
 
     zones: dict[str, SceneState]
     library: LibraryState
     mqtt_connected: bool
+    sync: StateSync

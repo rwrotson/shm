@@ -6,7 +6,7 @@ import {
   changeScene,
   faderField,
   heldFields,
-  localEdit,
+  releaseFaders,
   type ScreenName,
   store,
 } from '../state/store.ts';
@@ -21,12 +21,8 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
     if (scene && field && !input.closest('.screen-time'))
       heldFields.add(`${scene}:${faderField(field)}`);
   });
-  const release = (): void => {
-    for (const key of heldFields) localEdit.set(key, Date.now());
-    heldFields.clear();
-  };
-  window.addEventListener('pointerup', release);
-  window.addEventListener('pointercancel', release);
+  window.addEventListener('pointerup', releaseFaders);
+  window.addEventListener('pointercancel', releaseFaders);
 
   root.addEventListener('input', (event) => {
     const input = event.target;
