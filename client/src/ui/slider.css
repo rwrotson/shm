@@ -82,7 +82,7 @@ input[type='range'] {
     transparent var(--bar) var(--bar-pitch)
   );
 }
-/* MASK: lit lamps' zones in accent, the others dark (features/mask.ts paintMask); the fader thumb is the lamp cursor. */
+/* MASK: lit lamps' zones in accent, the others dark (features/scenes/mask.ts paintMask); the fader thumb is the lamp cursor. */
 .slider-mask .scale-track {
   background: var(--mask-fill, var(--bar-off));
 }

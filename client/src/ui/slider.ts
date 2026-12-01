@@ -67,7 +67,7 @@ function setSliderView(
 }
 
 // A fader of the panel: what it shows for a context and what moving it does. The card faders
-// (features/faders.ts) and the TIME editor's are tables of these.
+// (features/scenes/faders.ts) and the TIME editor's are tables of these.
 export type FaderSpec<C> = {
   field: string;
   view(context: C): SliderView;

@@ -1,12 +1,12 @@
 // SAVE and LOAD: one row per preset slot. SAVE stores the scene into a slot (a filled one asks for a
 // second press) and deletes slots; LOAD applies one.
-import { markup } from '../../ui/html.ts';
-import { sceneHex } from '../../core/color.ts';
-import type { Library, Preset, PresetState, SceneState } from '../../core/types.ts';
-import { pixelText } from '../../ui/pixel-label.ts';
-import { rowButton, rowCell, rowLine, swatch } from '../../ui/list-row.ts';
-import { request } from '../../net/library.ts';
-import { type Armed, type CardState, isDynamic } from '../../state/store.ts';
+import { markup } from '../../../ui/html.ts';
+import { sceneHex } from '../../../core/color.ts';
+import type { Library, Preset, PresetState, SceneState } from '../../../core/types.ts';
+import { pixelText } from '../../../ui/pixel-label.ts';
+import { rowButton, rowCell, rowLine, swatch } from '../../../ui/list-row.ts';
+import { request } from '../../../net/library.ts';
+import { type Armed, type CardState, isDynamic } from '../../../state/store.ts';
 import { slotLabel } from './model.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 

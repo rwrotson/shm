@@ -1,6 +1,6 @@
 // Scene screens behind the card tabs: CTRL (the faders), SAVE, LOAD, CONF and TIME.
-import type { Action } from '../../core/types.ts';
-import type { ScreenName } from '../../state/store.ts';
+import type { Action } from '../../../core/types.ts';
+import type { ScreenName } from '../../../state/store.ts';
 
 export const SCREENS: readonly { name: ScreenName; label: string }[] = [
   { name: 'ctrl', label: 'CTRL' },

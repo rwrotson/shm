@@ -1,10 +1,10 @@
 // MASK: a fader over the lamps of a Zigbee scene, its scale split into one zone per lamp at the gap
 // ticks; lit lamps' bars in the scene's fill colour. Enter toggles the lamp under the fader.
-import { MIDI_MAX } from '../core/midi.ts';
-import { zoneIndexAt, zoneSegments } from '../core/scale.ts';
-import type { SceneId, SceneState } from '../core/types.ts';
-import { notify } from '../ui/toast.ts';
-import { changeScene, store } from '../state/store.ts';
+import { MIDI_MAX } from '../../core/midi.ts';
+import { zoneIndexAt, zoneSegments } from '../../core/scale.ts';
+import type { SceneId, SceneState } from '../../core/types.ts';
+import { notify } from '../../ui/toast.ts';
+import { changeScene, store } from '../../state/store.ts';
 
 // Unlit and disabled lamps: the bar colours of styles/tokens.css, read once.
 let barColors: { off: string; disabled: string } | null = null;
@@ -19,14 +19,6 @@ function maskColors(): { off: string; disabled: string } {
   if (colors.off && colors.disabled) barColors = colors;
   return colors;
 }
-
-// Numbers of the lit lamps, 1-based, in device order.
-export const litLamps = (state: SceneState): number[] =>
-  state.devices.flatMap((device, i) =>
-    state.active.includes(device) && !state.disabled.includes(device) ? [i + 1] : [],
-  );
-export const lampList = (numbers: number[]): string =>
-  numbers.length ? numbers.join('·') : 'NONE';
 
 // The scene's fill colour (accent on, white off) on the bars of lit lamps, --bar-off on the others; zones split at the gap ticks.
 export function paintMask(row: HTMLElement, state: SceneState): void {

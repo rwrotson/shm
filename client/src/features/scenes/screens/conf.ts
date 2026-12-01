@@ -1,8 +1,8 @@
 // CONF: the scene's devices. Zigbee lamps can be disabled at runtime; strips are read-only.
-import { markup } from '../../ui/html.ts';
-import type { SceneConfig, SceneState } from '../../core/types.ts';
-import { heading, hint, rowButton, rowCell, rowLine } from '../../ui/list-row.ts';
-import { changeScene } from '../../state/store.ts';
+import { markup } from '../../../ui/html.ts';
+import type { SceneConfig, SceneState } from '../../../core/types.ts';
+import { heading, hint, rowButton, rowCell, rowLine } from '../../../ui/list-row.ts';
+import { changeScene } from '../../../state/store.ts';
 import { slotLabel } from './model.ts';
 import { type ScreenModule, showMarkup } from './screen.ts';
 

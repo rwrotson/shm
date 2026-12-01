@@ -1,20 +1,26 @@
 // Scene card: the header (number box = power button, title), the colour square, the screens (CTRL
 // faders and the tab screens) and the foot (tabs, status). A view keeps its elements, so an update
 // touches them directly.
-import { markup } from '../ui/html.ts';
-import { isWhite, sceneHex } from '../core/color.ts';
-import { effectRate } from '../core/current.ts';
-import { effectGlyphs, effectOptions } from '../core/effects.ts';
-import type { ParameterField, SceneId, SceneState } from '../core/types.ts';
-import { pixelText } from '../ui/pixel-label.ts';
-import { observeScales } from '../ui/scale-observer.ts';
-import { sceneNumberLabel, shortcutLabel } from '../ui/shortcut.ts';
-import { showFader, sliderPlaceholder, sliderRow, zoneTicks } from '../ui/slider.ts';
-import { observeTabs, tabs } from '../ui/tabs.ts';
-import { observeTitle } from '../ui/whole-pixel.ts';
-import { type CardState, isDynamic, names, sceneNumbers, type ScreenName } from '../state/store.ts';
+import { markup } from '../../ui/html.ts';
+import { isWhite, sceneHex } from '../../core/color.ts';
+import { effectRate } from '../../core/current.ts';
+import { effectGlyphs, effectOptions } from '../../core/effects.ts';
+import type { ParameterField, SceneId, SceneState } from '../../core/types.ts';
+import { pixelText } from '../../ui/pixel-label.ts';
+import { observeScales } from '../../ui/scale-observer.ts';
+import { sceneNumberLabel, shortcutLabel } from '../../ui/shortcut.ts';
+import { showFader, sliderPlaceholder, sliderRow, zoneTicks } from '../../ui/slider.ts';
+import { observeTabs, tabs } from '../../ui/tabs.ts';
+import { observeTitle } from '../../ui/whole-pixel.ts';
+import {
+  type CardState,
+  isDynamic,
+  names,
+  sceneNumbers,
+  type ScreenName,
+} from '../../state/store.ts';
 import { cardFaders } from './faders.ts';
-import { maskShortcut, parameterShortcuts } from './parameters.ts';
+import { maskShortcut, parameterShortcuts } from '../parameters.ts';
 import { SCREENS } from './screens/model.ts';
 
 function parameterSlider(id: SceneId, field: ParameterField): string {
@@ -61,7 +67,7 @@ function cardMarkup(id: SceneId, lamps: number): string {
     <div class="scene-foot"><span class="scene-status"><span class="device-dot"></span><span class="device-status pixel-label"></span></span></div></div>`;
 }
 
-export class SceneCardView {
+class SceneCardView {
   readonly element: HTMLElement;
   readonly power: HTMLButtonElement;
   readonly tabs: HTMLElement;
@@ -140,5 +146,17 @@ export class SceneCardView {
 }
 
 // The mounted cards, in scene order.
-export const cardViews = new Map<SceneId, SceneCardView>();
+const cardViews = new Map<SceneId, SceneCardView>();
 export const cardView = (id: SceneId): SceneCardView => cardViews.get(id)!;
+
+export const sceneCardElement = (id: SceneId): HTMLElement => cardView(id).element;
+export const scenePowerButton = (id: SceneId): HTMLButtonElement | undefined =>
+  cardViews.get(id)?.power;
+export const sceneFader = (id: SceneId, field: string): HTMLInputElement | undefined =>
+  cardViews.get(id)?.faders.get(field);
+
+export function mountSceneCard(root: HTMLElement, id: SceneId, deviceCount: number): void {
+  const view = new SceneCardView(id, deviceCount);
+  cardViews.set(id, view);
+  view.mount(root);
+}

@@ -1,11 +1,11 @@
 // The scene grid: one card per scene, mounted with the first state and drawn again on every scene change.
-import type { SceneId } from '../core/types.ts';
-import { onScaleBars } from '../ui/scale-observer.ts';
-import { fitTitle, observeWholeColumns } from '../ui/whole-pixel.ts';
-import { on } from '../state/events.ts';
-import { cardState, store } from '../state/store.ts';
+import type { SceneId } from '../../core/types.ts';
+import { onScaleBars } from '../../ui/scale-observer.ts';
+import { fitTitle, observeWholeColumns } from '../../ui/whole-pixel.ts';
+import { on } from '../../state/events.ts';
+import { cardState, store } from '../../state/store.ts';
 import { repaintMaskBars } from './mask.ts';
-import { cardView, cardViews, SceneCardView } from './scene-card.ts';
+import { cardView, mountSceneCard } from './scene-card.ts';
 import { renderScreen } from './screens/controller.ts';
 
 function redraw(id: SceneId): void {
@@ -23,9 +23,7 @@ export function createScenes(root: HTMLElement): void {
   on('state', ({ first }) => {
     if (first) {
       for (const id of store.ids) {
-        const view = new SceneCardView(id, store.states![id].devices.length);
-        cardViews.set(id, view);
-        view.mount(root);
+        mountSceneCard(root, id, store.states![id].devices.length);
       }
     }
     store.ids.forEach(redraw);

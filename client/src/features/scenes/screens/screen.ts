@@ -1,6 +1,6 @@
 // A tab screen of a scene card: it draws itself into its element and handles its buttons (by data-action).
-import type { Library, SceneConfig, SceneId, SceneState } from '../../core/types.ts';
-import type { CardState } from '../../state/store.ts';
+import type { Library, SceneConfig, SceneId, SceneState } from '../../../core/types.ts';
+import type { CardState } from '../../../state/store.ts';
 
 export type ScreenContext = {
   id: SceneId;

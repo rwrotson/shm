@@ -5,7 +5,7 @@ import type { Field, SceneId, ScenePatch } from '../core/types.ts';
 import { onResize } from '../ui/resize.ts';
 import { on } from '../state/events.ts';
 import { sceneNumbers, store } from '../state/store.ts';
-import { lampList, litLamps } from './mask.ts';
+import { lampList, litLamps } from '../core/lamps.ts';
 import { logKeys } from './parameters.ts';
 
 const LOG_BUFFER = 200;

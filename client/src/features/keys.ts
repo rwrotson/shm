@@ -6,7 +6,6 @@ import type { SceneId } from '../core/types.ts';
 import { shortcutCharacter, shortcutCode } from '../ui/shortcut.ts';
 import { changeScene, firstOfKind, isDynamic, sceneNumbers, store } from '../state/store.ts';
 import type { Keymap } from './keymap.ts';
-import { toggleLamp } from './mask.ts';
 import {
   keymapShortcut,
   maskShortcut,
@@ -14,8 +13,14 @@ import {
   parameterOrder,
   parameterShortcuts,
 } from './parameters.ts';
-import { cardView, cardViews } from './scene-card.ts';
-import { screenAction, screenEscape } from './screens/controller.ts';
+import {
+  sceneCardElement,
+  sceneFader,
+  scenePowerButton,
+  screenAction,
+  screenEscape,
+  toggleLamp,
+} from './scenes/index.ts';
 
 export type KeyContext = {
   event: KeyboardEvent;
@@ -56,7 +61,7 @@ function moveAcross({ event, target }: KeyContext): void {
   const nextId = ids[ids.indexOf(sceneOf(target)!) + (event.key === 'ArrowRight' ? 1 : -1)];
   if (!nextId) return;
   const current = target.closest<HTMLElement>('.scene-card')!;
-  const nextCard = cardView(nextId).element;
+  const nextCard = sceneCardElement(nextId);
   const rows = (element: HTMLElement) => [
     ...element.querySelectorAll<HTMLElement>('.controls > .slider-row'),
   ];
@@ -172,7 +177,7 @@ function focusControl(
 }
 
 const fader = (id: SceneId | null | undefined, field: string) =>
-  id ? cardViews.get(id)?.faders.get(field) : undefined;
+  id ? sceneFader(id, field) : undefined;
 const sceneByCode = (code: string): SceneId | undefined =>
   store.ids.find((id) => shortcutCode(sceneNumbers.get(id)!) === code);
 const isTextInput = (target: HTMLElement): boolean =>
@@ -211,7 +216,7 @@ export const globalKeys: Binding[] = [
   // Scene numbers 1–9 focus the scene's power box.
   {
     match: ({ event }) => sceneByCode(event.code) !== undefined,
-    run: (context) => focusControl(cardViews.get(sceneByCode(context.event.code)!)?.power, context),
+    run: (context) => focusControl(scenePowerButton(sceneByCode(context.event.code)!), context),
     help: {
       rank: 1,
       label: 'SCENE',

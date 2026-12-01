@@ -1,7 +1,7 @@
 // The tab screens of each card: which one is open, drawing it and routing its buttons and Esc.
-import type { SceneId } from '../../core/types.ts';
-import { setActiveTab } from '../../ui/tabs.ts';
-import { cardState, scenes, type ScreenName, store } from '../../state/store.ts';
+import type { SceneId } from '../../../core/types.ts';
+import { setActiveTab } from '../../../ui/tabs.ts';
+import { cardState, scenes, type ScreenName, store } from '../../../state/store.ts';
 import { cardView } from '../scene-card.ts';
 import { conf } from './conf.ts';
 import type { ScreenContext, ScreenModule } from './screen.ts';

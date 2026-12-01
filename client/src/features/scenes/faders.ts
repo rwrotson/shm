@@ -1,14 +1,15 @@
 // The CTRL faders of a scene card, in update order: what each shows and what moving it does.
-import { effectName, effectOptions } from '../core/effects.ts';
-import { fromMidi, MIDI_MAX, toMidi } from '../core/midi.ts';
-import { zoneCenter } from '../core/scale.ts';
-import type { NumericField, SceneId, SceneState } from '../core/types.ts';
-import type { FaderSpec } from '../ui/slider.ts';
-import { zoneFaderPosition, zoneOf } from '../ui/zone-fader.ts';
-import { type CardState, changeScene, touchScene } from '../state/store.ts';
-import { lampList, litLamps, paintMask } from './mask.ts';
+import { effectName, effectOptions } from '../../core/effects.ts';
+import { lampList, litLamps } from '../../core/lamps.ts';
+import { fromMidi, MIDI_MAX, toMidi } from '../../core/midi.ts';
+import { zoneCenter } from '../../core/scale.ts';
+import type { NumericField, SceneId, SceneState } from '../../core/types.ts';
+import type { FaderSpec } from '../../ui/slider.ts';
+import { zoneFaderPosition, zoneOf } from '../../ui/zone-fader.ts';
+import { cardState, type CardState, changeScene, store, touchScene } from '../../state/store.ts';
+import { paintMask } from './mask.ts';
 
-export type CardFaderContext = { id: SceneId; state: SceneState; card: CardState };
+type CardFaderContext = { id: SceneId; state: SceneState; card: CardState };
 
 // HUE, SATURATION, BRIGHTNESS and VELOCITY: MIDI positions of native values.
 // Parameters never switch a scene on: an off scene stores them and applies them when powered.
@@ -69,5 +70,9 @@ export const cardFaders: FaderSpec<CardFaderContext>[] = [
   effect,
   mask,
 ];
-export const cardFader = (field: string): FaderSpec<CardFaderContext> | undefined =>
-  cardFaders.find((spec) => spec.field === field);
+
+export function applyCardFader(id: SceneId, field: string, position: number): void {
+  if (!store.states) return;
+  const fader = cardFaders.find((spec) => spec.field === field);
+  fader?.input(position, { id, state: store.states[id], card: cardState(id) });
+}

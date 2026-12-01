@@ -1,6 +1,6 @@
 // Pointer and form events of the scene grid: faders, tabs, screen buttons, power and scene selection.
 import type { Keymap } from '../features/keymap.ts';
-import { screenAction, setScreen } from '../features/screens/controller.ts';
+import { screenAction, setScreen } from '../features/scenes/index.ts';
 import {
   cardState,
   changeScene,

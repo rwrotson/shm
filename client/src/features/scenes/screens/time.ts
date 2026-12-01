@@ -1,15 +1,15 @@
 // TIME: the schedule list and the entry editor (HOUR, MIN and ACTION faders, day toggles, buttons).
-import { markup } from '../../ui/html.ts';
-import type { Library } from '../../core/types.ts';
-import { MIDI_MAX } from '../../core/midi.ts';
-import { pixelText } from '../../ui/pixel-label.ts';
-import { hint, rowButton, rowCell, rowLine } from '../../ui/list-row.ts';
-import { observeScales } from '../../ui/scale-observer.ts';
-import { type FaderSpec, showFader, sliderRow, zoneTicks } from '../../ui/slider.ts';
-import { notify } from '../../ui/toast.ts';
-import { zoneFaderPosition, zoneOf } from '../../ui/zone-fader.ts';
-import { request } from '../../net/library.ts';
-import type { Draft } from '../../state/store.ts';
+import { markup } from '../../../ui/html.ts';
+import type { Library } from '../../../core/types.ts';
+import { MIDI_MAX } from '../../../core/midi.ts';
+import { pixelText } from '../../../ui/pixel-label.ts';
+import { hint, rowButton, rowCell, rowLine } from '../../../ui/list-row.ts';
+import { observeScales } from '../../../ui/scale-observer.ts';
+import { type FaderSpec, showFader, sliderRow, zoneTicks } from '../../../ui/slider.ts';
+import { notify } from '../../../ui/toast.ts';
+import { zoneFaderPosition, zoneOf } from '../../../ui/zone-fader.ts';
+import { request } from '../../../net/library.ts';
+import type { Draft } from '../../../state/store.ts';
 import { actionLabel, actionOptions, DAYS, MAX_SCHEDULE, pad } from './model.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
