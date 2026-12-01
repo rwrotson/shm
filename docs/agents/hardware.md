@@ -38,7 +38,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 - The panel queues SAVE and LOAD between earlier and later edits to the same scene. Client regression tests exercise both actions while a PATCH is delayed.
 - TIME writes require ASCII `HH:MM`. Existing schedule times and entry IDs are retained when the library loads. The API validates the schedule's IANA `TZ` at startup. The home deployment uses `Europe/Moscow`. See [Backend](server.md#library-and-schedule).
 
-Disabling a lamp in CONF saves the library before updating the mask or publishing an OFF command, even if the lamp has already been removed from its Zigbee2MQTT group. Re-enabling it before it returns to the group leaves the scene unready until Zigbee2MQTT reports enough members.
+Disabling a lamp in CONF saves the library before updating the mask or publishing an OFF command, even if the lamp has already been removed from its Zigbee2MQTT group. SHM matches group members to lamp names by IEEE address. Re-enabling a lamp before it returns to the group leaves the scene unready until that lamp appears in the reported membership. Unknown lamps and lamps from another scene also keep the group unready.
 
 ## References
 

@@ -22,6 +22,7 @@ log = get_logger(__name__)
 
 BRIDGE_STATE = "zigbee2mqtt/bridge/state"
 BRIDGE_GROUPS = "zigbee2mqtt/bridge/groups"
+BRIDGE_DEVICES = "zigbee2mqtt/bridge/devices"
 OFF_RETRY_S = 1
 
 type LampOffErrors = dict[tuple[str, str], str]
@@ -139,6 +140,7 @@ class MqttTransport:
             client.subscribe(adapter.state_topic)
         client.subscribe(BRIDGE_STATE)
         client.subscribe(BRIDGE_GROUPS)
+        client.subscribe(BRIDGE_DEVICES)
         self._set_connected(connected=True)
 
     def _on_disconnect(

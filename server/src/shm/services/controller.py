@@ -20,6 +20,7 @@ from shm.devices.zones import (
 )
 from shm.services.library import Library
 from shm.services.mqtt_transport import (
+    BRIDGE_DEVICES,
     BRIDGE_GROUPS,
     BRIDGE_STATE,
     LampOffErrors,
@@ -59,7 +60,8 @@ class Controller:
         self.demo = env.shm_demo
         self.mqtt_connected = False
         self.bridge_online = False
-        self.group_members: dict[str | None, int] = {}
+        self._group_members: dict[str, list[str | None]] | None = None
+        self._device_names: dict[str, str] | None = None
         self._off_errors: LampOffErrors = {}
         self._clients: set[asyncio.Queue[str]] = set()
         self.transport = MqttTransport(
@@ -105,6 +107,8 @@ class Controller:
         self.mqtt_connected = connected
         if not connected:
             self.bridge_online = False
+            self._group_members = None
+            self._device_names = None
             for zone in self.zones.values():
                 zone.online = False
         self.broadcast()
@@ -129,14 +133,14 @@ class Controller:
             self.broadcast()
             return
         if topic == BRIDGE_GROUPS:
-            if isinstance(report, list):
-                self.group_members = {
-                    group.get("friendly_name"): len(group.get("members", []))
-                    for group in report
-                    if isinstance(group, dict)
-                }
-                self._update_group_status()
-                self.broadcast()
+            self._group_members = self._read_group_members(report)
+            self._update_group_status()
+            self.broadcast()
+            return
+        if topic == BRIDGE_DEVICES:
+            self._device_names = self._read_device_names(report)
+            self._update_group_status()
+            self.broadcast()
             return
         zone_id = self.report_topics.get(topic)
         if zone_id is None or not isinstance(report, dict):
@@ -172,13 +176,57 @@ class Controller:
             if isinstance(adapter, ZigbeeGroupAdapter):
                 self._update_zone_group_status(self.zones[zone_id], adapter.group)
 
+    @staticmethod
+    def _read_group_members(report: object) -> dict[str, list[str | None]] | None:
+        if not isinstance(report, list):
+            return None
+        groups: dict[str, list[str | None]] = {}
+        for group in report:
+            if not isinstance(group, dict):
+                continue
+            name, members = group.get("friendly_name"), group.get("members")
+            if isinstance(name, str) and isinstance(members, list):
+                groups[name] = [
+                    member["ieee_address"]
+                    if isinstance(member, dict) and isinstance(member.get("ieee_address"), str)
+                    else None
+                    for member in members
+                ]
+        return groups
+
+    @staticmethod
+    def _read_device_names(report: object) -> dict[str, str] | None:
+        if not isinstance(report, list):
+            return None
+        names: dict[str, str] = {}
+        for device in report:
+            if isinstance(device, dict):
+                address, name = device.get("ieee_address"), device.get("friendly_name")
+                if isinstance(address, str) and isinstance(name, str):
+                    names[address] = name
+        return names
+
     def _update_zone_group_status(self, zone: ZoneState, group: str) -> None:
-        count = self.group_members.get(group, 0)
-        # Disabled lamps may have left the group.
-        expected = len(zone.devices) - len(zone.disabled)
-        zone.online = self.bridge_online and count >= expected
-        missing = self.bridge_online and count < expected
-        zone.error = f"Bulbs in group: {count}/{expected}" if missing else None
+        zone.online = False
+        zone.error = None
+        if not self.bridge_online or self._group_members is None or self._device_names is None:
+            return
+        members = self._group_members.get(group)
+        if members is None:
+            zone.error = "Zigbee group is missing"
+            return
+        names = {
+            self._device_names.get(address) if address is not None else None for address in members
+        }
+        if names.difference(zone.devices):
+            zone.error = "Zigbee group has unexpected members"
+            return
+        enabled = set(zone.devices).difference(zone.disabled)
+        count = len(enabled.intersection(names))
+        if count < len(enabled):
+            zone.error = f"Bulbs in group: {count}/{len(enabled)}"
+            return
+        zone.online = True
 
     def zone(self, zone_id: str) -> ZoneState:
         """Return a scene's state or raise NotFoundError."""

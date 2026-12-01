@@ -12,6 +12,7 @@ from shm.api.ws import routes as ws_routes
 from shm.devices.zones import ZonePatch
 from shm.runtime import Runtime
 from tests.support.asgi_client import request
+from tests.support.setup import BRIDGE_DEVICE_LIST, group_report
 
 
 def test_config_is_the_public_setup(app: FastAPI, runtime: Runtime) -> None:
@@ -268,9 +269,10 @@ def test_conf_only_patch_works_before_group_membership_is_restored(
         {"detail": "Zigbee bridge is unavailable"},
     )
     controller.handle_report("zigbee2mqtt/bridge/state", {"state": "online"})
+    controller.handle_report("zigbee2mqtt/bridge/devices", BRIDGE_DEVICE_LIST)
     controller.handle_report(
         "zigbee2mqtt/bridge/groups",
-        [{"friendly_name": "zigbee_b", "members": [2, 3]}],
+        [group_report("zigbee_b", zone.devices[1:])],
     )
     assert not zone.online
     rejected = request(app, "PATCH", url, json={**conf, "power": True})
@@ -304,7 +306,7 @@ def test_conf_only_patch_works_before_group_membership_is_restored(
 
         controller.handle_report(
             "zigbee2mqtt/bridge/groups",
-            [{"friendly_name": "zigbee_b", "members": [1, 2, 3]}],
+            [group_report("zigbee_b", zone.devices)],
         )
         assert request(app, "PATCH", url, json={"power": True}).status_code == 200
         changed.assert_called_once_with(zone.id)
