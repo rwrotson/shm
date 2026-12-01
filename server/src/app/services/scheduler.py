@@ -47,7 +47,7 @@ class Scheduler:
                     await controller.patch(zone_id, ZonePatch(power=False))
             except ShmError as error:
                 state.error = f"TIME {entry['time']}: {error}"
-                await controller.broadcast()
+                controller.broadcast()
 
     def now(self) -> datetime:
         """Return the current time in the schedule's zone, or the server's local time."""

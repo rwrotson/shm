@@ -1,6 +1,14 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+import asyncio
+import json
+from unittest.mock import patch
 
+import pytest
+from fastapi import FastAPI
+from starlette.types import Message
+from starlette.websockets import WebSocket
+
+from app.api.ws import routes as ws_routes
+from app.devices.zones import ZonePatch
 from app.runtime import Runtime
 from tests.support.asgi_client import request
 
@@ -105,11 +113,65 @@ def test_schedule_add_update_and_remove(app: FastAPI) -> None:
     assert request(app, "DELETE", path).status_code == 404
 
 
-def test_websocket_sends_state_now_and_after_changes(app: FastAPI) -> None:
-    client = TestClient(app)
-    with client.websocket_connect("/api/ws") as websocket:
-        first = websocket.receive_json()
-        assert first["type"] == "state"
-        assert first["zones"]["strip_a"]["power"] is False
-        client.patch("/api/zones/strip_a", json={"power": True})
-        assert websocket.receive_json()["zones"]["strip_a"]["power"] is True
+def test_websocket_sends_state_now_and_after_changes(runtime: Runtime) -> None:
+    async def scenario() -> None:
+        incoming: asyncio.Queue[Message] = asyncio.Queue()
+        incoming.put_nowait({"type": "websocket.connect"})
+        outgoing: asyncio.Queue[Message] = asyncio.Queue()
+
+        async def send(message: Message) -> None:
+            outgoing.put_nowait(message)
+
+        websocket = WebSocket({"type": "websocket"}, incoming.get, send)
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(ws_routes.websocket_state(websocket, runtime))
+            assert (await outgoing.get())["type"] == "websocket.accept"
+            first = json.loads((await outgoing.get())["text"])
+            assert first["type"] == "state"
+            assert first["zones"]["strip_a"]["power"] is False
+            await runtime.controller.patch("strip_a", ZonePatch(power=True))
+            assert json.loads((await outgoing.get())["text"])["zones"]["strip_a"]["power"] is True
+            incoming.put_nowait({"type": "websocket.disconnect"})
+
+    with patch.object(
+        runtime.controller,
+        "unsubscribe",
+        wraps=runtime.controller.unsubscribe,
+    ) as unsubscribe:
+        asyncio.run(scenario())
+        unsubscribe.assert_called_once()
+
+
+@pytest.mark.parametrize("blocked", [False, True])
+def test_websocket_cleans_up_after_failed_send(runtime: Runtime, blocked: bool) -> None:
+    events: list[str] = []
+
+    async def receive() -> Message:
+        if not events:
+            return {"type": "websocket.connect"}
+        await asyncio.Event().wait()
+        raise AssertionError("receiver should have been cancelled")
+
+    async def send(event: Message) -> None:
+        kind = str(event["type"])
+        events.append(kind)
+        if kind == "websocket.send":
+            if blocked:
+                await asyncio.Event().wait()
+            raise OSError("disconnected")
+
+    websocket = WebSocket({"type": "websocket"}, receive, send)
+    with (
+        patch.object(ws_routes, "SEND_TIMEOUT_S", 0.01),
+        patch.object(
+            runtime.controller,
+            "unsubscribe",
+            wraps=runtime.controller.unsubscribe,
+        ) as unsubscribe,
+    ):
+        asyncio.run(ws_routes.websocket_state(websocket, runtime))
+        unsubscribe.assert_called_once()
+    expected = ["websocket.accept", "websocket.send"]
+    if blocked:
+        expected.append("websocket.close")
+    assert events == expected

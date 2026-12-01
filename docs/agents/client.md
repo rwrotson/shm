@@ -35,4 +35,6 @@ Imports go down through `main → input → features → net → state → ui �
 
 - Run `pnpm check` from `client/` for formatting, types, lint and Vitest. Use `pnpm check:full` for the Playwright suite as well. Vitest tests live in `tests/unit/`. Use the Python fixture and `tests/support/python.ts` for cross-checks against server behavior.
 - Playwright specs in `tests/e2e/` cover pixel geometry, real keyboard input, power, scene tabs and setup. Share the panel fixtures in `tests/support/`. Its fake API echoes PATCH requests and uses state computed from the server fixture.
+- The live Playwright sync test uses two tabs and an isolated FastAPI demo with the shared test setup. It checks remote changes and resynchronization after a disconnect.
+
 - Run the snapshot test for refactors that preserve the UI. It checks DOM, computed styles and pixels of 128 states on Chrome 157. Keep the warm-up capture that stabilizes KEYS font metrics. See [Local development](local-dev.md#checks) for Chrome and snapshot commands.

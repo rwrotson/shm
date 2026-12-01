@@ -2,7 +2,7 @@ import asyncio
 import json
 import math
 import time
-from typing import Any, Protocol
+from typing import Any
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
@@ -34,14 +34,6 @@ BRIDGE_STATE = "zigbee2mqtt/bridge/state"
 BRIDGE_GROUPS = "zigbee2mqtt/bridge/groups"
 
 
-class Subscriber(Protocol):
-    """A panel connection that receives every state message (the WebSocket)."""
-
-    async def send_json(self, data: Any) -> None:  # noqa: ANN401 - any JSON value
-        """Send one JSON message."""
-        ...
-
-
 class Controller:
     """Scene states, their MQTT transport and the panels that watch them."""
 
@@ -64,7 +56,7 @@ class Controller:
         self.group_members: dict[str | None, int] = {}
         self._mqtt: mqtt.Client | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._clients: set[Subscriber] = set()
+        self._clients: set[asyncio.Queue[str]] = set()
         # One rate-limited sender per scene (`_send`), the scenes changed since their last
         # command, what was last sent to each topic, and until when the scene's reports are stale.
         self._senders: dict[str, asyncio.Task[None]] = {}
@@ -79,7 +71,6 @@ class Controller:
             ZigbeeGroupAdapter.broadcast_limit,
             ZigbeeGroupAdapter.broadcast_lifetime,
         )
-        self._tasks: set[asyncio.Task[None]] = set()
 
     def snapshot(self) -> dict[str, Any]:
         """Return every scene's public state by id."""
@@ -117,12 +108,6 @@ class Controller:
         if self._mqtt:
             self._mqtt.disconnect()
             self._mqtt.loop_stop()
-
-    def _spawn_broadcast(self) -> None:
-        # Keep a reference until the task is done, so it is not collected while it runs.
-        task = asyncio.create_task(self.broadcast())
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
 
     # MQTT callbacks run on paho's thread and hand over to the event loop.
 
@@ -165,7 +150,7 @@ class Controller:
             self.bridge_online = False
             for zone in self.zones.values():
                 zone.online = False
-        self._spawn_broadcast()
+        self.broadcast()
 
     def _on_message(
         self,
@@ -186,7 +171,7 @@ class Controller:
         if topic == BRIDGE_STATE:
             self.bridge_online = isinstance(report, dict) and report.get("state") == "online"
             self._update_group_status()
-            self._spawn_broadcast()
+            self.broadcast()
             return
         if topic == BRIDGE_GROUPS:
             if isinstance(report, list):
@@ -196,13 +181,13 @@ class Controller:
                     if isinstance(group, dict)
                 }
                 self._update_group_status()
-                self._spawn_broadcast()
+                self.broadcast()
             return
         zone_id = self.report_topics.get(topic)
         if zone_id is None or not isinstance(report, dict):
             return
         self._apply_zone_report(zone_id, report)
-        self._spawn_broadcast()
+        self.broadcast()
 
     def _apply_zone_report(self, zone_id: str, report: dict[str, Any]) -> None:
         state = self.zones[zone_id]
@@ -277,7 +262,7 @@ class Controller:
             self._changed_at[zone_id] = time.monotonic()
             self._wake[zone_id].set()
             self._start_sender(zone_id)
-        await self.broadcast()
+        self.broadcast()
         return state
 
     def _check_ready(self, zone_id: str, patch: ZonePatch) -> None:
@@ -321,9 +306,6 @@ class Controller:
             await self._send(zone_id)
         finally:
             del self._senders[zone_id]
-        # A change made after the sender's last look (while it broadcast its state) still goes out.
-        if self._wake[zone_id].is_set():
-            self._start_sender(zone_id)
 
     async def _send(self, zone_id: str) -> None:
         """Send the scene's changes, paced by `plan_send`; the latest state always goes out last.
@@ -353,7 +335,7 @@ class Controller:
             if not commands:
                 continue
             if not self._publish(zone_id, commands):
-                await self.broadcast()
+                self.broadcast()
                 return
             sent_any = True
             now = time.monotonic()
@@ -363,7 +345,7 @@ class Controller:
         # Unconfirmed commands, or nothing to send: no report will end the pending state.
         if state.pending and not (sent_any and adapter.reports):
             state.pending = False
-            await self.broadcast()
+            self.broadcast()
 
     async def _change(self, zone_id: str) -> list[tuple[str, dict[str, Any]]]:
         """Wait until the scene's latest change may go out, then return its commands."""
@@ -440,7 +422,7 @@ class Controller:
             preset = self.library.store(zone_id, slot, state.json(), name)
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
-        await self.broadcast()
+        self.broadcast()
         return preset
 
     async def clear_preset(self, zone_id: str, slot: int) -> None:
@@ -452,7 +434,7 @@ class Controller:
             raise InvalidInputError(str(error)) from error
         except KeyError as error:
             raise NotFoundError("Empty slot") from error
-        await self.broadcast()
+        self.broadcast()
 
     async def load_preset(self, zone_id: str, slot: int) -> ZoneState:
         """Apply a preset; the slot stays marked until the next change."""
@@ -472,7 +454,7 @@ class Controller:
             ]
         await self.patch(zone_id, ZonePatch.model_validate(values))
         state.preset = slot
-        await self.broadcast()
+        self.broadcast()
         return state
 
     async def add_entry(self, zone_id: str, entry: object) -> dict[str, Any]:
@@ -482,7 +464,7 @@ class Controller:
             created = self.library.add_entry(zone_id, entry)
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
-        await self.broadcast()
+        self.broadcast()
         return created
 
     async def update_entry(self, zone_id: str, entry_id: str, entry: object) -> dict[str, Any]:
@@ -494,7 +476,7 @@ class Controller:
             raise InvalidInputError(str(error)) from error
         except KeyError as error:
             raise NotFoundError("Unknown entry") from error
-        await self.broadcast()
+        self.broadcast()
         return updated
 
     async def remove_entry(self, zone_id: str, entry_id: str) -> None:
@@ -504,23 +486,35 @@ class Controller:
             self.library.remove_entry(zone_id, entry_id)
         except KeyError as error:
             raise NotFoundError("Unknown entry") from error
-        await self.broadcast()
+        self.broadcast()
 
     # Panels
 
-    def subscribe(self, client: Subscriber) -> None:
-        """Send every later state message to a panel."""
-        self._clients.add(client)
+    def _state_frame(self) -> str:
+        return json.dumps(
+            {"type": "state", **self.message()},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
 
-    def unsubscribe(self, client: Subscriber) -> None:
-        """Stop sending state messages to a panel."""
-        self._clients.discard(client)
+    def subscribe(self) -> asyncio.Queue[str]:
+        """Register a panel and queue the current state."""
+        mailbox: asyncio.Queue[str] = asyncio.Queue(maxsize=1)
+        mailbox.put_nowait(self._state_frame())
+        self._clients.add(mailbox)
+        return mailbox
 
-    async def broadcast(self) -> None:
-        """Send the state message to every panel, dropping those that fail."""
-        snapshot = {"type": "state", **self.message()}
-        for client in tuple(self._clients):
-            try:
-                await client.send_json(snapshot)
-            except Exception:  # noqa: BLE001 - any send failure means the panel is gone
-                self._clients.discard(client)
+    def unsubscribe(self, mailbox: asyncio.Queue[str]) -> None:
+        """Remove a panel's queue."""
+        self._clients.discard(mailbox)
+
+    def broadcast(self) -> None:
+        """Queue the latest state for each panel without waiting for the network."""
+        if not self._clients:
+            return
+        frame = self._state_frame()
+        for mailbox in self._clients:
+            if mailbox.full():
+                mailbox.get_nowait()
+                mailbox.task_done()
+            mailbox.put_nowait(frame)

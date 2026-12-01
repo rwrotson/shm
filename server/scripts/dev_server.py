@@ -45,8 +45,12 @@ def main() -> None:
     # Mounted last: the API routes registered by create_app() win.
     app.mount("/", StaticFiles(directory=DIST, html=True), name="panel")
 
-    print(f"shm panel (demo): http://{args.host}:{args.port}/", flush=True)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    server = uvicorn.Server(
+        uvicorn.Config(app, host=args.host, port=args.port, log_level="warning")
+    )
+    with server.config.bind_socket() as listener:
+        print(f"shm panel (demo): http://{args.host}:{listener.getsockname()[1]}/", flush=True)
+        server.run(sockets=[listener])
 
 
 if __name__ == "__main__":
