@@ -14,6 +14,7 @@ class RequestError extends Error {
     readonly kind: 'timeout' | 'network' | 'http',
     message: string,
     readonly status?: number,
+    readonly instance?: string | null,
   ) {
     super(message);
   }
@@ -39,11 +40,18 @@ export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Command failed';
 
 export const isInstanceConflict = (error: unknown): boolean =>
-  error instanceof RequestError && error.status === 409;
+  error instanceof RequestError && error.status === 409 && Boolean(error.instance);
 
-export function command(url: string, method: string, body: unknown, instance?: string | null) {
+export function command(
+  url: string,
+  method: string,
+  body: unknown,
+  instance?: string | null,
+  idempotencyKey?: string | null,
+) {
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (instance !== undefined && instance !== null) headers.set(INSTANCE_HEADER, instance);
+  if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
   return fetchBody(url, {
     method,
     headers,
@@ -100,6 +108,7 @@ async function fetchBody(url: string, options?: RequestInit) {
       'http',
       failureDetail(text) ?? `Request failed (${response.status})`,
       response.status,
+      response.headers.get(INSTANCE_HEADER),
     );
   }
   return { headers: response.headers, text };

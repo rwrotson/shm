@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from shm.core.errors import (
+    IdempotencyConflictError,
     InvalidInputError,
     LibraryWriteError,
     NotFoundError,
@@ -10,6 +11,7 @@ from shm.core.errors import (
 )
 
 ERROR_STATUS: dict[type[ShmError], int] = {
+    IdempotencyConflictError: 409,
     NotFoundError: 404,
     InvalidInputError: 422,
     ServiceUnavailableError: 503,

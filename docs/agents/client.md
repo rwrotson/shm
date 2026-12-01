@@ -38,6 +38,7 @@ Imports go down through `main → input → features → net → state → ui �
 - Run `pnpm api:gen` after server contract changes. The generator uses the fixture setup and an in-memory library. Commit the generated types. `pnpm api:check` compares them against a fresh generation as part of `pnpm check`.
 - TIME create and edit use the generated `ScheduleEntryInput` request type. The schedule in state uses `ScheduleEntry` and supplies the ID used in edit and delete URLs.
 - TIME allows one write per draft until the request and state reload finish. A successful write closes only the draft that submitted it. A failure keeps that draft open for retry if it is still current.
+- TIME sends a stable `Idempotency-Key` for each new draft. It uses `crypto.getRandomValues` so key generation works over HTTP on the LAN. Retrying the same draft sends the same key, including after a same-setup API restart. Opening a new draft generates a new key.
 
 ## Tests
 

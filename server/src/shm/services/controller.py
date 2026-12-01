@@ -347,15 +347,21 @@ class Controller:
         self.broadcast()
         return state
 
-    async def add_entry(self, zone_id: str, entry: object) -> dict[str, Any]:
+    async def add_entry(
+        self,
+        zone_id: str,
+        entry: object,
+        key: str | None = None,
+    ) -> dict[str, Any]:
         """Add a schedule entry."""
         self.zone(zone_id)
         try:
-            created = self.library.add_entry(zone_id, entry)
+            result, created = self.library.add_entry(zone_id, entry, key)
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
-        self.broadcast()
-        return created
+        if created:
+            self.broadcast()
+        return result
 
     async def update_entry(self, zone_id: str, entry_id: str, entry: object) -> dict[str, Any]:
         """Replace a schedule entry."""

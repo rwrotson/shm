@@ -57,6 +57,8 @@ Library writes replace the on-disk file before applying changes in memory. A fai
 
 TIME POST and PUT use the `ScheduleEntryInput` OpenAPI model. New and edited times must be exactly five ASCII characters in 24-hour `HH:MM` format. The scheduler and panel state use canonical ASCII times for legacy entries accepted by the former validator, including times with a final newline or Unicode decimal digits. Unrelated library writes preserve the original stored times and entry IDs. The server assigns IDs on create and uses the path ID on update.
 
+TIME POST accepts an optional opaque `Idempotency-Key` of 1–128 characters, scoped to the scene and stored with the entry until deletion. A retry of the original normalized input returns the current entry even after an edit, at the schedule limit or after an API restart. Reusing the key with different normalized fields returns HTTP 409. This conflict omits the instance header used for restart conflicts. Requests without a key create a new entry as before.
+
 ## Deploy
 
 `compose.yaml` contains Mosquitto, Zigbee2MQTT, API and web services (see [Local development](local-dev.md#docker)). `deploy/zigbee2mqtt/configuration.yaml` sets `serial.adapter: ember` for the SONOFF ZBDongle-E in use and Zigbee channel 25, generates the network key and PAN IDs on first start, and assumes USB serial passthrough. Bulbs will need pairing to the new Zigbee network and assignment to the `main`, `dining` and `wc` groups ([Hardware](hardware.md)).

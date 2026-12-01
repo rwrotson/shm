@@ -101,8 +101,11 @@ def test_schedule_entries_are_validated(entry: dict[str, Any], message: str) -> 
 
 def test_schedule_is_sorted_limited_and_editable(tmp_path: Path) -> None:
     library = Library.open(SETUP, tmp_path)
-    late = library.add_entry("strip_a", {"time": "22:00", "days": [6], "action": {"power": False}})
-    early = library.add_entry(
+    late, _ = library.add_entry(
+        "strip_a",
+        {"time": "22:00", "days": [6], "action": {"power": False}},
+    )
+    early, _ = library.add_entry(
         "strip_a",
         {"time": "06:00", "days": [0], "action": {"preset": 2}, "enabled": False},
     )
@@ -181,7 +184,7 @@ def test_failed_replace_preserves_library(tmp_path: Path, kind: str) -> None:
     zone = "zigbee_a"
     state = initial_zones(SETUP)[zone].json()
     library.store(zone, 1, state, "old")
-    entry = library.add_entry(zone, {"time": "07:30", "days": [0], "action": {"power": False}})
+    entry, _ = library.add_entry(zone, {"time": "07:30", "days": [0], "action": {"power": False}})
     library.set_disabled(zone, ["zigbee_a_1"])
     path = tmp_path / "library.json"
     before = path.read_bytes()

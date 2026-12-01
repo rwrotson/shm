@@ -133,6 +133,65 @@ test('CONF shows individual LED counts from the live API and supports older serv
   await expect(rows.locator('.row-value')).toHaveText(['', '']);
 });
 
+for (const restart of [false, true]) {
+  test(`TIME retries a lost create response${restart ? ' after API restart' : ''}`, async ({
+    page,
+    request,
+    demo,
+  }) => {
+    const stateUrl = new URL('/api/state', demo.url).href;
+    const entries = async () => {
+      const state = (await (await request.get(stateUrl)).json()) as StateMessage;
+      return state.library?.schedule.strip_a ?? [];
+    };
+    const keys: (string | null)[] = [];
+    await page.route('**/api/zones/strip_a/schedule', async (route) => {
+      keys.push(await route.request().headerValue('idempotency-key'));
+      if (keys.length === 1) {
+        expect((await route.fetch()).ok()).toBe(true);
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto(demo.url);
+    const card = page.locator('.scene-card[data-scene="strip_a"]');
+    const add = card.locator('[data-action="add"]');
+    const save = card.locator('[data-action="store"]');
+    const rows = card.locator('.entry-row');
+    await card.locator('button[data-screen="time"]').click();
+    await add.click();
+    await save.click();
+    await expect(page.locator('#toast')).toHaveText('Network error reaching the light server');
+    await expect(save).toBeEnabled();
+    const first = await entries();
+    expect(first).toHaveLength(1);
+    expect(keys[0]).toMatch(/^[a-f0-9]{32}$/);
+
+    if (restart) {
+      const config = page.waitForResponse('**/api/config');
+      await demo.restart();
+      expect((await config).ok()).toBe(true);
+      await expect(page.locator('#connection span:last-child')).toHaveText('CONNECTED');
+    }
+
+    await save.click();
+    await expect(rows).toHaveCount(1);
+    expect(await entries()).toEqual(first);
+    expect(keys).toEqual([keys[0], keys[0]]);
+
+    await add.click();
+    await save.click();
+    await expect(rows).toHaveCount(2);
+    expect(keys[2]).toMatch(/^[a-f0-9]{32}$/);
+    expect(keys[2]).not.toBe(keys[0]);
+    const [existing, independent] = await entries();
+    expect(independent.id).not.toBe(existing.id);
+    expect(independent).toEqual({ ...existing, id: independent.id });
+  });
+}
+
 test('API restarts preserve the same layout and rebuild it when scenes change', async ({
   page,
   demo,

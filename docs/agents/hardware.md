@@ -42,6 +42,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 - Fixture tests verify that partial Zigbee brightness is converted from levels 0–254 and malformed scene telemetry leaves values and health unchanged. HTTP and WebSocket state agree after rejected and accepted reports.
 - TIME writes require ASCII `HH:MM`. The scheduler runs legacy entries at their intended minute and the panel shows their times in ASCII. Unrelated library writes preserve the stored times and IDs. The API validates the schedule's IANA `TZ` at startup. The home deployment uses `Europe/Moscow`. See [Backend](server.md#library-and-schedule).
 - The TIME editor prevents overlapping writes from the same draft. The local browser regression delays writes to verify duplicate clicks, retry after failure and reopening a draft before an earlier delete completes.
+- The TIME create retry tests use a demo fixture to drop a successful response and verify that retrying the draft keeps one entry, including after an API restart. A separate draft can create a second entry with the same settings.
 
 Disabling a lamp in CONF saves the library before updating the mask or publishing an OFF command, even if the lamp has already been removed from its Zigbee2MQTT group. SHM matches group members to lamp names by IEEE address. Re-enabling a lamp before it returns to the group leaves the scene unready until that lamp appears in the reported membership. Unknown lamps and lamps from another scene also keep the group unready.
 

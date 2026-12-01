@@ -119,7 +119,7 @@ export interface paths {
     put?: never;
     /**
      * Add Entry
-     * @description Add a schedule entry.
+     * @description Add a schedule entry, or return the existing entry for a matching create retry.
      */
     post: operations['add_entry_api_zones__zone_id__schedule_post'];
     delete?: never;
@@ -668,6 +668,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        'Idempotency-Key'?: string | null;
         'X-SHM-Instance-ID'?: string | null;
       };
       path: {
@@ -690,7 +691,7 @@ export interface operations {
           'application/json': components['schemas']['ScheduleEntry'];
         };
       };
-      /** @description API instance changed */
+      /** @description API instance changed or create key was reused with different fields */
       409: {
         headers: {
           'X-SHM-Instance-ID'?: string;

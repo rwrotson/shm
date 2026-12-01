@@ -21,6 +21,7 @@ export type Armed = { action: 'save' | 'delete'; slot: number } | null;
 // The TIME entry being edited.
 export type Draft = {
   id: string | null;
+  idempotencyKey: string | null;
   hour: number;
   minute: number;
   days: number[];

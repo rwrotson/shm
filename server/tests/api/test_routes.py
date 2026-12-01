@@ -177,6 +177,57 @@ def test_schedule_add_update_and_remove(app: FastAPI) -> None:
     assert request(app, "DELETE", path).status_code == 404
 
 
+def test_schedule_create_key_matches_normalized_input_at_capacity(
+    app: FastAPI,
+    runtime: Runtime,
+) -> None:
+    path = "/api/zones/strip_a/schedule"
+    body = {"time": "07:30", "days": [1, 0], "action": {"power": False}}
+    headers = {"Idempotency-Key": "first-create"}
+    created = request(app, "POST", path, json=body, headers=headers).json()
+    independent = request(
+        app,
+        "POST",
+        path,
+        json=body,
+        headers={"Idempotency-Key": "second-create"},
+    ).json()
+    assert independent["id"] != created["id"]
+    for _ in range(4):
+        assert request(app, "POST", path, json=body).status_code == 200
+    before = request(app, "GET", "/api/state").json()
+    entries = before["library"]["schedule"]["strip_a"]
+    assert len({entry["id"] for entry in entries}) == 6
+    assert entries[:2] == [created, independent]
+    assert all(ScheduleEntry.model_validate(entry).model_dump() == entry for entry in entries)
+    assert runtime.library.path is not None
+    persisted = runtime.library.path.read_bytes()
+
+    retry = request(
+        app,
+        "POST",
+        path,
+        json={**body, "days": [0, 1], "enabled": True},
+        headers=headers,
+    )
+    assert (retry.status_code, retry.json()) == (200, created)
+    changed = {**body, "time": "08:00"}
+    conflict = request(app, "POST", path, json=changed, headers=headers)
+    assert conflict.status_code == 409
+    assert "X-SHM-Instance-ID" not in conflict.headers
+    assert request(app, "GET", "/api/state").json() == before
+    assert runtime.library.path.read_bytes() == persisted
+
+    entry_path = f"{path}/{created['id']}"
+    updated = request(app, "PUT", entry_path, json=changed).json()
+    assert request(app, "POST", path, json=body, headers=headers).json() == updated
+    assert request(app, "POST", path, json=changed, headers=headers).status_code == 409
+    assert request(app, "DELETE", entry_path).status_code == 204
+    recreated = request(app, "POST", path, json=body, headers=headers)
+    assert recreated.status_code == 200
+    assert recreated.json()["id"] != created["id"]
+
+
 @pytest.mark.parametrize("time", ["07:30\n", "0\u0667:30", "07:3\uff10"])
 def test_schedule_rejects_malformed_times_on_create_and_update(app: FastAPI, time: str) -> None:
     path = "/api/zones/strip_a/schedule"

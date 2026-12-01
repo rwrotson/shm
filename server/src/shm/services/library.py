@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Self
 
 from shm.core.config import Setup
-from shm.core.errors import LibraryWriteError
+from shm.core.errors import IdempotencyConflictError, LibraryWriteError
 from shm.core.logs import get_logger
 
 log = get_logger(__name__)
@@ -97,6 +97,21 @@ def _canonical_time(time: str) -> str:
     return f"{int(time[:2]):02d}:{int(time[3:5]):02d}"
 
 
+def _stored_entry(raw: dict[str, Any]) -> dict[str, Any]:
+    fields = raw.copy()
+    creation = fields.pop("creation", None)
+    entry = {"id": fields["id"], **normalize_entry(fields, stored=True)}
+    if creation is not None:
+        entry["creation"] = creation
+    return entry
+
+
+def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    fields = {key: value for key, value in entry.items() if key != "creation"}
+    fields["time"] = _canonical_time(fields["time"])
+    return fields
+
+
 def due_entries(
     schedule: dict[str, list[dict[str, Any]]],
     now: datetime,
@@ -153,9 +168,7 @@ class Library:
                 }
         for zone_id, entries in (data.get("schedule") or {}).items():
             if zone_id in scenes:
-                self.schedule[zone_id] = [
-                    {"id": entry["id"], **normalize_entry(entry, stored=True)} for entry in entries
-                ][:MAX_SCHEDULE]
+                self.schedule[zone_id] = [_stored_entry(entry) for entry in entries][:MAX_SCHEDULE]
         for zone_id, devices in (data.get("disabled") or {}).items():
             if zone_id in scenes and scenes[zone_id].kind == "zigbee":
                 kept = [device for device in scenes[zone_id].devices if device in devices]
@@ -209,7 +222,7 @@ class Library:
                 if slots
             },
             "schedule": {
-                zone: [{**entry, "time": _canonical_time(entry["time"])} for entry in entries]
+                zone: [_public_entry(entry) for entry in entries]
                 for zone, entries in self.schedule.items()
                 if entries
             },
@@ -245,27 +258,47 @@ class Library:
 
     # Schedule
 
-    def add_entry(self, zone_id: str, raw: object) -> dict[str, Any]:
-        """Add a schedule entry with a new id."""
+    def add_entry(
+        self,
+        zone_id: str,
+        raw: object,
+        key: str | None = None,
+    ) -> tuple[dict[str, Any], bool]:
+        """Return the public entry and whether this call added it."""
         entries = self.schedule.get(zone_id, []).copy()
+        fields = normalize_entry(raw) if key is not None else None
+        if key is not None:
+            for entry in entries:
+                creation = entry.get("creation")
+                if creation is None or creation["key"] != key:
+                    continue
+                if creation["input"] != fields:
+                    raise IdempotencyConflictError(
+                        "Idempotency-Key already used for a different entry",
+                    )
+                return _public_entry(entry), False
         if len(entries) >= MAX_SCHEDULE:
             raise ValueError(f"at most {MAX_SCHEDULE} entries per scene")
-        entry = {"id": uuid.uuid4().hex[:8], **normalize_entry(raw)}
+        if fields is None:
+            fields = normalize_entry(raw)
+        entry = {"id": uuid.uuid4().hex[:8], **fields}
+        if key is not None:
+            entry["creation"] = {"key": key, "input": fields}
         entries.append(entry)
         entries.sort(key=lambda item: _canonical_time(item["time"]))
         self._save_schedule(zone_id, entries)
-        return entry
+        return _public_entry(entry), True
 
     def update_entry(self, zone_id: str, entry_id: str, raw: object) -> dict[str, Any]:
         """Replace a schedule entry; KeyError when there is none with this id."""
         entries = self.schedule.get(zone_id, []).copy()
         for index, entry in enumerate(entries):
             if entry["id"] == entry_id:
-                updated = {"id": entry_id, **normalize_entry(raw)}
+                updated = {**entry, **normalize_entry(raw)}
                 entries[index] = updated
                 entries.sort(key=lambda item: _canonical_time(item["time"]))
                 self._save_schedule(zone_id, entries)
-                return updated
+                return _public_entry(updated)
         raise KeyError(entry_id)
 
     def remove_entry(self, zone_id: str, entry_id: str) -> None:

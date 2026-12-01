@@ -13,7 +13,7 @@ export async function request(
   path: string,
   body: unknown,
   text: string,
-  options?: { ordered: true },
+  options?: { ordered?: true; idempotencyKey?: string | null },
 ): Promise<boolean> {
   const target = store.mutationTarget;
   if (!target || !scenes.has(id)) return false;
@@ -24,7 +24,13 @@ export async function request(
     let message: string | null = null;
     let conflict = false;
     try {
-      await command(`/api/zones/${id}${path}`, method, body, target.instance);
+      await command(
+        `/api/zones/${id}${path}`,
+        method,
+        body,
+        target.instance,
+        options?.idempotencyKey,
+      );
     } catch (error) {
       message = errorMessage(error);
       conflict = isInstanceConflict(error);

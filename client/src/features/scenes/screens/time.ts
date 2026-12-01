@@ -175,6 +175,11 @@ function openEntry(context: ScreenContext, entryId: string | null): void {
   const [hour, minute] = (entry?.time ?? '07:00').split(':').map(Number);
   card.draft = {
     id: entry?.id ?? null,
+    idempotencyKey: entry
+      ? null
+      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+          byte.toString(16).padStart(2, '0'),
+        ).join(''),
     hour,
     minute,
     days: entry ? [...entry.days] : [0, 1, 2, 3, 4, 5, 6],
@@ -213,7 +218,10 @@ async function writeEntry(
   try {
     context.redraw();
     const path = draft.id ? `/schedule/${draft.id}` : '/schedule';
-    if ((await request(id, method, path, body, text)) && card.draft === draft) closeEntry(context);
+    const saved = await request(id, method, path, body, text, {
+      idempotencyKey: draft.idempotencyKey,
+    });
+    if (saved && card.draft === draft) closeEntry(context);
   } finally {
     pendingWrites.delete(draft);
     if (card.draft === draft) context.redraw();
