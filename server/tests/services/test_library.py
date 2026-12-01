@@ -136,7 +136,11 @@ def test_legacy_schedule_times_survive_loading_and_later_writes(tmp_path: Path) 
 
     library = Library.open(SETUP, tmp_path)
     assert library.schedule["strip_a"] == entries
+    assert library.public()["schedule"]["strip_a"] == [
+        {**entry, "time": "07:30"} for entry in entries
+    ]
     library.add_entry("strip_b", {"time": "08:00", "days": [0], "action": {"power": False}})
+    assert json.loads(path.read_text())["schedule"]["strip_a"] == entries
     assert Library.open(SETUP, tmp_path).schedule["strip_a"] == entries
 
 

@@ -154,7 +154,12 @@ def test_schedule_rejects_malformed_times_on_create_and_update(app: FastAPI, tim
     assert request(app, "GET", "/api/state").json()["library"]["schedule"] == {"strip_a": [created]}
 
 
-def test_websocket_sends_state_now_and_after_changes(runtime: Runtime) -> None:
+def test_websocket_sends_state_now_and_after_changes(app: FastAPI, runtime: Runtime) -> None:
+    entry = {"id": "legacy", "time": "0\u0667:3\uff10\n", "days": [0], "action": {"power": False}}
+    runtime.library.load({"schedule": {"strip_a": [entry]}})
+    schedule = {"strip_a": [{**entry, "time": "07:30", "enabled": True}]}
+    assert request(app, "GET", "/api/state").json()["library"]["schedule"] == schedule
+
     async def scenario() -> None:
         incoming: asyncio.Queue[Message] = asyncio.Queue()
         incoming.put_nowait({"type": "websocket.connect"})
@@ -170,6 +175,7 @@ def test_websocket_sends_state_now_and_after_changes(runtime: Runtime) -> None:
             first = json.loads((await outgoing.get())["text"])
             assert first.pop("type") == "state"
             assert StateResponse.model_validate(first).model_dump(exclude_unset=True) == first
+            assert first["library"]["schedule"] == schedule
             assert first["zones"]["strip_a"]["power"] is False
             await runtime.controller.patch("strip_a", ZonePatch(power=True))
             changed = json.loads((await outgoing.get())["text"])

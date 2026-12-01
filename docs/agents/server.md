@@ -53,7 +53,7 @@ CONF validates explicit MASK against the final disabled list before writing. A C
 
 Library writes replace the on-disk file before applying changes in memory. A failed write returns HTTP 500 and leaves the current library and scene state available.
 
-TIME POST and PUT use the `ScheduleEntryInput` OpenAPI model. New and edited times must be exactly five ASCII characters in 24-hour `HH:MM` format. Existing library entries retain their original times when loaded, including values accepted by the former time validator. The server assigns IDs on create and uses the path ID on update.
+TIME POST and PUT use the `ScheduleEntryInput` OpenAPI model. New and edited times must be exactly five ASCII characters in 24-hour `HH:MM` format. The scheduler and panel state use canonical ASCII times for legacy entries accepted by the former validator, including times with a final newline or Unicode decimal digits. Unrelated library writes preserve the original stored times and entry IDs. The server assigns IDs on create and uses the path ID on update.
 
 ## Deploy
 

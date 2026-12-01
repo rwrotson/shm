@@ -92,6 +92,11 @@ def _action(action: object) -> dict[str, Any]:
     raise ValueError('action must be {"preset": slot} or {"power": false}')
 
 
+def _canonical_time(time: str) -> str:
+    """Render a validated time, including legacy stored values, as ASCII HH:MM."""
+    return f"{int(time[:2]):02d}:{int(time[3:5]):02d}"
+
+
 def due_entries(
     schedule: dict[str, list[dict[str, Any]]],
     now: datetime,
@@ -105,7 +110,7 @@ def due_entries(
             key = f"{entry['id']}@{now:%Y-%m-%d} {minute}"
             if (
                 entry["enabled"]
-                and entry["time"] == minute
+                and _canonical_time(entry["time"]) == minute
                 and now.weekday() in entry["days"]
                 and key not in fired
             ):
@@ -203,7 +208,11 @@ class Library:
                 for zone, slots in self.presets.items()
                 if slots
             },
-            "schedule": {zone: entries for zone, entries in self.schedule.items() if entries},
+            "schedule": {
+                zone: [{**entry, "time": _canonical_time(entry["time"])} for entry in entries]
+                for zone, entries in self.schedule.items()
+                if entries
+            },
         }
 
     # Presets
@@ -243,7 +252,7 @@ class Library:
             raise ValueError(f"at most {MAX_SCHEDULE} entries per scene")
         entry = {"id": uuid.uuid4().hex[:8], **normalize_entry(raw)}
         entries.append(entry)
-        entries.sort(key=lambda item: item["time"])
+        entries.sort(key=lambda item: _canonical_time(item["time"]))
         self._save_schedule(zone_id, entries)
         return entry
 
@@ -254,7 +263,7 @@ class Library:
             if entry["id"] == entry_id:
                 updated = {"id": entry_id, **normalize_entry(raw)}
                 entries[index] = updated
-                entries.sort(key=lambda item: item["time"])
+                entries.sort(key=lambda item: _canonical_time(item["time"]))
                 self._save_schedule(zone_id, entries)
                 return updated
         raise KeyError(entry_id)
