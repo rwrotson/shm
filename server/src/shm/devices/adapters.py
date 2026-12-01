@@ -103,8 +103,6 @@ class LightAdapter(Protocol):
     # Whether every command is confirmed by a state report (otherwise the scene stops pending once
     # its commands are sent).
     reports: bool
-    # Idle time after which `settle` commands go out.
-    settle_delay: float
     # When only the reserved broadcast is left, a change waits for the scene to be quiet this long
     # (the fader released) before spending it; see `shm.services.pacing`.
     quiet: float
@@ -142,10 +140,6 @@ class LightAdapter(Protocol):
 
     def broadcasts(self, commands: list[tuple[str, dict[str, Any]]]) -> int:
         """Return how many Zigbee broadcasts the commands cost."""
-        ...
-
-    def settle(self, burst: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
-        """Return the commands to send once a burst of `commands` is over (none by default)."""
         ...
 
 
@@ -242,18 +236,40 @@ class ZigbeeGroupAdapter:
         """Return the broadcasts of the group commands; lamp commands are unicast."""
         return sum(zigbee_broadcasts(payload) for topic, payload in commands if topic == self.topic)
 
-    def settle(self, burst: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
-        """Resend each topic's last raw brightness through Zigbee2MQTT's own `brightness` key.
+    @staticmethod
+    def track_raw_brightness(
+        pending: dict[str, int],
+        commands: list[tuple[str, dict[str, Any]]],
+    ) -> None:
+        """Remember the last raw level until a regular brightness or OFF supersedes it."""
+        for topic, payload in commands:
+            if "command" in payload:
+                pending[topic] = payload["command"]["payload"]["level"]
+            elif "brightness" in payload or payload.get("state") == "OFF":
+                pending.pop(topic, None)
+
+    def discard_inactive_brightness(self, state: ZoneState, pending: dict[str, int]) -> None:
+        """Discard corrections for topics that no longer address lit lamps."""
+        if pending:
+            lit_topics = {
+                topic for topic, payload in self.messages(state) if payload["state"] == "ON"
+            }
+            for topic in pending.keys() - lit_topics:
+                del pending[topic]
+
+    def settle(self, state: ZoneState, pending: dict[str, int]) -> list[tuple[str, dict[str, Any]]]:
+        """Correct the cached brightness for topics whose raw level still matches the scene.
 
         Zigbee2MQTT does not see raw commands, so this updates its cached brightness (which its
         later reports carry) and retries a final value that the network dropped.
         """
-        levels = {
-            topic: payload["command"]["payload"]["level"]
-            for topic, payload in burst
-            if "command" in payload
-        }
-        return [(topic, {"brightness": level, "transition": 0}) for topic, level in levels.items()]
+        self.discard_inactive_brightness(state, pending)
+        desired = zigbee_level(state.brightness)
+        return [
+            (topic, {"brightness": level, "transition": 0})
+            for topic, level in pending.items()
+            if level == desired
+        ]
 
 
 @dataclass(frozen=True)
@@ -265,7 +281,6 @@ class StripAdapter:
     interval = 0.04
     hold = 0.5
     reports = True
-    settle_delay = 0.0
     quiet = 0.0
     max_transition = 0.0
     qos = 1
@@ -312,10 +327,6 @@ class StripAdapter:
     def broadcasts(self, _commands: list[tuple[str, dict[str, Any]]]) -> int:
         """Return 0: strip commands are not Zigbee broadcasts."""
         return 0
-
-    def settle(self, _burst: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
-        """Return nothing: the strip command is complete and retained."""
-        return []
 
 
 def adapter_for(scene: Scene) -> LightAdapter:

@@ -207,6 +207,63 @@ def test_change_during_settle_goes_before_the_settle_command(
     assert sync == {"brightness": 51, "transition": 0}
 
 
+def test_off_during_settle_drops_pending_brightness(live: tuple[Controller, FakeMqtt]) -> None:
+    controller, client = live
+    group = "zigbee2mqtt/group_a/set"
+
+    async def scenario() -> None:
+        await controller.patch("zigbee_a", ZonePatch(power=True))
+        await idle(controller)
+        await controller.patch("zigbee_a", ZonePatch(brightness=20))
+        async with asyncio.timeout(1):
+            while len(client.published) < 2:  # noqa: ASYNC110 - polling the fake transport
+                await asyncio.sleep(0.005)
+        assert "command" in client.published[-1][1]
+        client.published.clear()
+        await controller.patch("zigbee_a", ZonePatch(power=False))
+        await idle(controller)
+
+    run_live(live, scenario)
+    assert client.published == [(group, {"state": "OFF"})]
+
+
+@pytest.mark.parametrize("initial_mask", [False, True], ids=["group", "per-lamp"])
+def test_mask_during_settle_keeps_only_still_lit_targets(
+    live: tuple[Controller, FakeMqtt],
+    initial_mask: bool,
+) -> None:
+    controller, client = live
+    zone = controller.zones["zigbee_a"]
+    kept, masked = zone.devices[:2]
+    kept_topic = f"zigbee2mqtt/{kept}/set"
+    masked_topic = f"zigbee2mqtt/{masked}/set"
+    group = "zigbee2mqtt/group_a/set"
+
+    async def scenario() -> None:
+        active = zone.devices[:2] if initial_mask else zone.devices
+        await controller.patch(zone.id, ZonePatch(power=True, active=active))
+        await idle(controller)
+        client.published.clear()
+        await controller.patch(zone.id, ZonePatch(brightness=20))
+        raw_topics = [kept_topic, masked_topic] if initial_mask else [group]
+        async with asyncio.timeout(1):
+            while len(client.published) < len(raw_topics):  # noqa: ASYNC110 - fake transport
+                await asyncio.sleep(0.005)
+        assert [topic for topic, payload in client.published if "command" in payload] == raw_topics
+        client.published.clear()
+        await controller.patch(zone.id, ZonePatch(active=[kept]))
+        await idle(controller)
+
+    run_live(live, scenario)
+    turned_off = [masked] if initial_mask else zone.devices[1:]
+    expected: list[tuple[str, dict[str, Any]]] = [
+        (f"zigbee2mqtt/{device}/set", {"state": "OFF"}) for device in turned_off
+    ]
+    if initial_mask:
+        expected.append((kept_topic, {"brightness": 51, "transition": 0}))
+    assert client.published == expected
+
+
 def test_reserved_broadcast_waits_for_the_fader_to_rest(
     live: tuple[Controller, FakeMqtt],
 ) -> None:

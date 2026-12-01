@@ -66,6 +66,7 @@ class MqttTransport:
         self._senders: dict[str, asyncio.Task[None]] = {}
         self._wake = {zone_id: asyncio.Event() for zone_id in adapters}
         self._sent: dict[str, Sent] = {zone_id: {} for zone_id in adapters}
+        self._pending_levels: dict[str, dict[str, int]] = {}
         self._held_until: dict[str, float] = {}
         self._last_sent: dict[str, float] = {}
         self._changed_at: dict[str, float] = {}
@@ -178,6 +179,10 @@ class MqttTransport:
 
     def changed(self, zone_id: str) -> None:
         """Send the scene's latest state, or wake its existing sender."""
+        adapter = self.adapters[zone_id]
+        pending = self._pending_levels.get(zone_id)
+        if pending and isinstance(adapter, ZigbeeGroupAdapter):
+            adapter.discard_inactive_brightness(self.callbacks.state(zone_id), pending)
         self._changed_at[zone_id] = time.monotonic()
         self._wake[zone_id].set()
         if zone_id not in self._senders:
@@ -236,39 +241,38 @@ class MqttTransport:
         try:
             await self._send(zone_id)
         finally:
+            self._pending_levels.pop(zone_id, None)
             del self._senders[zone_id]
 
     async def _send(self, zone_id: str) -> None:
         """Send the scene's changes, paced by `plan_send`; the latest state always goes out last.
 
         Changes made while a command waits only wake the sender. Each paced change fades over the
-        gap since the previous one, so the lamps move smoothly between sparse commands. Once the
-        scene is idle for the adapter's settle delay, the adapter's settle commands of the burst
-        go out (Zigbee: the final brightness through Zigbee2MQTT, see `level_command`).
+        gap since the previous one, so the lamps move smoothly between sparse commands. After
+        the settle delay, Zigbee's current brightness goes through Zigbee2MQTT for topics whose
+        last brightness command was raw (see `level_command`).
         """
         adapter = self.adapters[zone_id]
-        state = self.callbacks.state(zone_id)
         wake = self._wake[zone_id]
-        burst: list[tuple[str, dict[str, Any]]] = []
+        pending = self._pending_levels.setdefault(zone_id, {})
         sent_any = False
+        commands: list[tuple[str, dict[str, Any]]] | None
         while True:
-            if wake.is_set():
+            changed = wake.is_set()
+            if changed:
                 commands = await self._change(zone_id)
-                burst += commands
             else:
-                commands = adapter.settle(self._settle_burst(state, adapter.topic, burst))
-                if not commands:
+                commands = await self._settle(zone_id, pending)
+                if commands is None:
                     break
-                cost = adapter.broadcasts(commands)
-                if not await self._idle(zone_id, adapter.settle_delay, cost):
-                    continue
-                burst = []
             if not commands:
                 continue
             error = self._publish(zone_id, commands)
             if error is not None:
                 self.callbacks.send_done(zone_id, error)
                 return
+            if changed and isinstance(adapter, ZigbeeGroupAdapter):
+                adapter.track_raw_brightness(pending, commands)
             sent_any = True
             now = time.monotonic()
             self.window.add(adapter.broadcasts(commands), now)
@@ -278,16 +282,23 @@ class MqttTransport:
         if not (sent_any and adapter.reports):
             self.callbacks.send_done(zone_id, None)
 
-    @staticmethod
-    def _settle_burst(
-        state: ZoneState,
-        group_topic: str,
-        burst: list[tuple[str, dict[str, Any]]],
-    ) -> list[tuple[str, dict[str, Any]]]:
-        if not state.disabled:
-            return burst
-        excluded = {group_topic, *(f"zigbee2mqtt/{device}/set" for device in state.disabled)}
-        return [(topic, payload) for topic, payload in burst if topic not in excluded]
+    async def _settle(
+        self,
+        zone_id: str,
+        pending: dict[str, int],
+    ) -> list[tuple[str, dict[str, Any]]] | None:
+        """Return the corrections, an empty list if woken, or None if the sender is done."""
+        adapter = self.adapters[zone_id]
+        if not pending or not isinstance(adapter, ZigbeeGroupAdapter):
+            return None
+        commands = adapter.settle(self.callbacks.state(zone_id), pending)
+        if not commands:
+            return None
+        if not await self._idle(zone_id, adapter.settle_delay, adapter.broadcasts(commands)):
+            return []
+        commands = adapter.settle(self.callbacks.state(zone_id), pending)
+        pending.clear()
+        return commands
 
     async def _change(self, zone_id: str) -> list[tuple[str, dict[str, Any]]]:
         """Wait until the scene's latest change may go out, then return its commands."""

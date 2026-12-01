@@ -4,6 +4,7 @@ from shm.devices.adapters import (
     COOLEST_MIRED,
     WARMEST_MIRED,
     Sent,
+    ZigbeeGroupAdapter,
     color_temp,
     level_command,
     zigbee_broadcasts,
@@ -234,15 +235,19 @@ def test_zigbee_commands_follow_group_and_mask_state() -> None:
 
 
 def test_zigbee_settle_resends_the_last_raw_brightness_through_zigbee2mqtt() -> None:
-    adapter = ADAPTERS["zigbee_a"]
+    adapter = ZigbeeGroupAdapter("group_a")
+    state = initial_zones()["zigbee_a"]
+    apply_patch(state, {"power": True, "brightness": 12})
     topic = "zigbee2mqtt/group_a/set"
-    burst = [
-        (topic, level_command(10)),
-        (topic, {"color": {"hue": 1, "saturation": 1}, "transition": 0}),
-        (topic, level_command(30)),
-    ]
-    assert adapter.settle(burst) == [(topic, {"brightness": 30, "transition": 0})]
-    assert adapter.settle([(topic, {"state": "OFF"})]) == []
+    pending: dict[str, int] = {}
+    adapter.track_raw_brightness(pending, [(topic, level_command(10)), (topic, level_command(30))])
+    adapter.track_raw_brightness(pending, [(topic, {"color_temp": 300, "transition": 0})])
+    assert pending == {topic: 30}
+    assert adapter.settle(state, pending) == [(topic, {"brightness": 30, "transition": 0})]
+    apply_patch(state, {"brightness": 20})
+    assert adapter.settle(state, pending) == []
+    adapter.track_raw_brightness(pending, adapter.messages(state))
+    assert pending == {}
 
 
 def test_strip_commands_skip_unchanged_states() -> None:
@@ -253,7 +258,6 @@ def test_strip_commands_skip_unchanged_states() -> None:
     assert adapter.commands(state, sent) == []
     apply_patch(state, {"hue": 5})
     assert adapter.commands(state, sent) == [(adapter.topic, adapter.payload(state))]
-    assert adapter.settle([(adapter.topic, adapter.payload(state))]) == []
 
 
 def test_held_report_keeps_values_but_marks_health() -> None:
