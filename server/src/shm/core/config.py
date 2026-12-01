@@ -19,7 +19,7 @@ Kind = Literal["strip", "zigbee"]
 
 
 class ConfigError(ValueError):
-    """The setup file is missing or invalid."""
+    """The server configuration is missing or invalid."""
 
 
 @dataclass(frozen=True)

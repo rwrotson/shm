@@ -16,11 +16,9 @@ INTERVAL_S = 15
 class Scheduler:
     """Run the TIME schedule entries of every scene in the server's time zone."""
 
-    def __init__(self, controller: Controller, tz: str | None = None) -> None:
+    def __init__(self, controller: Controller, tz: ZoneInfo | None = None) -> None:
         self.controller = controller
-
-        # TZ names the schedule's time zone (tzdata ships for slim images).
-        self.tz = tz
+        self._tz = tz
 
         # Schedule entries already run, by id and minute.
         self._fired: set[str] = set()
@@ -53,8 +51,8 @@ class Scheduler:
 
     def now(self) -> datetime:
         """Return the current time in the schedule's zone, or the server's local time."""
-        if self.tz:
-            return datetime.now(ZoneInfo(self.tz))
+        if self._tz is not None:
+            return datetime.now(self._tz)
         return datetime.now()  # noqa: DTZ005 - the schedule runs in the server's local time
 
     async def _run(self) -> None:

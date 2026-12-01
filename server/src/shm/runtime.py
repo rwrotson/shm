@@ -1,4 +1,6 @@
-from shm.core.config import Setup, load_setup
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from shm.core.config import ConfigError, Setup, load_setup
 from shm.core.env import EnvSettings
 from shm.services.controller import Controller
 from shm.services.library import Library
@@ -17,11 +19,16 @@ class Runtime:
         *,
         mqtt_factory: MqttFactory = paho_client,
     ) -> None:
+        try:
+            schedule_tz = ZoneInfo(env.tz) if env.tz else None
+        except (ValueError, ZoneInfoNotFoundError) as error:
+            raise ConfigError(f"Invalid TZ {env.tz!r}: expected an IANA time zone name") from error
+
         self.env = env
         self.setup = setup
         self.library = library
         self.controller = Controller(setup, library, env, mqtt_factory=mqtt_factory)
-        self.scheduler = Scheduler(self.controller, env.tz)
+        self.scheduler = Scheduler(self.controller, schedule_tz)
 
     @classmethod
     def create(cls, env: EnvSettings) -> Runtime:

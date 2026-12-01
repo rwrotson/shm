@@ -9,8 +9,10 @@ uv run poe check                                   # format, lint, imports, mypy
 SHM_DEMO=1 uv run uvicorn shm.main:create_app --factory --port 8000
 ```
 
-Environment variables are listed in `.env.example`; `shm.core.env.load_env_settings()` is the only
-place that reads them.
+Environment variables are listed in `.env.example`. `shm.core.env.load_env_settings()` is the only
+place that reads them. Set `TZ` to an IANA name such as `Europe/Moscow` for the TIME schedule.
+The API resolves it at startup and exits with a configuration error if the name is invalid.
+An unset or empty `TZ` uses the server's local time.
 
 ## Modules
 
