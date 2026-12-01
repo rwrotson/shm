@@ -4,8 +4,6 @@ Usage: python3 scripts/probe_gateway.py 192.168.1.50
 The script does not authenticate, pair devices, or change gateway settings.
 """
 
-from __future__ import annotations
-
 import argparse
 import socket
 import urllib.error
