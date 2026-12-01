@@ -154,15 +154,17 @@ class Controller:
             state.pending = False
         else:
             adapter = self.adapters[zone_id]
-            group = isinstance(adapter, ZigbeeGroupAdapter)
+            group = adapter if isinstance(adapter, ZigbeeGroupAdapter) else None
             # Lamp-by-lamp commands reach the bulbs in any order, so the group's state passes
             # through OFF (all members off) while the mask changes; it is not the scene's power.
-            keep_power = isinstance(adapter, ZigbeeGroupAdapter) and adapter.per_lamp(state)
-            power = state.power
-            apply_report(state, report, values=not self.transport.held(zone_id))
-            if keep_power:
-                state.power = power
-            if group:
+            if apply_report(
+                state,
+                report,
+                values=not self.transport.held(zone_id),
+                keep_power=group is not None and group.per_lamp(state),
+            ):
+                self.transport.invalidate_sent(zone_id)
+            if group is not None:
                 self._update_group_status()
 
     def _update_group_status(self) -> None:

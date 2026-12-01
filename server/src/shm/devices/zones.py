@@ -165,14 +165,28 @@ def _apply_values(state: ZoneState, report: dict[str, Any]) -> None:
             setattr(state, key, float(report[key]) if key != "effect" else report[key])
 
 
-def apply_report(state: ZoneState, report: dict[str, Any], *, values: bool = True) -> None:
-    """Translate transport reports into the public zone state.
+def apply_report(
+    state: ZoneState,
+    report: dict[str, Any],
+    *,
+    values: bool = True,
+    keep_power: bool = False,
+) -> bool:
+    """Apply a report and return whether any managed values changed.
 
     Without `values` only the scene's health is taken: the report may describe an earlier command
     than the one the server just sent, so its power and parameters would roll the scene back.
     """
+    changed = False
     if values:
+        managed = ("power", "brightness", "hue", "saturation", "effect", "velocity")
+        before = {key: getattr(state, key) for key in managed}
+        power = state.power
         _apply_values(state, report)
+        if keep_power:
+            state.power = power
+        changed = any(getattr(state, key) != value for key, value in before.items())
     state.online = True
     state.pending = False
     state.error = None
+    return changed

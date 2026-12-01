@@ -177,6 +177,10 @@ class MqttTransport:
         """Whether the scene's commands are on their way, so its reports may be stale."""
         return zone_id in self._senders or time.monotonic() < self._held_until.get(zone_id, 0)
 
+    def invalidate_sent(self, zone_id: str) -> None:
+        """Forget commands for a scene whose reported values changed."""
+        self._sent[zone_id].clear()
+
     def changed(self, zone_id: str) -> None:
         """Send the scene's latest state, or wake its existing sender."""
         adapter = self.adapters[zone_id]

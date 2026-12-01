@@ -1,5 +1,6 @@
 import asyncio
 import json
+import math
 import threading
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
@@ -326,6 +327,52 @@ def test_reconnect_makes_the_next_command_complete(live: tuple[Controller, FakeM
 
     run_live(live, scenario)
     assert client.published[-1] == ("zigbee2mqtt/group_a/set", ADAPTERS["zigbee_a"].payload(zone))
+
+
+@pytest.mark.parametrize(
+    ("reported_power", "held", "masked"),
+    [
+        pytest.param("OFF", False, False, id="external-off"),
+        pytest.param("OFF", True, False, id="held-off"),
+        pytest.param("OFF", False, True, id="masked-off"),
+        pytest.param("ON", False, False, id="equivalent-level"),
+    ],
+)
+def test_report_invalidates_commands_only_when_managed_values_change(
+    live: tuple[Controller, FakeMqtt],
+    monkeypatch: pytest.MonkeyPatch,
+    reported_power: str,
+    held: bool,
+    masked: bool,
+) -> None:
+    controller, client = live
+    zone = controller.zones["zigbee_a"]
+    monkeypatch.setattr(ZigbeeGroupAdapter, "hold", math.inf if held else 0)
+    republish = reported_power == "OFF" and not held and not masked
+
+    async def scenario() -> None:
+        active = zone.devices[:1] if masked else zone.devices
+        await controller.patch(zone.id, ZonePatch(power=True, brightness=80, active=active))
+        await idle(controller)
+        initial = client.published.copy()
+        assert initial[0][1]["state"] == "ON"
+
+        client.report("zigbee2mqtt/bridge/state", {"state": "online"})
+        client.report(
+            "zigbee2mqtt/bridge/groups",
+            [{"friendly_name": "group_a", "members": [1, 2, 3, 4, 5]}],
+        )
+        client.report("zigbee2mqtt/group_a", {"state": reported_power, "brightness": 203})
+        await asyncio.sleep(0)
+        assert zone.power is not republish
+        assert zone.brightness == 80
+        assert client.published == initial
+
+        await controller.patch(zone.id, ZonePatch(power=True))
+        await idle(controller)
+        assert client.published == (initial * 2 if republish else initial)
+
+    run_live(live, scenario)
 
 
 def test_unchanged_strip_state_ends_pending_without_a_command(
