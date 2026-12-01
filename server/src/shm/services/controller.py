@@ -154,30 +154,25 @@ class Controller:
         if zone_id is None or not isinstance(report, dict):
             return
         self._apply_zone_report(zone_id, report)
-        self.broadcast()
 
     def _apply_zone_report(self, zone_id: str, report: dict[str, Any]) -> None:
         state = self.zones[zone_id]
-        if report.get("online") is False:
-            state.online = False
-            state.pending = False
-        elif report.get("error"):
-            state.error = str(report["error"])
-            state.pending = False
-        else:
-            adapter = self.adapters[zone_id]
-            group = adapter if isinstance(adapter, ZigbeeGroupAdapter) else None
-            # Lamp-by-lamp commands reach the bulbs in any order, so the group's state passes
-            # through OFF (all members off) while the mask changes; it is not the scene's power.
-            if apply_report(
-                state,
-                report,
-                values=not self.transport.held(zone_id),
-                keep_power=group is not None and group.per_lamp(state),
-            ):
-                self.transport.invalidate_sent(zone_id)
-            if group is not None:
-                self._update_group_status()
+        adapter = self.adapters[zone_id]
+        group = adapter if isinstance(adapter, ZigbeeGroupAdapter) else None
+        # The group may report OFF while lamp-by-lamp commands reach bulbs in different orders.
+        changed = apply_report(
+            state,
+            report,
+            values=not self.transport.held(zone_id),
+            keep_power=group is not None and group.per_lamp(state),
+        )
+        if changed is None:
+            return
+        if changed:
+            self.transport.invalidate_sent(zone_id)
+        if group is not None and report.get("online") is not False and not report.get("error"):
+            self._update_group_status()
+        self.broadcast()
 
     def _update_group_status(self) -> None:
         for zone_id, adapter in self.adapters.items():

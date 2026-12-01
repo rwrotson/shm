@@ -2,6 +2,7 @@ import asyncio
 import json
 from unittest.mock import patch
 
+import httpx2 as httpx
 import pytest
 from fastapi import FastAPI
 from starlette.types import Message
@@ -228,6 +229,59 @@ def test_websocket_sends_state_now_and_after_changes(app: FastAPI, runtime: Runt
     ) as unsubscribe:
         asyncio.run(scenario())
         unsubscribe.assert_called_once()
+
+
+def test_scene_telemetry_keeps_http_and_websocket_consistent(
+    app: FastAPI,
+    runtime: Runtime,
+) -> None:
+    controller = runtime.controller
+    zone = controller.zone("zigbee_a")
+    zone.pending = True
+    zone.error = "previous error"
+    topic = controller.adapters[zone.id].state_topic
+
+    async def scenario() -> None:
+        incoming: asyncio.Queue[Message] = asyncio.Queue()
+        outgoing: asyncio.Queue[Message] = asyncio.Queue()
+        incoming.put_nowait({"type": "websocket.connect"})
+        websocket = WebSocket({"type": "websocket"}, incoming.get, outgoing.put)
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://127.0.0.1:8000",
+            ) as http,
+            asyncio.TaskGroup() as tasks,
+        ):
+            tasks.create_task(ws_routes.websocket_state(websocket, runtime))
+            assert (await outgoing.get())["type"] == "websocket.accept"
+            first = json.loads((await outgoing.get())["text"])
+            assert first.pop("type") == "state"
+
+            controller.handle_report(
+                topic,
+                {"state": "ON", "brightness": 254, "color": {"hue": 361}},
+            )
+            after_bad = await http.get("/api/state")
+            assert after_bad.status_code == 200
+            assert after_bad.json() == first
+
+            controller.handle_report(topic, {"brightness": 127})
+            accepted = json.loads((await outgoing.get())["text"])
+            assert accepted.pop("type") == "state"
+            assert accepted["sync"]["sequence"] == first["sync"]["sequence"] + 1
+            reported = accepted["zones"][zone.id]
+            assert (reported["power"], reported["brightness"], reported["pending"]) == (
+                False,
+                50,
+                False,
+            )
+            after_good = await http.get("/api/state")
+            assert after_good.status_code == 200
+            assert after_good.json() == accepted
+            incoming.put_nowait({"type": "websocket.disconnect"})
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("blocked", [False, True])

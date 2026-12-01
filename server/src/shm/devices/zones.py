@@ -1,8 +1,16 @@
 import math
 from dataclasses import asdict, dataclass, field
-from typing import Any, Self
+from typing import Annotated, Any, Literal, Self, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from shm.core.config import Kind, Setup
 
@@ -138,31 +146,76 @@ def zigbee_level(brightness: float) -> int:
     return max(1, round(brightness * 254 / 100))
 
 
-def _apply_color(state: ZoneState, color: object) -> None:
-    # Zigbee2MQTT reports hue and saturation under `color`.
-    if isinstance(color, dict):
-        if "hue" in color:
-            state.hue = float(color["hue"])
-        if "saturation" in color:
-            state.saturation = float(color["saturation"])
+type Hue = Annotated[float, Field(ge=0, le=360, allow_inf_nan=False)]
+type Percent = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
+type ZigbeeLevel = Annotated[float, Field(ge=0, le=254, allow_inf_nan=False)]
 
 
-def _apply_values(state: ZoneState, report: dict[str, Any]) -> None:
+class ReportHealth(TypedDict, total=False):
+    """Health fields shared by both scene protocols."""
+
+    online: bool
+    error: str | None
+
+
+class ReportColor(TypedDict, total=False):
+    """The managed components of a Zigbee2MQTT color report."""
+
+    hue: Hue
+    saturation: Percent
+
+
+class ZigbeeReport(ReportHealth, total=False):
+    """Recognized telemetry from a Zigbee group."""
+
+    state: Literal["ON", "OFF"]
+    brightness: ZigbeeLevel
+    color: ReportColor
+
+
+class StripReport(ReportHealth, ReportColor, total=False):
+    """Recognized telemetry from a strip scene, in native panel units."""
+
+    power: bool
+    brightness: Percent
+    effect: str | None
+    velocity: Percent
+
+
+_ZIGBEE_REPORT = TypeAdapter(ZigbeeReport)
+_STRIP_REPORT = TypeAdapter(StripReport)
+
+
+def _normalize_zigbee_report(state: ZoneState, report: ZigbeeReport) -> StripReport:
+    values: StripReport = {}
+    if "online" in report:
+        values["online"] = report["online"]
+    if "error" in report:
+        values["error"] = report["error"]
     if "state" in report:
-        state.power = report["state"] == "ON"
-    if "power" in report:
-        state.power = bool(report["power"])
+        values["power"] = report["state"] == "ON"
     if "brightness" in report:
-        value = float(report["brightness"])
-        if "state" not in report:
-            state.brightness = value
-        elif round(value) != zigbee_level(state.brightness):
-            # A Zigbee level; one that the current value already maps to keeps its precision.
-            state.brightness = value * 100 / 254
-    _apply_color(state, report.get("color"))
-    for key in ("hue", "saturation", "effect", "velocity"):
+        level = report["brightness"]
+        # A Zigbee level that the current percentage already maps to keeps its precision.
+        if round(level) != zigbee_level(state.brightness):
+            values["brightness"] = level * 100 / 254
+    color = report.get("color", {})
+    if "hue" in color:
+        values["hue"] = color["hue"]
+    if "saturation" in color:
+        values["saturation"] = color["saturation"]
+    return values
+
+
+def _apply_values(state: ZoneState, report: StripReport, *, keep_power: bool) -> bool:
+    changed = False
+    for key in ("power", "brightness", "hue", "saturation", "effect", "velocity"):
         if key in report:
-            setattr(state, key, float(report[key]) if key != "effect" else report[key])
+            value = report[key]
+            if (key != "power" or not keep_power) and getattr(state, key) != value:
+                setattr(state, key, value)
+                changed = True
+    return changed
 
 
 def apply_report(
@@ -171,22 +224,28 @@ def apply_report(
     *,
     values: bool = True,
     keep_power: bool = False,
-) -> bool:
-    """Apply a report and return whether any managed values changed.
+) -> bool | None:
+    """Apply a report and return whether any managed values changed, or None if malformed.
 
     Without `values` only the scene's health is taken: the report may describe an earlier command
     than the one the server just sent, so its power and parameters would roll the scene back.
     """
-    changed = False
-    if values:
-        managed = ("power", "brightness", "hue", "saturation", "effect", "velocity")
-        before = {key: getattr(state, key) for key in managed}
-        power = state.power
-        _apply_values(state, report)
-        if keep_power:
-            state.power = power
-        changed = any(getattr(state, key) != value for key, value in before.items())
-    state.online = True
+    try:
+        parsed = (
+            _normalize_zigbee_report(state, _ZIGBEE_REPORT.validate_python(report, strict=True))
+            if state.kind == "zigbee"
+            else _STRIP_REPORT.validate_python(report, strict=True)
+        )
+    except ValidationError:
+        return None
+
     state.pending = False
-    state.error = None
-    return changed
+    if parsed.get("online") is False:
+        state.online = False
+    elif error := parsed.get("error"):
+        state.error = error
+    else:
+        state.online = True
+        state.error = None
+        return values and _apply_values(state, parsed, keep_power=keep_power)
+    return False

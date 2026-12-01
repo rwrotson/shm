@@ -286,7 +286,89 @@ def test_zigbee_broadcast_costs_count_the_tuya_read() -> None:
 def test_zigbee_report_of_the_same_level_keeps_the_precise_brightness() -> None:
     state = initial_zones()["zigbee_a"]
     apply_patch(state, {"power": True, "brightness": 80})
-    apply_report(state, {"state": "ON", "brightness": 203})
+    assert apply_report(state, {"brightness": 203}) is False
     assert state.brightness == 80
-    apply_report(state, {"state": "ON", "brightness": 127})
+    assert apply_report(state, {"brightness": 127}) is True
     assert state.brightness == 50
+    assert state.power is True
+
+
+@pytest.mark.parametrize(("level", "expected"), [(0, 0), (254, 100)])
+def test_zigbee_partial_brightness_accepts_both_endpoints(level: int, expected: int) -> None:
+    state = initial_zones()["zigbee_a"]
+    assert apply_report(state, {"brightness": level, "power": "OFF", "hue": -1}) is True
+    assert state.brightness == expected
+    assert state.power is False
+    assert state.hue == 30
+
+
+def test_strip_report_uses_percent_and_ignores_zigbee_fields() -> None:
+    state = initial_zones()["strip_a"]
+    state.effect = "pulse"
+    assert (
+        apply_report(
+            state,
+            {
+                "power": True,
+                "brightness": 42.375,
+                "effect": None,
+                "velocity": 50.125,
+                "state": "OFF",
+                "color": {"hue": 210},
+            },
+        )
+        is True
+    )
+    assert state.power is True
+    assert state.brightness == 42.375
+    assert state.effect is None
+    assert state.velocity == 50.125
+    assert state.hue == 30
+
+
+@pytest.mark.parametrize("values", [True, False], ids=["fresh", "held"])
+@pytest.mark.parametrize(
+    ("zone_id", "report"),
+    [
+        ("zigbee_a", {"state": "TOGGLE"}),
+        ("zigbee_a", {"state": "ON", "brightness": 255}),
+        ("zigbee_a", {"state": "ON", "color": []}),
+        ("zigbee_a", {"state": "ON", "color": {"hue": 40.5, "saturation": "25"}}),
+        ("strip_a", {"power": "false", "brightness": 50}),
+        ("strip_a", {"power": True, "brightness": 101}),
+        ("strip_a", {"power": True, "brightness": True}),
+        ("strip_a", {"power": True, "hue": float("nan")}),
+        ("strip_a", {"power": True, "velocity": float("inf")}),
+        ("strip_a", {"power": True, "saturation": None}),
+        ("strip_a", {"power": True, "effect": {"name": "pulse"}}),
+        ("strip_a", {"power": True, "online": 0}),
+        ("strip_a", {"power": True, "error": ["fault"]}),
+        ("strip_a", {"online": False, "hue": -1}),
+        ("strip_a", {"error": "fault", "velocity": 101}),
+    ],
+)
+def test_malformed_report_leaves_values_and_health_unchanged(
+    zone_id: str,
+    report: dict[str, object],
+    values: bool,
+) -> None:
+    state = initial_zones()[zone_id]
+    state.online = True
+    state.pending = True
+    state.error = "previous error"
+    before = state.json()
+
+    assert apply_report(state, report, values=values) is None
+    assert state.json() == before
+
+
+def test_zigbee_xy_report_updates_health_without_changing_color() -> None:
+    state = initial_zones()["zigbee_a"]
+    state.pending = True
+    state.error = "previous error"
+
+    assert apply_report(state, {"color": {"x": 0.3, "y": 0.4}, "linkquality": 100}) is False
+    assert (state.hue, state.saturation) == (30, 100)
+    assert state.online
+    assert not state.pending
+    assert state.json()["error"] is None
