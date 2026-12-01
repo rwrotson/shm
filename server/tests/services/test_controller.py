@@ -12,13 +12,14 @@ from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.reasoncodes import ReasonCode
 
 from shm.core.errors import ServiceUnavailableError
-from shm.devices.adapters import StripAdapter, ZigbeeGroupAdapter
+from shm.devices.adapters import StripAdapter, ZigbeeGroupAdapter, level_command
 from shm.devices.zones import ZonePatch
 from shm.main import create_app
 from shm.runtime import Runtime
+from shm.services import mqtt_transport
 from shm.services.controller import Controller
 from shm.services.mqtt_transport import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
-from shm.services.pacing import BroadcastWindow
+from shm.services.pacing import BroadcastWindow, Plan, plan_send
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
 
 
@@ -300,6 +301,57 @@ def test_reserved_broadcast_waits_for_the_fader_to_rest(
     assert final["level"] == round(19 * 254 / 100)
     # The final command fades no longer than the adapter interval.
     assert final["transtime"] <= 1
+
+
+@pytest.mark.parametrize("interval_elapsed", [True, False])
+def test_mask_replans_a_waiting_group_send_with_a_full_window(
+    live: tuple[Controller, FakeMqtt],
+    monkeypatch: pytest.MonkeyPatch,
+    interval_elapsed: bool,
+) -> None:
+    controller, client = live
+    controller.transport.window = BroadcastWindow(3, 10)
+    clock = Mock(return_value=0.0)
+    monkeypatch.setattr(mqtt_transport, "time", Mock(monotonic=clock))
+    plans: asyncio.Queue[tuple[int, Plan]] = asyncio.Queue()
+
+    def record_plan(*args: Any, **kwargs: Any) -> Plan:
+        plan = plan_send(*args, **kwargs)
+        plans.put_nowait((kwargs["cost"], plan))
+        return plan
+
+    monkeypatch.setattr(mqtt_transport, "plan_send", record_plan)
+
+    async def scenario() -> None:
+        zone = controller.zone("zigbee_a")
+        adapter = controller.adapters["zigbee_a"]
+        await controller.patch("zigbee_a", ZonePatch(power=True))
+        await asyncio.sleep(0)
+        assert len(client.published) == 1
+        assert plans.get_nowait()[0] == 3
+
+        await controller.patch("zigbee_a", ZonePatch(brightness=10))
+        assert await asyncio.wait_for(plans.get(), 0.5) == (1, Plan(10))
+
+        if interval_elapsed:
+            clock.return_value = adapter.interval
+        await controller.patch("zigbee_a", ZonePatch(active=zone.devices[:1], brightness=20))
+        if not interval_elapsed:
+            assert await asyncio.wait_for(plans.get(), 0.5) == (0, Plan(adapter.interval))
+            assert len(client.published) == 1
+            await controller.patch("zigbee_a", ZonePatch(brightness=30))
+            assert await asyncio.wait_for(plans.get(), 0.5) == (0, Plan(adapter.interval))
+            assert len(client.published) == 1
+            clock.return_value = adapter.interval
+        assert await asyncio.wait_for(plans.get(), 0.5) == (0, Plan(0))
+        assert controller.transport.window.free(clock.return_value) == 0
+        brightness = 20 if interval_elapsed else 30
+        assert client.published[1:] == [
+            (f"zigbee2mqtt/{zone.devices[0]}/set", level_command(round(brightness * 254 / 100))),
+            *((f"zigbee2mqtt/{device}/set", {"state": "OFF"}) for device in zone.devices[1:]),
+        ]
+
+    run_live(live, scenario)
 
 
 def test_stale_reports_do_not_roll_back_while_commands_are_recent(

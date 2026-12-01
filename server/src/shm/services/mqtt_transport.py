@@ -310,10 +310,11 @@ class MqttTransport:
     async def _change(self, zone_id: str) -> list[tuple[str, dict[str, Any]]]:
         """Wait until the scene's latest change may go out, then return its commands."""
         adapter = self.adapters[zone_id]
-        state = self.callbacks.state(zone_id)
+        wake = self._wake[zone_id]
         while True:
+            wake.clear()
+            state = self.callbacks.state(zone_id)
             if isinstance(adapter, ZigbeeGroupAdapter) and not state.online:
-                self._wake[zone_id].clear()
                 return []
             now = time.monotonic()
             last = self._last_sent.get(zone_id, -math.inf)
@@ -328,8 +329,11 @@ class MqttTransport:
             )
             if plan.delay <= 0:
                 break
-            await asyncio.sleep(plan.delay)
-        self._wake[zone_id].clear()
+            try:
+                async with asyncio.timeout(plan.delay):
+                    await wake.wait()
+            except TimeoutError:
+                pass
         gap = now - last
         cap = adapter.interval if plan.final else adapter.max_transition
         transition = 0.0 if gap > adapter.max_transition else min(gap, cap)
