@@ -15,14 +15,11 @@ type Batch = { target: MutationTarget; edits: SceneEdits };
 
 async function send(id: SceneId, { target, edits }: Batch): Promise<void> {
   if (store.mutationTarget !== target) return;
-  // A later edit may already be visible locally. The server still needs this batch before SAVE or LOAD.
+  // A later edit may already be visible locally. Send each batch in its original queue order.
   const patch: ScenePatch = Object.fromEntries(
     Object.entries(edits).map(([field, edit]) => [field, edit.value]),
   );
   if (!Object.keys(patch).length) return;
-  if (patch.active && patch.disabled) {
-    patch.active = patch.active.filter((device) => !patch.disabled!.includes(device));
-  }
   const started = performance.now();
   try {
     const reply = await patchScene(id, patch, target.instance);
@@ -69,7 +66,11 @@ export const runSceneCommand = (id: SceneId, send: () => Promise<boolean>): Prom
 
 export function startPatchQueue(): void {
   on('patch', ({ id, edits, target }) => {
-    if (store.mutationTarget === target) queue.enqueue(id, { target, edits });
+    if (store.mutationTarget !== target) return;
+    const { disabled, ...ordinary } = edits;
+    // A Zigbee scene with an incomplete group accepts disabled-only PATCH requests.
+    if (disabled) queue.enqueue(id, { target, edits: { disabled } }, { isolated: true });
+    if (Object.keys(ordinary).length) queue.enqueue(id, { target, edits: ordinary });
   });
   on('mutationTargetLost', queue.clear);
 }

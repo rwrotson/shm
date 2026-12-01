@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import type { SceneState, SetupConfig, StateMessage } from '../../../src/core/types.ts';
+import type { ScenePatch, SceneState, SetupConfig, StateMessage } from '../../../src/core/types.ts';
 
 const config: SetupConfig = {
   scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
   psu: null,
 };
 
-async function setup() {
+async function setup({ groupIncomplete = false } = {}) {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
   const { startPatchQueue } = await import('../../../src/net/patch-queue.ts');
@@ -29,7 +29,7 @@ async function setup() {
     brightness: 30,
     effect: null,
     velocity: 50,
-    online: true,
+    online: !groupIncomplete,
     pending: false,
     error: null,
     revision: 0,
@@ -39,7 +39,8 @@ async function setup() {
   on('sent', sent);
   const firstPatch = Promise.withResolvers<void>();
   const presetCommand = Promise.withResolvers<void>();
-  const calls: [method: string, value: number][] = [];
+  const calls: ([method: 'PATCH', patch: ScenePatch] | [method: 'PUT' | 'POST', value: number])[] =
+    [];
   let current = scene;
   let instance = 'demo';
   let configReply: Promise<Response> | undefined;
@@ -56,10 +57,17 @@ async function setup() {
     expect(target).toBe(instance);
     if (init?.method === 'PATCH') {
       if (typeof init.body !== 'string') throw new Error('Expected a JSON body');
-      const { brightness } = JSON.parse(init.body) as { brightness: number };
-      calls.push(['PATCH', brightness]);
-      if (brightness === 31) await firstPatch.promise;
-      Object.assign(scene, { brightness, preset: null });
+      const patch = JSON.parse(init.body) as ScenePatch;
+      calls.push(['PATCH', patch]);
+      if (patch.brightness === 31) await firstPatch.promise;
+      if (!scene.online && (patch.disabled === undefined || Object.keys(patch).length !== 1)) {
+        return Response.json({ detail: 'Zigbee group is not ready' }, { status: 503 });
+      }
+      Object.assign(scene, patch, { preset: null });
+      if (patch.disabled) {
+        scene.active = scene.active.filter((device) => !scene.disabled.includes(device));
+        scene.online = !groupIncomplete || scene.disabled.includes('a_1');
+      }
     } else {
       const method = init?.method;
       if (method !== 'PUT' && method !== 'POST') throw new Error(`Unexpected request: ${url}`);
@@ -109,7 +117,7 @@ it('cancels old PATCH and SAVE batches and gates input until same-setup config m
   changeScene('a', { brightness: 33 });
   await expect(request('a', 'POST', '/schedule', {}, 'TIME edit')).resolves.toBe(false);
   expect(store.states?.a.brightness).toBe(32);
-  expect(calls).toEqual([['PATCH', 31]]);
+  expect(calls).toEqual([['PATCH', { brightness: 31 }]]);
 
   configReply.resolve(Response.json(config, { headers: { 'X-SHM-Instance-ID': 'restarted' } }));
   await vi.advanceTimersByTimeAsync(0);
@@ -119,8 +127,8 @@ it('cancels old PATCH and SAVE batches and gates input until same-setup config m
   firstPatch.resolve();
   await vi.advanceTimersByTimeAsync(100);
   expect(calls).toEqual([
-    ['PATCH', 31],
-    ['PATCH', 71],
+    ['PATCH', { brightness: 31 }],
+    ['PATCH', { brightness: 71 }],
   ]);
   expect(store.states?.a.brightness).toBe(71);
   expect(sent).toHaveBeenCalledTimes(1);
@@ -137,7 +145,7 @@ it('logs a failed LOAD and releases later edits', async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(calls).toEqual([
     ['POST', 30],
-    ['PATCH', 34],
+    ['PATCH', { brightness: 34 }],
   ]);
   expect(sent.mock.calls.map(([{ verb, error }]) => [verb, error])).toEqual([
     ['POST', 'Network error reaching the light server'],
@@ -160,13 +168,13 @@ it.each([
     changeScene('a', { brightness: 34 });
   }
   await vi.advanceTimersByTimeAsync(100);
-  expect(calls).toEqual([['PATCH', 31]]);
+  expect(calls).toEqual([['PATCH', { brightness: 31 }]]);
 
   firstPatch.resolve();
   await vi.advanceTimersByTimeAsync(100);
   const throughPreset = [
-    ['PATCH', 31],
-    ['PATCH', 32],
+    ['PATCH', { brightness: 31 }],
+    ['PATCH', { brightness: 32 }],
     [test.method, 32],
   ];
   expect(calls).toEqual(throughPreset);
@@ -174,8 +182,69 @@ it.each([
   presetCommand.resolve();
   await expect(preset).resolves.toBe(true);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(calls).toEqual(test.later ? [...throughPreset, ['PATCH', 34]] : throughPreset);
+  expect(calls).toEqual(
+    test.later ? [...throughPreset, ['PATCH', { brightness: 34 }]] : throughPreset,
+  );
   expect(store.states?.a.brightness).toBe(test.brightness);
   expect(saved()).toBe(test.saved);
   expect(sent.mock.calls.map(([entry]) => entry.verb)).toEqual(calls.map(([method]) => method));
+});
+
+it('applies CONF when pending brightness edits fail for an incomplete Zigbee group', async () => {
+  const { changeScene, store, calls, firstPatch, sent } = await setup({ groupIncomplete: true });
+  changeScene('a', { brightness: 31 });
+  changeScene('a', { brightness: 32 });
+  changeScene('a', { disabled: ['a_1'] });
+  expect(calls).toEqual([['PATCH', { brightness: 31 }]]);
+
+  firstPatch.resolve();
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(calls).toEqual([
+    ['PATCH', { brightness: 31 }],
+    ['PATCH', { brightness: 32 }],
+    ['PATCH', { disabled: ['a_1'] }],
+  ]);
+  expect(sent.mock.calls.map(([entry]) => entry.error)).toEqual([
+    'Zigbee group is not ready',
+    'Zigbee group is not ready',
+    null,
+  ]);
+  expect(store.states?.a).toMatchObject({
+    brightness: 30,
+    disabled: ['a_1'],
+    active: [],
+    online: true,
+  });
+});
+
+it('keeps individual CONF edits in order with merged edits, SAVE and LOAD', async () => {
+  const { request, changeScene, calls, firstPatch, presetCommand } = await setup();
+  changeScene('a', { brightness: 31 });
+  changeScene('a', { brightness: 32 });
+  changeScene('a', { brightness: 33 });
+  changeScene('a', { disabled: ['a_1'] });
+  changeScene('a', { disabled: [] });
+  const save = request('a', 'PUT', '/presets/1', {}, 'slot 1', { ordered: true });
+  changeScene('a', { brightness: 34 });
+  const load = request('a', 'POST', '/presets/1/load', undefined, 'slot 1', { ordered: true });
+  changeScene('a', { disabled: ['a_1'] });
+  changeScene('a', { brightness: 35 });
+  changeScene('a', { brightness: 36 });
+
+  firstPatch.resolve();
+  presetCommand.resolve();
+  await vi.advanceTimersByTimeAsync(300);
+  await expect(save).resolves.toBe(true);
+  await expect(load).resolves.toBe(true);
+  expect(calls).toEqual([
+    ['PATCH', { brightness: 31 }],
+    ['PATCH', { brightness: 33 }],
+    ['PATCH', { disabled: ['a_1'] }],
+    ['PATCH', { disabled: [] }],
+    ['PUT', 33],
+    ['PATCH', { brightness: 34 }],
+    ['POST', 34],
+    ['PATCH', { disabled: ['a_1'] }],
+    ['PATCH', { brightness: 36 }],
+  ]);
 });
