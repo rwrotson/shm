@@ -180,8 +180,19 @@ class MqttTransport:
         return zone_id in self._senders or time.monotonic() < self._held_until.get(zone_id, 0)
 
     def invalidate_sent(self, zone_id: str) -> None:
-        """Forget commands for a scene whose reported values changed."""
+        """Forget what was sent so the scene's next command is complete."""
         self._sent[zone_id].clear()
+
+    def bridge_offline(self) -> None:
+        """Forget Zigbee sends and discard queued scene commands from the previous session."""
+        for zone_id, adapter in self.adapters.items():
+            if isinstance(adapter, ZigbeeGroupAdapter):
+                self.invalidate_sent(zone_id)
+                self._wake[zone_id].clear()
+                self._pending_levels.pop(zone_id, None)
+                sender = self._senders.pop(zone_id, None)
+                if sender is not None:
+                    sender.cancel()
 
     def changed(self, zone_id: str) -> None:
         """Send the scene's latest state, or wake its existing sender."""
@@ -247,8 +258,9 @@ class MqttTransport:
         try:
             await self._send(zone_id)
         finally:
-            self._pending_levels.pop(zone_id, None)
-            del self._senders[zone_id]
+            if self._senders.get(zone_id) is asyncio.current_task():
+                self._pending_levels.pop(zone_id, None)
+                del self._senders[zone_id]
 
     async def _send(self, zone_id: str) -> None:
         """Send the scene's changes, paced by `plan_send`; the latest state always goes out last.

@@ -128,7 +128,15 @@ class Controller:
     def handle_report(self, topic: str, report: object) -> None:
         """Apply a Zigbee2MQTT bridge message or a scene's state report."""
         if topic == BRIDGE_STATE:
-            self.bridge_online = isinstance(report, dict) and report.get("state") == "online"
+            online = isinstance(report, dict) and report.get("state") == "online"
+            if self.bridge_online and not online:
+                self._group_members = None
+                self._device_names = None
+                self.transport.bridge_offline()
+                for zone in self.zones.values():
+                    if zone.kind == "zigbee":
+                        zone.pending = False
+            self.bridge_online = online
             self._update_group_status()
             self.broadcast()
             return

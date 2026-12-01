@@ -423,6 +423,78 @@ def test_reconnect_requires_both_bridge_lists(
     run_live(live, scenario)
 
 
+@pytest.mark.parametrize("first_topic", [BRIDGE_GROUPS, BRIDGE_DEVICES])
+def test_bridge_restart_requires_fresh_lists_and_only_invalidates_zigbee_commands(
+    live: tuple[Controller, FakeMqtt],
+    first_topic: str,
+) -> None:
+    controller, client = live
+    zone = controller.zone("zigbee_a")
+    strip = controller.zone("strip_a")
+    reports = {
+        BRIDGE_GROUPS: bridge_group_list(controller),
+        BRIDGE_DEVICES: BRIDGE_DEVICE_LIST,
+    }
+    change = ZonePatch(power=True, brightness=80, hue=30)
+
+    async def scenario() -> None:
+        await controller.patch(zone.id, change)
+        await controller.patch(strip.id, change)
+        await idle(controller)
+        initial = client.published.copy()
+        assert len(initial) == 2
+
+        client.report(BRIDGE_STATE, {"state": "offline"})
+        await asyncio.sleep(0)
+        assert controller.mqtt_connected
+        assert not zone.online
+
+        client.report(BRIDGE_STATE, {"state": "online"})
+        await asyncio.sleep(0)
+        assert not zone.online
+
+        client.report(first_topic, reports[first_topic])
+        await asyncio.sleep(0)
+        assert not zone.online
+        with pytest.raises(ServiceUnavailableError, match="Zigbee group is not ready"):
+            await controller.patch(zone.id, change)
+
+        second_topic = next(topic for topic in reports if topic != first_topic)
+        client.report(second_topic, reports[second_topic])
+        await asyncio.sleep(0)
+        assert zone.online
+        assert client.published == initial
+
+        await controller.patch(zone.id, change)
+        await controller.patch(strip.id, change)
+        await idle(controller)
+        adapter = ADAPTERS[zone.id]
+        assert client.published == [*initial, (adapter.topic, adapter.payload(zone))]
+
+    run_live(live, scenario)
+
+
+def test_fast_bridge_restart_discards_queued_zigbee_change(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    zone = controller.zone("zigbee_a")
+
+    async def scenario() -> None:
+        client.report(BRIDGE_STATE, {"state": "offline"})
+        client.report(BRIDGE_STATE, {"state": "online"})
+        client.report(BRIDGE_GROUPS, bridge_group_list(controller))
+        client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+        await controller.patch(zone.id, ZonePatch(power=True))
+        await asyncio.sleep(0)
+        await idle(controller)
+        assert zone.online
+        assert not zone.pending
+        assert not client.published
+
+    run_live(live, scenario)
+
+
 @pytest.mark.parametrize("member", ["unrelated", "unknown", "extra", "duplicate"])
 def test_group_readiness_checks_each_member(live: tuple[Controller, FakeMqtt], member: str) -> None:
     controller, client = live
