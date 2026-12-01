@@ -1,7 +1,9 @@
 // Merges changes per key and sends them rate-limited: the first change goes out at once, later ones
-// at most once per interval, with one request in flight per key; the latest values always go out last.
+// at most once per interval, with one request in flight per key. Commands split the patch batches
+// and run in the same order as the surrounding edits.
+type Entry<P> = { patch: P } | { run: () => Promise<void> };
 type Queue<P> = {
-  pending: P | null;
+  pending: Entry<P>[];
   timer: ReturnType<typeof setTimeout> | undefined;
   inFlight: boolean;
   lastSent: number;
@@ -11,24 +13,28 @@ export function createThrottle<K, P extends object>(
   send: (key: K, patch: P) => Promise<void>,
   intervalMs: number,
   now: () => number = () => performance.now(),
-): (key: K, patch: P) => void {
+  merge: (previous: P, next: P) => P = (previous, next) => ({ ...previous, ...next }),
+) {
   const queues = new Map<K, Queue<P>>();
   const queueOf = (key: K): Queue<P> => {
     let queue = queues.get(key);
     if (!queue) {
-      queue = { pending: null, timer: undefined, inFlight: false, lastSent: -Infinity };
+      queue = { pending: [], timer: undefined, inFlight: false, lastSent: -Infinity };
       queues.set(key, queue);
     }
     return queue;
   };
 
-  async function flush(key: K, queue: Queue<P>): Promise<void> {
-    const patch = queue.pending!;
-    queue.pending = null;
+  async function flush(key: K, queue: Queue<P>, entry: Entry<P>): Promise<void> {
+    queue.pending.shift();
     queue.inFlight = true;
-    queue.lastSent = now();
     try {
-      await send(key, patch);
+      if ('patch' in entry) {
+        queue.lastSent = now();
+        await send(key, entry.patch);
+      } else {
+        await entry.run();
+      }
     } finally {
       queue.inFlight = false;
       schedule(key, queue);
@@ -36,10 +42,11 @@ export function createThrottle<K, P extends object>(
   }
 
   function schedule(key: K, queue: Queue<P>): void {
-    if (queue.inFlight || queue.timer !== undefined || !queue.pending) return;
-    const wait = queue.lastSent + intervalMs - now();
+    const entry = queue.pending[0];
+    if (queue.inFlight || queue.timer !== undefined || !entry) return;
+    const wait = 'patch' in entry ? queue.lastSent + intervalMs - now() : 0;
     if (wait <= 0) {
-      void flush(key, queue);
+      void flush(key, queue, entry);
       return;
     }
     queue.timer = setTimeout(() => {
@@ -48,9 +55,28 @@ export function createThrottle<K, P extends object>(
     }, wait);
   }
 
-  return (key, patch) => {
-    const queue = queueOf(key);
-    queue.pending = { ...queue.pending, ...patch };
-    schedule(key, queue);
+  return {
+    enqueue(this: void, key: K, patch: P): void {
+      const queue = queueOf(key);
+      const last = queue.pending.at(-1);
+      if (last && 'patch' in last) last.patch = merge(last.patch, patch);
+      else queue.pending.push({ patch });
+      schedule(key, queue);
+    },
+    run<T>(this: void, key: K, command: () => Promise<T>): Promise<T> {
+      const queue = queueOf(key);
+      return new Promise<T>((resolve, reject) => {
+        queue.pending.push({
+          run: async () => {
+            try {
+              resolve(await command());
+            } catch (error) {
+              reject(error instanceof Error ? error : new Error(String(error)));
+            }
+          },
+        });
+        schedule(key, queue);
+      });
+    },
   };
 }

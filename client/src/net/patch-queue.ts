@@ -1,25 +1,25 @@
 // Sends the scene changes made here (the `patch` event): the first change of a scene at once, then
 // merged and sent at most every 40 ms, one request in flight per scene (`throttle.ts`); the server
 // paces the devices. A failed command is logged, shown and undone by reloading the state.
-import type { Field, SceneEdits, SceneId, ScenePatch } from '../core/types.ts';
+import type { SceneEdits, SceneId, ScenePatch, SetupConfig } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit, on } from '../state/events.ts';
-import { localEdits, store } from '../state/store.ts';
+import { store } from '../state/store.ts';
 import { errorMessage, patchScene } from './http.ts';
 import { finishEdits, instance, load } from './sync.ts';
 import { createThrottle } from './throttle.ts';
 
 const PATCH_INTERVAL_MS = 40;
 
-async function send(id: SceneId, edits: SceneEdits): Promise<void> {
-  const setup = store.setup;
-  const current = localEdits.get(id);
-  const pending = Object.entries(edits).filter(
-    ([field, edit]) => edit.version === current?.[field as Field]?.version,
+type Batch = { setup: SetupConfig | null; edits: SceneEdits };
+
+async function send(id: SceneId, { setup, edits }: Batch): Promise<void> {
+  if (store.setup !== setup) return;
+  // A later edit may already be visible locally. The server still needs this batch before SAVE or LOAD.
+  const patch: ScenePatch = Object.fromEntries(
+    Object.entries(edits).map(([field, edit]) => [field, edit.value]),
   );
-  if (!pending.length) return;
-  const queued: SceneEdits = Object.fromEntries(pending);
-  const patch: ScenePatch = Object.fromEntries(pending.map(([field, edit]) => [field, edit.value]));
+  if (!Object.keys(patch).length) return;
   if (patch.active && patch.disabled) {
     patch.active = patch.active.filter((device) => !patch.disabled!.includes(device));
   }
@@ -28,7 +28,7 @@ async function send(id: SceneId, edits: SceneEdits): Promise<void> {
   try {
     const reply = await patchScene(id, patch);
     if (store.setup !== setup) return;
-    finishEdits(id, queued, { ...reply, instance: reply.instance ?? sentTo });
+    finishEdits(id, edits, { ...reply, instance: reply.instance ?? sentTo });
     emit('sent', {
       id,
       verb: 'PATCH',
@@ -49,11 +49,20 @@ async function send(id: SceneId, edits: SceneEdits): Promise<void> {
       error: message,
     });
     notify(message);
-    finishEdits(id, queued);
+    finishEdits(id, edits);
     void load();
   }
 }
 
-const enqueue = createThrottle<SceneId, SceneEdits>(send, PATCH_INTERVAL_MS);
+const queue = createThrottle<SceneId, Batch>(
+  send,
+  PATCH_INTERVAL_MS,
+  undefined,
+  (previous, next) =>
+    previous.setup === next.setup ? { ...next, edits: { ...previous.edits, ...next.edits } } : next,
+);
 
-export const startPatchQueue = (): void => on('patch', ({ id, edits }) => enqueue(id, edits));
+export const runSceneCommand = queue.run;
+
+export const startPatchQueue = (): void =>
+  on('patch', ({ id, edits }) => queue.enqueue(id, { setup: store.setup, edits }));

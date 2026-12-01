@@ -16,10 +16,10 @@ describe('createThrottle', () => {
       sent.push([key, patch, Date.now()]);
       return hold ? new Promise((resolve) => releases.set(key, resolve)) : Promise.resolve();
     };
-    const enqueue = createThrottle<string, Patch>(send, 40, () => Date.now());
+    const queue = createThrottle<string, Patch>(send, 40, () => Date.now());
     return {
       sent,
-      enqueue,
+      enqueue: (key: string, patch: Patch) => queue.enqueue(key, patch),
       hold: (value: boolean) => (hold = value),
       release: (key: string) => releases.get(key)?.(),
     };

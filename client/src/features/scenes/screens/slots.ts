@@ -129,6 +129,7 @@ export const save: ScreenModule = {
           `/presets/${slot}`,
           { name } satisfies components['schemas']['PresetSave'],
           `save=${slotLabel(slot)}${name ? ` ${name}` : ''}`,
+          { ordered: true },
         )
       )
         card.saveName = '';
@@ -147,7 +148,9 @@ export const load: ScreenModule = {
   actions: {
     load: async (button, { id }) => {
       const slot = Number(button.dataset.slot);
-      await request(id, 'POST', `/presets/${slot}/load`, undefined, `load=${slotLabel(slot)}`);
+      await request(id, 'POST', `/presets/${slot}/load`, undefined, `load=${slotLabel(slot)}`, {
+        ordered: true,
+      });
     },
   },
 };
