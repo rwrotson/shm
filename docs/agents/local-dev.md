@@ -56,6 +56,8 @@ done
 
 nginx refreshes the API address through Docker's embedded DNS (`127.0.0.11`) every five seconds. The upstream `resolve` parameter requires nginx 1.27.3 or later.
 
+Compose reads `SHM_CONFIG` from the shell environment or `.env` and defaults to `/app/config/setup.toml`. Use a path inside the API container. For example, put `alternate.toml` in the host's `config/` directory and set `SHM_CONFIG=/app/config/alternate.toml`. Run `docker compose up -d api` to apply a variable change. After editing the contents of the selected file, run `docker compose restart api`.
+
 ### Smoke test API address changes
 
 Run from the repository root with a local Docker context, Compose 2.24.4 or later and the client Node version. The test publishes nginx on an assigned loopback port and uses the demo API with fixture config and temporary data. If `172.30.250.0/24` overlaps a local Docker network, change the subnet and both API addresses together.

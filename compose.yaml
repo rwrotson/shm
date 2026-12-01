@@ -33,7 +33,7 @@ services:
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
       SHM_DEMO: ${SHM_DEMO:-0}
-      SHM_CONFIG: /app/config/setup.toml
+      SHM_CONFIG: "${SHM_CONFIG:-/app/config/setup.toml}"
       SHM_DATA: /app/data/shm
       TZ: ${TZ:-UTC}
     volumes:
