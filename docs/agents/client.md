@@ -35,6 +35,7 @@ Imports go down through `main → input → features → net → state → ui �
 - HTTP requests have a three-second deadline covering headers and body. Timeout, network and HTTP errors have distinct messages, and HTTP errors show server validation details. After a failed PATCH the queue releases the scene and reconciles in the background without retrying the command. Library requests also reload state after a failure.
 - Run `pnpm api:gen` after server contract changes. The generator uses the fixture setup and an in-memory library. Commit the generated types. `pnpm api:check` compares them against a fresh generation as part of `pnpm check`.
 - TIME create and edit use the generated `ScheduleEntryInput` request type. The schedule in state uses `ScheduleEntry` and supplies the ID used in edit and delete URLs.
+- TIME allows one write per draft until the request and state reload finish. A successful write closes only the draft that submitted it. A failure keeps that draft open for retry if it is still current.
 
 ## Tests
 

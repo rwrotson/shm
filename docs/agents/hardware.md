@@ -38,6 +38,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 - The panel queues SAVE and LOAD between earlier and later edits to the same scene. Client regression tests exercise both actions while a PATCH is delayed.
 - Local MQTT tests cover switching a paced Zigbee group send to addressed lamp commands with a full broadcast window. The sender publishes the latest edit as soon as the scene's minimum interval permits.
 - TIME writes require ASCII `HH:MM`. Existing schedule times and entry IDs are retained when the library loads. The API validates the schedule's IANA `TZ` at startup. The home deployment uses `Europe/Moscow`. See [Backend](server.md#library-and-schedule).
+- The TIME editor prevents overlapping writes from the same draft. The local browser regression delays writes to verify duplicate clicks, retry after failure and reopening a draft before an earlier delete completes.
 
 Disabling a lamp in CONF saves the library before updating the mask or publishing an OFF command, even if the lamp has already been removed from its Zigbee2MQTT group. SHM matches group members to lamp names by IEEE address. Re-enabling a lamp before it returns to the group leaves the scene unready until that lamp appears in the reported membership. Unknown lamps and lamps from another scene also keep the group unready.
 

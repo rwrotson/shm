@@ -1,7 +1,8 @@
 // Scene screens behind the card tabs, driven by clicks and real key events against the harness's
 // library endpoints: SAVE (with overwrite confirmation), LOAD, TIME (editor) and CONF (disabled lamps).
+import { expect } from '@playwright/test';
 import { assert, assertEquals } from '../support/assert.ts';
-import { eachPanel } from '../support/fixtures.ts';
+import { eachPanel, test } from '../support/fixtures.ts';
 import type { Panel } from '../support/panel.ts';
 
 const inCard = (id: string, selector: string) =>
@@ -153,3 +154,73 @@ eachPanel(
   [1],
   checkScreens,
 );
+
+test('TIME allows one pending write per draft and keeps newer drafts open', async ({ panel }) => {
+  const { page } = panel;
+  const strip = (await panel.setupConfig()).scenes.find((scene) => scene.kind === 'strip')!.id;
+  const card = page.locator(`.scene-card[data-scene="${strip}"]`);
+  const action = (name: string) => card.locator(`[data-action="${name}"]`);
+  const save = action('store');
+  const del = action('remove');
+  const hour = card.locator('[data-value="hour"]');
+
+  await card.locator('.scene-tab[data-screen="time"]').click();
+  await action('add').click();
+  await save.click();
+  await action('edit').click();
+  await panel.press('Shift+ArrowRight');
+
+  const failedSave = Promise.withResolvers<void>();
+  const delayedDelete = Promise.withResolvers<void>();
+  const methods: string[] = [];
+  const entryUrl = `**/api/zones/${strip}/schedule/*`;
+  await page.route(entryUrl, async (route) => {
+    const method = route.request().method();
+    methods.push(method);
+    if (methods.length === 1) {
+      await failedSave.promise;
+      await route.fulfill({ status: 500, body: 'Schedule write failed' });
+    } else {
+      if (method === 'DELETE') await delayedDelete.promise;
+      await route.continue();
+    }
+  });
+
+  await save.click();
+  await expect.poll(() => methods).toEqual(['PUT']);
+  await expect(save).toBeDisabled();
+  await expect(del).toBeDisabled();
+  await click(panel, strip, '[data-action="store"]');
+  await click(panel, strip, '[data-action="remove"]');
+  await panel.frame();
+  expect(methods).toEqual(['PUT']);
+
+  failedSave.resolve();
+  await expect(save).toBeEnabled();
+  await expect(del).toBeEnabled();
+  await expect(hour).toHaveText('08');
+  await save.click();
+  await expect(action('edit')).toContainText('08:00');
+  await action('edit').click();
+
+  await del.click();
+  await expect.poll(() => methods).toEqual(['PUT', 'PUT', 'DELETE']);
+  await expect(del).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await click(panel, strip, '[data-action="remove"]');
+  await click(panel, strip, '[data-action="store"]');
+  await action('back').click();
+  await action('edit').click();
+  await panel.press('Shift+ArrowRight');
+  await expect(save).toBeEnabled();
+
+  const reload = page.waitForResponse('**/api/state');
+  delayedDelete.resolve();
+  await (await reload).finished();
+  await panel.frame();
+  await expect(hour).toHaveText('09');
+  await expect(save).toBeEnabled();
+  expect(methods).toEqual(['PUT', 'PUT', 'DELETE']);
+  await action('back').click();
+  await expect(action('edit')).toHaveCount(0);
+});

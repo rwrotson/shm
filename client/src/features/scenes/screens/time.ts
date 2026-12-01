@@ -14,6 +14,8 @@ import type { Draft } from '../../../state/store.ts';
 import { actionLabel, actionOptions, DAYS, MAX_SCHEDULE, pad } from './model.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
+const pendingWrites = new WeakSet<Draft>();
+
 function daysLabel(days: number[], prefix: string): string {
   return markup`<span class="row-days">${DAYS.map(
     (day, i) =>
@@ -153,6 +155,10 @@ function updateEditor(context: EditorContext): void {
   const enabled = element.querySelector<HTMLElement>('[data-action="enabled"]')!;
   enabled.setAttribute('aria-pressed', String(draft.enabled));
   enabled.innerHTML = pixelText(draft.enabled ? 'ON' : 'OFF');
+  for (const button of element.querySelectorAll<HTMLButtonElement>(
+    '[data-action="store"], [data-action="remove"]',
+  ))
+    button.disabled = pendingWrites.has(draft);
 }
 
 // An editor fader moved.
@@ -195,8 +201,27 @@ function closeEntry(context: ScreenContext): void {
   )?.focus({ preventScroll: true });
 }
 
-async function storeEntry(context: EditorContext): Promise<void> {
-  const { id, draft } = context;
+async function writeEntry(
+  context: EditorContext,
+  method: 'POST' | 'PUT' | 'DELETE',
+  body: components['schemas']['ScheduleEntryInput'] | undefined,
+  text: string,
+): Promise<void> {
+  const { id, card, draft } = context;
+  if (pendingWrites.has(draft)) return;
+  pendingWrites.add(draft);
+  try {
+    context.redraw();
+    const path = draft.id ? `/schedule/${draft.id}` : '/schedule';
+    if ((await request(id, method, path, body, text)) && card.draft === draft) closeEntry(context);
+  } finally {
+    pendingWrites.delete(draft);
+    if (card.draft === draft) context.redraw();
+  }
+}
+
+function storeEntry(context: EditorContext): void | Promise<void> {
+  const { draft } = context;
   if (!draft.days.length) {
     notify('PICK AT LEAST ONE DAY');
     return;
@@ -209,16 +234,7 @@ async function storeEntry(context: EditorContext): Promise<void> {
     enabled: draft.enabled,
   } satisfies components['schemas']['ScheduleEntryInput'];
   const text = `time${draft.id ? '=' : '+'} ${time}${draft.enabled ? '' : ' paused'} ${actionLabel(draft.action)}`;
-  if (
-    await request(
-      id,
-      draft.id ? 'PUT' : 'POST',
-      draft.id ? `/schedule/${draft.id}` : '/schedule',
-      body,
-      text,
-    )
-  )
-    closeEntry(context);
+  return writeEntry(context, draft.id ? 'PUT' : 'POST', body, text);
 }
 
 // Runs an editor action only while an entry is open.
@@ -256,21 +272,15 @@ export const time: ScreenModule = {
       updateEditor(context);
     }),
     store: editing(storeEntry),
-    remove: editing(async (context) => {
-      const { id, draft } = context;
-      if (
-        draft.id &&
-        (await request(
-          id,
-          'DELETE',
-          `/schedule/${draft.id}`,
-          undefined,
-          `time- ${pad(draft.hour)}:${pad(draft.minute)}`,
-        ))
-      ) {
-        context.card.draft = null;
-        closeEntry(context);
-      }
+    remove: editing((context) => {
+      const { draft } = context;
+      if (!draft.id) return;
+      return writeEntry(
+        context,
+        'DELETE',
+        undefined,
+        `time- ${pad(draft.hour)}:${pad(draft.minute)}`,
+      );
     }),
     back: (_button, context) => closeEntry(context),
   },
