@@ -169,16 +169,16 @@ class Controller:
 
     def _update_group_status(self) -> None:
         for zone_id, adapter in self.adapters.items():
-            if not isinstance(adapter, ZigbeeGroupAdapter):
-                continue
-            zone = self.zones[zone_id]
-            count = self.group_members.get(adapter.group, 0)
+            if isinstance(adapter, ZigbeeGroupAdapter):
+                self._update_zone_group_status(self.zones[zone_id], adapter.group)
 
-            # Disabled lamps may have left the group.
-            expected = len(zone.devices) - len(zone.disabled)
-            zone.online = self.bridge_online and count >= expected
-            missing = self.bridge_online and count < expected
-            zone.error = f"Bulbs in group: {count}/{expected}" if missing else None
+    def _update_zone_group_status(self, zone: ZoneState, group: str) -> None:
+        count = self.group_members.get(group, 0)
+        # Disabled lamps may have left the group.
+        expected = len(zone.devices) - len(zone.disabled)
+        zone.online = self.bridge_online and count >= expected
+        missing = self.bridge_online and count < expected
+        zone.error = f"Bulbs in group: {count}/{expected}" if missing else None
 
     def zone(self, zone_id: str) -> ZoneState:
         """Return a scene's state or raise NotFoundError."""
@@ -192,14 +192,17 @@ class Controller:
         changes = patch.model_dump(exclude_unset=True)
         disabled = self._validate_lamp_changes(state, changes)
         self._check_ready(zone_id, patch)
+        has_conf = "disabled" in patch.model_fields_set
         newly_disabled = [device for device in disabled if device not in state.disabled]
-        if "disabled" in patch.model_fields_set:
+        if has_conf:
             self.library.set_disabled(zone_id, disabled)
             set_disabled(state, disabled)
         apply_patch(state, changes)
-        if not self.demo and "disabled" in patch.model_fields_set:
+        adapter = self.adapters[zone_id]
+        if not self.demo and has_conf and isinstance(adapter, ZigbeeGroupAdapter):
+            self._update_zone_group_status(state, adapter.group)
             self.transport.disable_lamps(zone_id, newly_disabled)
-        if self.demo:
+        if self.demo or (isinstance(adapter, ZigbeeGroupAdapter) and not state.online):
             state.pending = False
         else:
             self.transport.changed(zone_id)
@@ -227,12 +230,12 @@ class Controller:
         adapter = self.adapters[zone_id]
         if not self.demo and not self.mqtt_connected:
             raise ServiceUnavailableError("MQTT broker is unavailable")
-        if (
-            not self.demo
-            and isinstance(adapter, ZigbeeGroupAdapter)
-            and not self.zones[zone_id].online
-        ):
-            raise ServiceUnavailableError("Zigbee group is not ready")
+        if not self.demo and isinstance(adapter, ZigbeeGroupAdapter):
+            if patch.model_fields_set == {"disabled"}:
+                if not self.bridge_online:
+                    raise ServiceUnavailableError("Zigbee bridge is unavailable")
+            elif not self.zones[zone_id].online:
+                raise ServiceUnavailableError("Zigbee group is not ready")
         if not adapter.effects and (
             "effect" in patch.model_fields_set or patch.velocity is not None
         ):

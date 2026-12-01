@@ -293,14 +293,15 @@ class MqttTransport:
     ) -> list[tuple[str, dict[str, Any]]] | None:
         """Return the corrections, an empty list if woken, or None if the sender is done."""
         adapter = self.adapters[zone_id]
-        if not pending or not isinstance(adapter, ZigbeeGroupAdapter):
+        state = self.callbacks.state(zone_id)
+        if not pending or not isinstance(adapter, ZigbeeGroupAdapter) or not state.online:
             return None
-        commands = adapter.settle(self.callbacks.state(zone_id), pending)
+        commands = adapter.settle(state, pending)
         if not commands:
             return None
         if not await self._idle(zone_id, adapter.settle_delay, adapter.broadcasts(commands)):
             return []
-        commands = adapter.settle(self.callbacks.state(zone_id), pending)
+        commands = adapter.settle(state, pending) if state.online else []
         pending.clear()
         return commands
 
@@ -309,6 +310,9 @@ class MqttTransport:
         adapter = self.adapters[zone_id]
         state = self.callbacks.state(zone_id)
         while True:
+            if isinstance(adapter, ZigbeeGroupAdapter) and not state.online:
+                self._wake[zone_id].clear()
+                return []
             now = time.monotonic()
             last = self._last_sent.get(zone_id, -math.inf)
             preview = adapter.commands(state, dict(self._sent[zone_id]))

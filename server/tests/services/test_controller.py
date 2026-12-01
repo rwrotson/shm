@@ -130,6 +130,12 @@ def live(runtime: Runtime, monkeypatch: pytest.MonkeyPatch) -> tuple[Controller,
     controller.transport.window = BroadcastWindow(8, 0.5)
     for zone in controller.zones.values():
         zone.online = True
+    controller.bridge_online = True
+    controller.group_members = {
+        adapter.group: len(controller.zones[zone_id].devices)
+        for zone_id, adapter in controller.adapters.items()
+        if isinstance(adapter, ZigbeeGroupAdapter)
+    }
     return controller, client
 
 
@@ -433,6 +439,40 @@ def test_disabled_lamp_is_switched_off_once(live: tuple[Controller, FakeMqtt]) -
         "zigbee2mqtt/zigbee_b_1/set",
         "zigbee2mqtt/zigbee_b_3/set",
     ]
+
+
+def test_conf_uses_final_group_readiness_for_scene_commands(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    zone = controller.zones["zigbee_b"]
+    lamp = zone.devices[0]
+    off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
+
+    async def scenario() -> None:
+        controller.handle_report(
+            "zigbee2mqtt/bridge/groups",
+            [{"friendly_name": "zigbee_b", "members": [2, 3]}],
+        )
+        assert not zone.online
+        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        await idle(controller)
+        assert zone.online
+        assert client.published[0] == off
+        assert [topic for topic, _ in client.published[1:]] == [
+            f"zigbee2mqtt/{device}/set" for device in zone.devices[1:]
+        ]
+
+        # A queued scene change must also stop if CONF makes the group unready.
+        await controller.patch(zone.id, ZonePatch(power=True))
+        published = client.published.copy()
+        await controller.patch(zone.id, ZonePatch(disabled=[]))
+        await idle(controller)
+        assert not zone.online
+        assert not zone.pending
+        assert client.published == published
+
+    run_live(live, scenario)
 
 
 def test_patch_coalesces_updates_for_a_blocked_subscriber(runtime: Runtime) -> None:

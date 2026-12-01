@@ -35,7 +35,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 
 - Panel state broadcasts run independently of MQTT device pacing. The live synchronization check runs in demo mode with fixture scenes. The local MQTT tests verify that CONF sends an addressed OFF to a newly disabled Zigbee lamp and retries if the client declines it. They also verify that brightness corrections during settle only reach still-lit Zigbee targets after OFF or MASK, and that an accepted group OFF report lets a later ON command publish again. Physical lamp state is reported by telemetry. See [Backend](server.md#sending-to-devices).
 
-Disabling a lamp in CONF saves the library before updating the mask or publishing an OFF command.
+Disabling a lamp in CONF saves the library before updating the mask or publishing an OFF command, even if the lamp has already been removed from its Zigbee2MQTT group. Re-enabling it before it returns to the group leaves the scene unready until Zigbee2MQTT reports enough members.
 
 ## References
 

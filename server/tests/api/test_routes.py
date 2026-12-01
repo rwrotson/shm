@@ -207,7 +207,7 @@ def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
     zone_id = "zigbee_a"
     controller.demo = False
     controller.mqtt_connected = True
-    controller.zone(zone_id).online = True
+    controller.handle_report("zigbee2mqtt/bridge/state", {"state": "online"})
     before = controller.zone(zone_id).json()
 
     with (
@@ -221,6 +221,71 @@ def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
     assert response.json() == {"detail": "Could not save the scene library"}
     assert controller.zone(zone_id).json() == before
     assert controller.library.disabled == {}
+
+
+def test_conf_only_patch_works_before_group_membership_is_restored(
+    app: FastAPI,
+    runtime: Runtime,
+) -> None:
+    controller = runtime.controller
+    controller.demo = False
+    zone = controller.zone("zigbee_b")
+    lamp = zone.devices[0]
+    url = f"/api/zones/{zone.id}"
+    conf = {"disabled": [lamp]}
+
+    disconnected = request(app, "PATCH", url, json=conf)
+    assert (disconnected.status_code, disconnected.json()) == (
+        503,
+        {"detail": "MQTT broker is unavailable"},
+    )
+    controller.mqtt_connected = True
+    bridge_offline = request(app, "PATCH", url, json=conf)
+    assert (bridge_offline.status_code, bridge_offline.json()) == (
+        503,
+        {"detail": "Zigbee bridge is unavailable"},
+    )
+    controller.handle_report("zigbee2mqtt/bridge/state", {"state": "online"})
+    controller.handle_report(
+        "zigbee2mqtt/bridge/groups",
+        [{"friendly_name": "zigbee_b", "members": [2, 3]}],
+    )
+    assert not zone.online
+    rejected = request(app, "PATCH", url, json={**conf, "power": True})
+    assert (rejected.status_code, rejected.json()) == (503, {"detail": "Zigbee group is not ready"})
+    assert controller.library.disabled == {}
+
+    def check_saved(zone_id: str, newly_disabled: list[str]) -> None:
+        assert zone_id == zone.id
+        assert runtime.library.path is not None
+        saved = json.loads(runtime.library.path.read_text())
+        assert saved["disabled"].get(zone.id, []) == newly_disabled
+
+    with (
+        patch.object(controller.transport, "disable_lamps", side_effect=check_saved),
+        patch.object(controller.transport, "changed") as changed,
+    ):
+        disabled = request(app, "PATCH", url, json=conf)
+        assert disabled.status_code == 200
+        assert disabled.json()["online"] is True
+        changed.assert_called_once_with(zone.id)
+        changed.reset_mock()
+
+        enabled = request(app, "PATCH", url, json={"disabled": []})
+        assert enabled.status_code == 200
+        assert enabled.json()["disabled"] == []
+        assert enabled.json()["online"] is False
+        assert enabled.json()["pending"] is False
+        assert enabled.json()["error"] == "Bulbs in group: 2/3"
+        changed.assert_not_called()
+        assert request(app, "PATCH", url, json={"power": True}).status_code == 503
+
+        controller.handle_report(
+            "zigbee2mqtt/bridge/groups",
+            [{"friendly_name": "zigbee_b", "members": [1, 2, 3]}],
+        )
+        assert request(app, "PATCH", url, json={"power": True}).status_code == 200
+        changed.assert_called_once_with(zone.id)
 
 
 def test_patch_validates_mask_against_final_conf(app: FastAPI, runtime: Runtime) -> None:
