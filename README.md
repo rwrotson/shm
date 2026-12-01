@@ -164,12 +164,9 @@ WLED уже предоставляет собственный веб-интер�
 
 ## Код репозитория
 
-Репозиторий разбит на три пакета, у каждого свой README или раздел и своя проверка:
-
-- `server/` — API (FastAPI, Python 3.14, uv): слои `main → api → runtime → services → devices → core`, карта модулей в [`server/README.md`](server/README.md).
-- `client/` — панель: TypeScript без фреймворков, Vite и pnpm, слои без циклических импортов `core` ← `ui` ← `state` ← `net` ← `features` ← `input` ← `main.ts` (порядок проверяет ESLint). Подробное описание слоёв — в [docs/agents/client.md](docs/agents/client.md), визуальные правила — в [docs/agents/styles.md](docs/agents/styles.md).
-
-Панель: `client/src/core/` — чистые данные и расчёты без DOM (`current.ts` повторяет `server/src/app/devices/strip.py`); `client/src/ui/` — элементы дизайна с CSS рядом; `client/src/state/` — состояние и события; `client/src/net/` — HTTP, очередь PATCH, синхронизация, WebSocket; `client/src/features/` — сетка сцен, карточка, MASK, экраны SAVE/LOAD/CONF/TIME, PSU, LOG, KEYS; `client/src/input/` — мышь и клавиатура. Vite собирает панель в `client/dist` (имена файлов с хэшем); стили подключаются по порядку из `client/src/main.ts`. Новый элемент дизайна — модуль в `client/src/ui/` с CSS рядом и строкой импорта в `main.ts`.
+- [`server/`](server/README.md) — API на FastAPI, Python 3.14 и uv.
+- [`client/`](client/README.md) — панель на TypeScript с Vite и pnpm.
+- [`AGENTS.md`](AGENTS.md) — указатель на руководства по разработке, стилям и оборудованию.
 
 Для локальной проверки кода без оборудования (нужны [uv](https://docs.astral.sh/uv/) и [mise](https://mise.jdx.dev/) для Node и pnpm):
 
