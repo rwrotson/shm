@@ -22,7 +22,7 @@ Imports go down through `main → input → features → net → state → ui �
 - A parameter or effect edit on an off scene keeps it off. Omit `power` from those PATCH requests. Power actions, presets and the schedule may change it. Preserve the physical defaults.
 - On a Zigbee scene, saturation zero uses white LEDs and hue controls the colour temperature. Match the warm-to-cool HUE scale and the colour shown in the square, hex readout and preset swatches. Use the existing `sceneHex` and `kelvinToRgb` calculations.
 - Define effects in `effectOptions`. Send an effect change when the fader enters a different zone. The gap-tick calculation must keep ticks distinct and ordered.
-- Keep preset and schedule behavior aligned with [Backend](server.md#library-and-schedule). SAVE and DELETE ask for confirmation on overwrite and deletion. LOAD marks the applied slot until the next change. CONF excludes disabled lamps from MASK and group commands. Strip device rows are read-only and device additions go through `config/setup.toml`.
+- Keep preset and schedule behavior aligned with [Backend](server.md#library-and-schedule). SAVE and DELETE ask for confirmation on overwrite and deletion. LOAD marks the applied slot until the next change. CONF excludes disabled lamps from MASK and group commands. Strip device rows are read-only and device additions go through `config/setup.toml`. CONF reads per-strip LED counts from the generated scene config type. For servers that omit `strips`, it lists the device IDs with blank counts.
 - Keep PSU and LOG in the main panel. The former `/mixer/` route was removed at the user's request.
 
 ## API and synchronization

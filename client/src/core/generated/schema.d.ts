@@ -267,6 +267,8 @@ export interface components {
       leds?: number | null;
       /** Name */
       name: string;
+      /** Strips */
+      strips?: components['schemas']['StripConfig'][] | null;
     };
     /**
      * SceneState
@@ -376,6 +378,16 @@ export interface components {
       instance_id: string;
       /** Sequence */
       sequence: number;
+    };
+    /**
+     * StripConfig
+     * @description The ID and LED count of an individual strip.
+     */
+    StripConfig: {
+      /** Id */
+      id: string;
+      /** Leds */
+      leds: number;
     };
     /** ValidationError */
     ValidationError: {

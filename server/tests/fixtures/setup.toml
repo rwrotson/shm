@@ -19,7 +19,7 @@ id = "strip_b"
 name = "Strip Bravo"
 kind = "strip"
 topic = "test/strip/bravo"
-strips = [{ id = "strip_b_1", leds = 300 }, { id = "strip_b_2", leds = 300 }]
+strips = [{ id = "strip_b_1", leds = 280 }, { id = "strip_b_2", leds = 320 }]
 
 [[scenes]]
 id = "zigbee_a"

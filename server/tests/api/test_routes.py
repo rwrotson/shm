@@ -25,6 +25,14 @@ def test_config_is_the_public_setup(app: FastAPI, runtime: Runtime) -> None:
         == response.json()
     )
 
+    scenes = {scene["id"]: scene for scene in response.json()["scenes"]}
+    assert scenes["strip_b"]["strips"] == [
+        {"id": "strip_b_1", "leds": 280},
+        {"id": "strip_b_2", "leds": 320},
+    ]
+    assert scenes["strip_b"]["leds"] == 600
+    assert "strips" not in scenes["zigbee_a"]
+
 
 def test_state_lists_zones_library_and_connection(app: FastAPI) -> None:
     body = request(app, "GET", "/api/state").json()

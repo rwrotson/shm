@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test as base, type Locator, type WebSocketRoute } from '@playwright/test';
 
+import type { SetupConfig } from '../../src/core/types.ts';
+
 const serverRoot = fileURLToPath(new URL('../../../server/', import.meta.url));
 const fixture = 'tests/fixtures/setup.toml';
 
@@ -104,6 +106,31 @@ test('startup retries a failed config request while the original socket stays op
   await expect(page.locator('#connection span:last-child')).toHaveText('CONNECTED');
   expect(configRequests).toBe(2);
   expect(connections).toBe(1);
+});
+
+test('CONF shows individual LED counts from the live API and supports older servers', async ({
+  page,
+  demoUrl,
+}) => {
+  const card = page.locator('.scene-card[data-scene="strip_b"]');
+  const conf = card.locator('button[data-screen="conf"]');
+  const rows = card.locator('.device-row.is-static');
+
+  await page.goto(demoUrl);
+  await conf.click();
+  await expect(rows.locator('.row-name')).toHaveText(['STRIP_B_1', 'STRIP_B_2']);
+  await expect(rows.locator('.row-value')).toHaveText(['280 LED', '320 LED']);
+
+  await page.route('**/api/config', async (route) => {
+    const response = await route.fetch();
+    const config = (await response.json()) as SetupConfig;
+    for (const scene of config.scenes) delete scene.strips;
+    await route.fulfill({ response, json: config });
+  });
+  await page.reload();
+  await conf.click();
+  await expect(rows.locator('.row-name')).toHaveText(['STRIP_B_1', 'STRIP_B_2']);
+  await expect(rows.locator('.row-value')).toHaveText(['', '']);
 });
 
 test('API restarts preserve the same layout and rebuild it when scenes change', async ({

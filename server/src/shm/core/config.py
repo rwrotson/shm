@@ -83,7 +83,13 @@ class Setup:
                     "kind": scene.kind,
                     "devices": list(scene.devices),
                     **(
-                        {"leds": scene.leds, "current_limit_ma": scene.current_limit_ma}
+                        {
+                            "leds": scene.leds,
+                            "strips": [
+                                {"id": strip.id, "leds": strip.leds} for strip in scene.strips
+                            ],
+                            "current_limit_ma": scene.current_limit_ma,
+                        }
                         if scene.kind == "strip"
                         else {}
                     ),

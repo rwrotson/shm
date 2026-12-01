@@ -37,6 +37,7 @@ def test_fixture_defaults_and_public_view() -> None:
         "kind": "strip",
         "devices": ["strip_a_1"],
         "leds": 432,
+        "strips": [{"id": "strip_a_1", "leds": 432}],
         "current_limit_ma": 8000,
     }
     assert public["scenes"][2] == {

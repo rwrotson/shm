@@ -6,6 +6,13 @@ from shm.core.config import Kind
 from shm.services.library import SCHEDULE_TIME_PATTERN
 
 
+class StripConfig(BaseModel):
+    """The ID and LED count of an individual strip."""
+
+    id: str
+    leds: int
+
+
 class SceneConfig(BaseModel):
     """The public setup of one scene."""
 
@@ -14,6 +21,7 @@ class SceneConfig(BaseModel):
     kind: Kind
     devices: list[str]
     leds: int | None = None
+    strips: list[StripConfig] | None = None
     current_limit_ma: int | None = None
 
 

@@ -7,7 +7,7 @@ export type SceneId = string;
 type Schemas = components['schemas'];
 export type SceneKind = Schemas['SceneConfig']['kind'];
 // Older servers can include individual strip metadata.
-export type SceneConfig = Schemas['SceneConfig'] & { strips?: { id: string; leds: number }[] };
+export type SceneConfig = Schemas['SceneConfig'];
 export type PsuConfig = Schemas['PsuConfig'];
 export type SetupConfig = Omit<Schemas['SetupConfig'], 'scenes'> & { scenes: SceneConfig[] };
 export type Field =
