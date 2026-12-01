@@ -39,8 +39,8 @@ done
 - `cd client && pnpm install && pnpm check` — Prettier, `tsc -b`, ESLint, Stylelint, knip, Vitest with coverage. `pnpm check:full` adds `pnpm test:e2e` (a `vite build` and all Playwright specs, including the snapshot spec; needs the system Chrome). `pnpm test:snapshot` runs only the snapshot spec; run it for every refactoring that must not change the panel. Other scripts: `dev build preview fmt fmt:check lint lint:css lint:dead typecheck test`.
 - Snapshot hashes are tied to Chrome 157 (skipped on other majors); store new ones after an intended visual change with `SNAPSHOT_UPDATE=1 pnpm test:snapshot`; `SNAPSHOT_DUMP=<dir>` writes full dumps for diffing.
 - Vitest's `core` cross-check against `strip.py` and the Playwright setup run Python through `uv run --project ../server` (or `server/.venv`), with the abstract `server/tests/fixtures/setup.toml`.
-
 - The live sync test runs the demo server with `--port 0` for an OS-assigned port and a temporary `SHM_DATA` directory.
+- Client checks generate the OpenAPI schema with the server Python environment. Sync the server dependencies before running `pnpm check` or `pnpm api:gen`.
 
 ## Docker
 

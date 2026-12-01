@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
@@ -37,6 +38,7 @@ async def websocket_state(
     mailbox = controller.subscribe()
     sender = asyncio.create_task(_send_states(websocket, mailbox))
     receiver = asyncio.create_task(_receive_until_disconnect(websocket))
+    timed_out = False
     try:
         done, _ = await asyncio.wait((sender, receiver), return_when=asyncio.FIRST_COMPLETED)
         for task in done:
@@ -44,9 +46,15 @@ async def websocket_state(
     except WebSocketDisconnect:
         pass
     except TimeoutError:
-        await websocket.close(code=1013)
+        timed_out = True
     finally:
         controller.unsubscribe(mailbox)
         sender.cancel()
         receiver.cancel()
         await asyncio.gather(sender, receiver, return_exceptions=True)
+
+    if timed_out:
+        # The transport may already be gone or still blocked.
+        with suppress(TimeoutError, RuntimeError, OSError):
+            async with asyncio.timeout(1):
+                await websocket.close(code=1013)

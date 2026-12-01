@@ -3,11 +3,12 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.api.deps import ControllerDep
+from app.api.models import ScheduleEntry
 
 router = APIRouter(prefix="/zones/{zone_id}/schedule")
 
 
-@router.post("")
+@router.post("", response_model=None, responses={200: {"model": ScheduleEntry}})
 async def add_entry(
     zone_id: str,
     entry: dict[str, Any],
@@ -17,7 +18,7 @@ async def add_entry(
     return await controller.add_entry(zone_id, entry)
 
 
-@router.put("/{entry_id}")
+@router.put("/{entry_id}", response_model=None, responses={200: {"model": ScheduleEntry}})
 async def update_entry(
     zone_id: str,
     entry_id: str,

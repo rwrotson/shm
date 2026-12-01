@@ -2,6 +2,7 @@
 // second press) and deletes slots; LOAD applies one.
 import { markup } from '../../../ui/html.ts';
 import { sceneHex } from '../../../core/color.ts';
+import type { components } from '../../../core/generated/schema.js';
 import type { Library, Preset, PresetState, SceneState } from '../../../core/types.ts';
 import { pixelText } from '../../../ui/pixel-label.ts';
 import { rowButton, rowCell, rowLine, swatch } from '../../../ui/list-row.ts';
@@ -126,7 +127,7 @@ export const save: ScreenModule = {
           id,
           'PUT',
           `/presets/${slot}`,
-          { name },
+          { name } satisfies components['schemas']['PresetSave'],
           `save=${slotLabel(slot)}${name ? ` ${name}` : ''}`,
         )
       )

@@ -19,10 +19,13 @@
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:dead": "knip",
     "typecheck": "tsc -b",
+    "api:types": "openapi-typescript",
+    "api:gen": "sh scripts/gen-api.sh",
+    "api:check": "sh scripts/gen-api.sh --check",
     "test": "vitest run --coverage",
     "test:e2e": "vite build && playwright test",
     "test:snapshot": "vite build && playwright test tests/e2e/snapshot.spec.ts",
-    "check": "pnpm fmt:check && pnpm typecheck && pnpm lint && pnpm lint:css && pnpm lint:dead && pnpm test",
+    "check": "pnpm fmt:check && pnpm typecheck && pnpm lint && pnpm lint:css && pnpm lint:dead && pnpm api:check && pnpm test",
     "check:full": "pnpm check && pnpm test:e2e"
   },
   "devDependencies": {
@@ -39,6 +42,7 @@
     "globals": "^17.13.0",
     "jiti": "^2.7.0",
     "knip": "^6.45.1",
+    "openapi-typescript": "7.13.0",
     "prettier": "^3.9.9",
     "stylelint": "^17.16.0",
     "stylelint-config-standard": "^40.0.0",

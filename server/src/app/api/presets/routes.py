@@ -3,12 +3,13 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.api.deps import ControllerDep
+from app.api.models import PresetResponse, SceneState
 from app.api.presets.models import PresetSave
 
 router = APIRouter(prefix="/zones/{zone_id}/presets")
 
 
-@router.put("/{slot}")
+@router.put("/{slot}", response_model=None, responses={200: {"model": PresetResponse}})
 async def save_preset(
     zone_id: str,
     slot: int,
@@ -25,7 +26,7 @@ async def clear_preset(zone_id: str, slot: int, controller: ControllerDep) -> No
     await controller.clear_preset(zone_id, slot)
 
 
-@router.post("/{slot}/load")
+@router.post("/{slot}/load", response_model=None, responses={200: {"model": SceneState}})
 async def load_preset(zone_id: str, slot: int, controller: ControllerDep) -> dict[str, Any]:
     """Apply a preset and return the scene's state."""
     return (await controller.load_preset(zone_id, slot)).json()

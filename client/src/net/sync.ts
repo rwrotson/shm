@@ -6,7 +6,7 @@ import { EMPTY_LIBRARY } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit } from '../state/events.ts';
 import { applySetupConfig, heldFields, localEdit, store } from '../state/store.ts';
-import { getJson } from './http.ts';
+import { readConfig, readState } from './http.ts';
 
 // A field changed here ignores remote values for this long.
 const LOCAL_EDIT_MS = 1000;
@@ -65,8 +65,8 @@ export function applyState(message: StateMessage): void {
 
 export async function load(): Promise<void> {
   try {
-    if (!store.setup) applySetup(await getJson<SetupConfig>('/api/config'));
-    applyState(await getJson<StateMessage>('/api/state'));
+    if (!store.setup) applySetup(await readConfig());
+    applyState(await readState());
   } catch {
     notify('Light server unavailable');
   }

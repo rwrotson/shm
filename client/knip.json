@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["index.html", "tests/unit/**/*.test.ts", "tests/e2e/**/*.spec.ts", "*.config.{ts,mjs}"],
   "project": ["src/**/*.ts", "tests/**/*.ts", "*.config.{ts,mjs}"],
+  "ignoreIssues": { "src/core/generated/schema.d.ts": ["types"] },
   "rules": {
     "nsTypes": "off",
     "enumMembers": "off"

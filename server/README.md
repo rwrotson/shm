@@ -23,6 +23,7 @@ in `api` and `main`.
 | `api/router.py` | `/api` router of the domain routers below |
 | `api/deps.py` | `RuntimeDep`, `ControllerDep`, `SetupDep` |
 | `api/exception_handlers.py` | domain errors → status and `{"detail": message}` |
+| `api/models.py` | Public OpenAPI response schemas and the shared state snapshot |
 | `api/config/` | `GET /api/config` |
 | `api/state/` | `GET /api/state` |
 | `api/zones/` | `PATCH /api/zones/{id}` |

@@ -6,4 +6,6 @@ From `client/`, run `mise install` and `mise exec -- pnpm install --frozen-lockf
 
 Run `mise exec -- pnpm check` for static checks and unit tests. Use `mise exec -- pnpm check:full` to include Playwright and `mise exec -- pnpm build` to refresh `dist/`.
 
+Run `mise exec -- pnpm api:gen` to refresh the TypeScript declarations after an API schema change. `pnpm check` verifies that the committed declarations match FastAPI.
+
 See the [frontend guide](../docs/agents/client.md) for module boundaries and the [style guide](../docs/agents/styles.md) for panel design rules.

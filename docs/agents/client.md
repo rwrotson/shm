@@ -30,11 +30,11 @@ Imports go down through `main → input → features → net → state → ui �
 - Use scene names in client code (`SceneId`, `SceneState`, `.scene-card`, `data-scene`). The API keeps its `zones` field and `/api/zones/` paths. A fader zone is a segment of a control.
 - Preserve the PATCH queue behavior in `net/patch-queue.ts`. The first edit goes out immediately. Later edits merge and go out at most once every 40 ms with one request in flight per scene. [Backend](server.md#sending-to-devices) covers device pacing.
 - `net/sync.ts` merges HTTP and WebSocket state. Remote values leave local fields alone for one second after an edit and while the pointer holds their fader.
+- Run `pnpm api:gen` after server contract changes. The generator uses the fixture setup and an in-memory library. Commit the generated types. `pnpm api:check` compares them against a fresh generation as part of `pnpm check`.
 
 ## Tests
 
 - Run `pnpm check` from `client/` for formatting, types, lint and Vitest. Use `pnpm check:full` for the Playwright suite as well. Vitest tests live in `tests/unit/`. Use the Python fixture and `tests/support/python.ts` for cross-checks against server behavior.
 - Playwright specs in `tests/e2e/` cover pixel geometry, real keyboard input, power, scene tabs and setup. Share the panel fixtures in `tests/support/`. Its fake API echoes PATCH requests and uses state computed from the server fixture.
 - The live Playwright sync test uses two tabs and an isolated FastAPI demo with the shared test setup. It checks remote changes and resynchronization after a disconnect.
-
 - Run the snapshot test for refactors that preserve the UI. It checks DOM, computed styles and pixels of 128 states on Chrome 157. Keep the warm-up capture that stabilizes KEYS font metrics. See [Local development](local-dev.md#checks) for Chrome and snapshot commands.

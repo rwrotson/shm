@@ -20,6 +20,7 @@ export default defineConfig(
   globalIgnores([
     'stylelint.config.mjs',
     'dist/',
+    'src/core/generated/',
     'coverage/',
     'node_modules/',
     'playwright-report/',

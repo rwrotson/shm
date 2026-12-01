@@ -13,8 +13,8 @@ uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`
 
 - `server/src/app/api/` exposes `GET /api/config` (`Setup.public()`: scenes and psu for the panels), `GET /api/state`, `PATCH /api/zones/{id}` and `/api/ws`, plus the preset and schedule routes.
 - `devices/zones.py` builds zone states from the setup (`initial_zones(setup)`); `devices/adapters.py` builds the transport adapters (`build_adapters(setup)`). Adapters declare their topics, state topic, effects support, QoS, retain and sending properties (`interval`, `hold`, `reports`, `settle_delay`, `quiet`, `max_transition`).
-
 - WebSocket subscribers each queue one latest snapshot. PATCH and device senders enqueue updates without waiting for browsers; the connection closes if sending takes more than five seconds.
+- Public response models in `app.api.models` describe the OpenAPI contract. HTTP and WebSocket tests check the serialized state against the same snapshot model. Regenerate the client types after changing the schema.
 
 ## Sending to devices
 

@@ -5,7 +5,7 @@ import type { SceneId, ScenePatch } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit, on } from '../state/events.ts';
 import { localEdit } from '../state/store.ts';
-import { command, errorMessage } from './http.ts';
+import { errorMessage, patchScene } from './http.ts';
 import { load } from './sync.ts';
 import { createThrottle } from './throttle.ts';
 
@@ -14,7 +14,7 @@ const PATCH_INTERVAL_MS = 40;
 async function send(id: SceneId, patch: ScenePatch): Promise<void> {
   const started = performance.now();
   try {
-    await command(`/api/zones/${id}`, 'PATCH', patch, 'any');
+    await patchScene(id, patch);
     emit('sent', {
       id,
       verb: 'PATCH',

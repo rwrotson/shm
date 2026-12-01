@@ -1,5 +1,6 @@
 // TIME: the schedule list and the entry editor (HOUR, MIN and ACTION faders, day toggles, buttons).
 import { markup } from '../../../ui/html.ts';
+import type { components } from '../../../core/generated/schema.js';
 import type { Library } from '../../../core/types.ts';
 import { MIDI_MAX } from '../../../core/midi.ts';
 import { pixelText } from '../../../ui/pixel-label.ts';
@@ -201,7 +202,12 @@ async function storeEntry(context: EditorContext): Promise<void> {
     return;
   }
   const time = `${pad(draft.hour)}:${pad(draft.minute)}`;
-  const body = { time, days: draft.days, action: draft.action, enabled: draft.enabled };
+  const body = {
+    time,
+    days: draft.days,
+    action: draft.action,
+    enabled: draft.enabled,
+  } satisfies Omit<components['schemas']['ScheduleEntry'], 'id'>;
   const text = `time${draft.id ? '=' : '+'} ${time}${draft.enabled ? '' : ' paused'} ${actionLabel(draft.action)}`;
   if (
     await request(
