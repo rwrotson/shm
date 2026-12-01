@@ -273,8 +273,7 @@ def test_mask_during_settle_keeps_only_still_lit_targets(
     expected: list[tuple[str, dict[str, Any]]] = [
         (f"zigbee2mqtt/{device}/set", {"state": "OFF"}) for device in turned_off
     ]
-    if initial_mask:
-        expected.append((kept_topic, {"brightness": 51, "transition": 0}))
+    expected.append((kept_topic, {"brightness": 51, "transition": 0}))
     assert client.published == expected
 
 
@@ -655,12 +654,15 @@ def test_conf_off_retries_and_can_be_cancelled(
     run_live(live, scenario)
 
 
+@pytest.mark.parametrize("new_brightness", [None, 30], ids=["carry-level", "newer-level"])
 def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
     live: tuple[Controller, FakeMqtt],
+    new_brightness: int | None,
 ) -> None:
     controller, client = live
+    zone = controller.zones["zigbee_a"]
     group = "zigbee2mqtt/group_a/set"
-    lamp = "zigbee_a_1"
+    lamp, *kept = zone.devices
     lamp_topic = f"zigbee2mqtt/{lamp}/set"
 
     async def scenario() -> None:
@@ -670,7 +672,8 @@ def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
         while len(client.published) < 2:  # noqa: ASYNC110 - polling the fake transport
             await asyncio.sleep(0.005)
         await controller.patch("zigbee_a", ZonePatch(disabled=[lamp]))
-        await controller.patch("zigbee_a", ZonePatch(brightness=30))
+        if new_brightness is not None:
+            await controller.patch("zigbee_a", ZonePatch(brightness=new_brightness))
         await idle(controller)
 
     run_live(live, scenario)
@@ -679,7 +682,10 @@ def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
     assert [payload for topic, payload in client.published if topic == lamp_topic] == [
         {"state": "OFF"},
     ]
-    assert client.published[-1][1] == {"brightness": 76, "transition": 0}
+    level = 51 if new_brightness is None else 76
+    assert [
+        (topic, payload) for topic, payload in client.published[2:] if "brightness" in payload
+    ] == [(f"zigbee2mqtt/{device}/set", {"brightness": level, "transition": 0}) for device in kept]
 
 
 def test_reconnect_retries_pending_off_immediately(live: tuple[Controller, FakeMqtt]) -> None:

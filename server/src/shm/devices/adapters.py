@@ -248,12 +248,17 @@ class ZigbeeGroupAdapter:
             elif "brightness" in payload or payload.get("state") == "OFF":
                 pending.pop(topic, None)
 
-    def discard_inactive_brightness(self, state: ZoneState, pending: dict[str, int]) -> None:
-        """Discard corrections for topics that no longer address lit lamps."""
+    def retarget_pending_brightness(self, state: ZoneState, pending: dict[str, int]) -> None:
+        """Carry a pending group level to the still-lit lamps when control becomes individual."""
         if pending:
-            lit_topics = {
+            lit_topics = [
                 topic for topic, payload in self.messages(state) if payload["state"] == "ON"
-            }
+            ]
+            if self.topic not in lit_topics:
+                group_level = pending.pop(self.topic, None)
+                if group_level is not None:
+                    for topic in lit_topics:
+                        pending.setdefault(topic, group_level)
             for topic in pending.keys() - lit_topics:
                 del pending[topic]
 
@@ -263,7 +268,7 @@ class ZigbeeGroupAdapter:
         Zigbee2MQTT does not see raw commands, so this updates its cached brightness (which its
         later reports carry) and retries a final value that the network dropped.
         """
-        self.discard_inactive_brightness(state, pending)
+        self.retarget_pending_brightness(state, pending)
         desired = zigbee_level(state.brightness)
         return [
             (topic, {"brightness": level, "transition": 0})

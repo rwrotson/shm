@@ -188,7 +188,7 @@ class MqttTransport:
         adapter = self.adapters[zone_id]
         pending = self._pending_levels.get(zone_id)
         if pending and isinstance(adapter, ZigbeeGroupAdapter):
-            adapter.discard_inactive_brightness(self.callbacks.state(zone_id), pending)
+            adapter.retarget_pending_brightness(self.callbacks.state(zone_id), pending)
         self._changed_at[zone_id] = time.monotonic()
         self._wake[zone_id].set()
         if zone_id not in self._senders:
