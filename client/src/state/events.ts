@@ -3,9 +3,9 @@
 import type { SceneEdits, SceneId, ScenePatch, SetupConfig } from '../core/types.ts';
 
 export type PanelEvents = {
-  // The setup config arrived (once).
+  // The setup config arrived or changed.
   setup: SetupConfig;
-  // A state message was applied; `first` when it brought the scenes for the first time.
+  // A state message was applied; `first` for the first snapshot of a layout.
   state: { first: boolean };
   // A scene or its card's UI state changed: draw it again.
   scene: SceneId;

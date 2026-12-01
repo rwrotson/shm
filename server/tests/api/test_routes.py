@@ -17,6 +17,7 @@ from tests.support.asgi_client import request
 def test_config_is_the_public_setup(app: FastAPI, runtime: Runtime) -> None:
     response = request(app, "GET", "/api/config")
     assert response.status_code == 200
+    assert response.headers["X-SHM-Instance-ID"] == runtime.controller.instance_id
     assert response.json() == runtime.setup.public()
     assert (
         SetupConfig.model_validate(response.json()).model_dump(exclude_unset=True)

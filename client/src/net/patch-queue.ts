@@ -1,9 +1,10 @@
 // Sends the scene changes made here (the `patch` event): the first change of a scene at once, then
 // merged and sent at most every 40 ms, one request in flight per scene (`throttle.ts`); the server
 // paces the devices. A failed command is logged, shown and undone by reloading the state.
-import type { SceneEdits, SceneId, ScenePatch } from '../core/types.ts';
+import type { Field, SceneEdits, SceneId, ScenePatch } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit, on } from '../state/events.ts';
+import { localEdits, store } from '../state/store.ts';
 import { errorMessage, patchScene } from './http.ts';
 import { finishEdits, instance, load } from './sync.ts';
 import { createThrottle } from './throttle.ts';
@@ -11,9 +12,14 @@ import { createThrottle } from './throttle.ts';
 const PATCH_INTERVAL_MS = 40;
 
 async function send(id: SceneId, edits: SceneEdits): Promise<void> {
-  const patch: ScenePatch = Object.fromEntries(
-    Object.entries(edits).map(([field, edit]) => [field, edit.value]),
+  const setup = store.setup;
+  const current = localEdits.get(id);
+  const pending = Object.entries(edits).filter(
+    ([field, edit]) => edit.version === current?.[field as Field]?.version,
   );
+  if (!pending.length) return;
+  const queued: SceneEdits = Object.fromEntries(pending);
+  const patch: ScenePatch = Object.fromEntries(pending.map(([field, edit]) => [field, edit.value]));
   if (patch.active && patch.disabled) {
     patch.active = patch.active.filter((device) => !patch.disabled!.includes(device));
   }
@@ -21,7 +27,8 @@ async function send(id: SceneId, edits: SceneEdits): Promise<void> {
   const started = performance.now();
   try {
     const reply = await patchScene(id, patch);
-    finishEdits(id, edits, { ...reply, instance: reply.instance ?? sentTo });
+    if (store.setup !== setup) return;
+    finishEdits(id, queued, { ...reply, instance: reply.instance ?? sentTo });
     emit('sent', {
       id,
       verb: 'PATCH',
@@ -31,6 +38,7 @@ async function send(id: SceneId, edits: SceneEdits): Promise<void> {
       error: null,
     });
   } catch (error) {
+    if (store.setup !== setup) return;
     const message = errorMessage(error);
     emit('sent', {
       id,
@@ -41,7 +49,7 @@ async function send(id: SceneId, edits: SceneEdits): Promise<void> {
       error: message,
     });
     notify(message);
-    finishEdits(id, edits);
+    finishEdits(id, queued);
     void load();
   }
 }

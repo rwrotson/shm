@@ -16,6 +16,7 @@ import {
 import { notify } from '../ui/toast.ts';
 import { errorMessage, readConfig, readState } from './http.ts';
 
+const CONFIG_RETRY_MS = 1500;
 let latest: StateMessage | undefined;
 const retired = new Set<string>();
 let generation = 0;
@@ -23,7 +24,10 @@ let httpRequests = 0;
 let lastAcceptedRead = 0;
 let socketFrames = 0;
 let socketHasSnapshot = false;
-let configRequest: Promise<SetupConfig> | undefined;
+let configGeneration = 0;
+let configInstance: string | null = null;
+let configRequest: { generation: number; done: Promise<void> } | undefined;
+let configRetry: ReturnType<typeof setTimeout> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 export const instance = (): string | null => latest?.sync?.instance_id ?? null;
@@ -62,9 +66,9 @@ export function applyState(message: StateMessage, read?: ReadOrder): void {
     message.sync.sequence < latest.sync.sequence
   )
     return;
-  if (latest && incoming !== previous) {
+  const instanceChanged = latest !== undefined && incoming !== previous;
+  if (instanceChanged) {
     if (previous) retired.add(previous);
-    generation += 1;
     for (const edits of localEdits.values()) {
       for (const field of fields) {
         const ack = edits[field]?.ack;
@@ -72,9 +76,74 @@ export function applyState(message: StateMessage, read?: ReadOrder): void {
       }
     }
   }
+  if (
+    instanceChanged ||
+    (!latest && store.setup && !matchesSnapshot(store.setup, configInstance, message))
+  ) {
+    generation += 1;
+    clearTimeout(configRetry);
+    configRetry = undefined;
+  }
   if (read) lastAcceptedRead = Math.max(lastAcceptedRead, read.request);
   latest = message;
-  if (store.setup) renderSnapshot(message);
+  if (store.setup && configGeneration === generation) renderSnapshot(message);
+  else void refreshConfig();
+}
+
+function matchesSnapshot(
+  config: SetupConfig,
+  source: string | null,
+  message: StateMessage,
+): boolean {
+  return (
+    (!source || !message.sync || source === message.sync.instance_id) &&
+    config.scenes.length === Object.keys(message.zones).length &&
+    config.scenes.every(({ id }) => Object.hasOwn(message.zones, id))
+  );
+}
+
+function configSignature(config: SetupConfig): string {
+  return JSON.stringify(config, (_key, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+      : value,
+  );
+}
+
+function refreshConfig(): Promise<void> {
+  if ((store.setup && configGeneration === generation) || configRetry) return Promise.resolve();
+  if (configRequest?.generation === generation) return configRequest.done;
+  const started = generation;
+  const done = fetchConfig(started).finally(() => {
+    if (configRequest?.generation === started) configRequest = undefined;
+  });
+  configRequest = { generation: started, done };
+  return done;
+}
+
+async function fetchConfig(started: number): Promise<void> {
+  let reply: Awaited<ReturnType<typeof readConfig>> | undefined;
+  try {
+    reply = await readConfig();
+  } catch (error) {
+    if (started === generation) notify(errorMessage(error));
+  }
+  if (started !== generation) return;
+  if (!reply || (latest && !matchesSnapshot(reply.config, reply.instance, latest))) {
+    configRetry = setTimeout(() => {
+      configRetry = undefined;
+      void load();
+    }, CONFIG_RETRY_MS);
+    return;
+  }
+  const { config } = reply;
+  configGeneration = started;
+  configInstance = reply.instance;
+  if (!store.setup || configSignature(config) !== configSignature(store.setup)) {
+    applySetupConfig(config);
+    emit('setup', config);
+  }
+  if (latest) renderSnapshot(latest);
 }
 
 function renderSnapshot(message: StateMessage): void {
@@ -104,7 +173,7 @@ function renderSnapshot(message: StateMessage): void {
 }
 
 function reconcile(): void {
-  if (!store.serverStates) return;
+  if (!store.serverStates || configGeneration !== generation) return;
   const now = Date.now();
   clearTimeout(timer);
   let next = Infinity;
@@ -171,19 +240,11 @@ export function finishEdits(
 
 export async function load(): Promise<void> {
   try {
-    if (!store.setup) {
-      configRequest ??= readConfig().finally(() => {
-        configRequest = undefined;
-      });
-      const config = await configRequest;
-      if (!store.setup) {
-        applySetupConfig(config);
-        emit('setup', config);
-        if (latest) renderSnapshot(latest);
-      }
-    }
+    const setup = refreshConfig();
+    if (!store.setup) await setup;
     const order = { request: ++httpRequests, frames: socketFrames, generation };
     applyState(await readState(), order);
+    await refreshConfig();
   } catch (error) {
     notify(errorMessage(error));
   }

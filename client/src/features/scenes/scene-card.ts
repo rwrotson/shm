@@ -7,6 +7,7 @@ import { effectRate } from '../../core/current.ts';
 import { effectGlyphs, effectOptions } from '../../core/effects.ts';
 import type { ParameterField, SceneId, SceneState } from '../../core/types.ts';
 import { pixelText } from '../../ui/pixel-label.ts';
+import { stopResizeWithin } from '../../ui/resize.ts';
 import { observeScales } from '../../ui/scale-observer.ts';
 import { sceneNumberLabel, shortcutLabel } from '../../ui/shortcut.ts';
 import { showFader, sliderPlaceholder, sliderRow, zoneTicks } from '../../ui/slider.ts';
@@ -159,4 +160,10 @@ export function mountSceneCard(root: HTMLElement, id: SceneId, deviceCount: numb
   const view = new SceneCardView(id, deviceCount);
   cardViews.set(id, view);
   view.mount(root);
+}
+
+export function clearSceneCards(root: HTMLElement): void {
+  stopResizeWithin(root);
+  root.replaceChildren();
+  cardViews.clear();
 }

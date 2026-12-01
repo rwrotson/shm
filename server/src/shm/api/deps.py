@@ -2,7 +2,6 @@ from typing import Annotated, cast
 
 from fastapi import Depends, Request, WebSocket
 
-from shm.core.config import Setup
 from shm.runtime import Runtime
 from shm.services.controller import Controller
 
@@ -25,10 +24,4 @@ def get_controller(runtime: RuntimeDep) -> Controller:
     return runtime.controller
 
 
-def get_setup(runtime: RuntimeDep) -> Setup:
-    """Provide the home setup."""
-    return runtime.setup
-
-
 ControllerDep = Annotated[Controller, Depends(get_controller)]
-SetupDep = Annotated[Setup, Depends(get_setup)]

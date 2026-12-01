@@ -416,6 +416,7 @@ export interface operations {
       /** @description Successful Response */
       200: {
         headers: {
+          'X-SHM-Instance-ID'?: string;
           [name: string]: unknown;
         };
         content: {

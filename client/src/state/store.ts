@@ -110,6 +110,17 @@ export function cardState(id: SceneId): CardState {
 }
 
 export function applySetupConfig(config: SetupConfig): void {
+  store.states = null;
+  store.serverStates = null;
+  store.selectedSceneId = null;
+  for (const card of cards.values()) clearTimeout(card.armTimer);
+  cards.clear();
+  localEdits.clear();
+  heldFields.clear();
+  releasedFields.clear();
+  scenes.clear();
+  sceneNumbers.clear();
+  names.clear();
   store.setup = config;
   store.ids = config.scenes.map((scene) => scene.id);
   config.scenes.forEach((scene, i) => {

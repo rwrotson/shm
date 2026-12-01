@@ -5,7 +5,7 @@ import { fitTitle, observeWholeColumns } from '../../ui/whole-pixel.ts';
 import { on } from '../../state/events.ts';
 import { cardState, store } from '../../state/store.ts';
 import { repaintMaskBars } from './mask.ts';
-import { cardView, mountSceneCard } from './scene-card.ts';
+import { cardView, clearSceneCards, mountSceneCard } from './scene-card.ts';
 import { renderScreen } from './screens/controller.ts';
 
 function redraw(id: SceneId): void {
@@ -22,6 +22,7 @@ export function createScenes(root: HTMLElement): void {
   );
   on('state', ({ first }) => {
     if (first) {
+      clearSceneCards(root);
       for (const id of store.ids) {
         mountSceneCard(root, id, store.states![id].devices.length);
       }

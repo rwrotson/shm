@@ -2,6 +2,7 @@
 import type { SceneId } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit } from '../state/events.ts';
+import { store } from '../state/store.ts';
 import { command, errorMessage } from './http.ts';
 import { load } from './sync.ts';
 
@@ -12,9 +13,11 @@ export async function request(
   body: unknown,
   text: string,
 ): Promise<boolean> {
+  const setup = store.setup;
   const started = performance.now();
   try {
     await command(`/api/zones/${id}${path}`, method, body);
+    if (store.setup !== setup) return false;
     emit('sent', {
       id,
       verb: method,
@@ -25,6 +28,7 @@ export async function request(
     });
     return true;
   } catch (error) {
+    if (store.setup !== setup) return false;
     const message = errorMessage(error);
     emit('sent', {
       id,
@@ -37,6 +41,6 @@ export async function request(
     notify(message);
     return false;
   } finally {
-    await load();
+    if (store.setup === setup) await load();
   }
 }

@@ -24,8 +24,9 @@ export async function patchScene(id: string, patch: ScenePatch) {
   return { instance: headers.get('X-SHM-Instance-ID'), revision: scene.revision };
 }
 
-export function readConfig(): Promise<SetupConfig> {
-  return getJson('/api/config');
+export async function readConfig() {
+  const { headers, text } = await fetchBody('/api/config', { cache: 'no-store' });
+  return { config: parseJson<SetupConfig>(text), instance: headers.get('X-SHM-Instance-ID') };
 }
 
 export function readState(): Promise<StateMessage> {

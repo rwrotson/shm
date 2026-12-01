@@ -22,6 +22,14 @@ export function onResize(element: Element, handler: Handler): void {
   observer.observe(element);
 }
 
+export function stopResizeWithin(parent: Element): void {
+  for (const element of handlers.keys()) {
+    if (element === parent || !parent.contains(element)) continue;
+    observer.unobserve(element);
+    handlers.delete(element);
+  }
+}
+
 // Runs an element's handlers again on the next notification (observing anew always notifies once).
 export function relayout(element: Element): void {
   observer.unobserve(element);

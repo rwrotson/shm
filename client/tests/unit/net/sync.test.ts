@@ -83,9 +83,8 @@ describe('snapshot reconciliation', () => {
     applyState(versioned(20, 9));
     const reply = deferred<Response>();
     const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(json(versioned(40, 0, 'next')))
-      .mockReturnValueOnce(reply.promise);
+      .fn((url: string) => (url === '/api/config' ? Promise.resolve(json(config)) : reply.promise))
+      .mockResolvedValueOnce(json(versioned(40, 0, 'next')));
     vi.stubGlobal('fetch', fetch);
     await load();
     expect(store.states?.a.brightness).toBe(20);
@@ -178,8 +177,60 @@ describe('snapshot reconciliation', () => {
     applyState(versioned(10, 1));
     changeScene('a', { brightness: 30 });
     finishEdits('a', localEdits.get('a')!, { instance: 'first', revision: 3 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(config)));
     applyState(versioned(50, 0, 'next'));
+    await vi.advanceTimersByTimeAsync(0);
     expect(store.states?.a.brightness).toBe(50);
+    expect(store.setup).toBe(config);
+  });
+
+  it('ignores a config response superseded by another server restart', async () => {
+    const { applySetupConfig, applyState, store } = await setup();
+    vi.useFakeTimers();
+    const old = deferred<Response>();
+    const current = deferred<Response>();
+    const renamed = {
+      ...config,
+      scenes: [{ ...config.scenes[0], name: 'Current' }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise),
+    );
+    applySetupConfig(config);
+    applyState(versioned(10, 1));
+    applyState(versioned(20, 1, 'second'));
+    applyState(versioned(30, 1, 'third'));
+    expect(store.states?.a.brightness).toBe(10);
+    current.resolve(json(renamed));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.states?.a.brightness).toBe(30);
+    old.resolve(json(config));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.setup).toEqual(renamed);
+  });
+
+  it('retries a config response whose instance differs from the buffered snapshot', async () => {
+    const { applySetupConfig, applyState, store } = await setup();
+    vi.useFakeTimers();
+    const stampedConfig = (id: string) =>
+      new Response(JSON.stringify(config), { headers: { 'X-SHM-Instance-ID': id } });
+    const fetch = vi
+      .fn((url: string) =>
+        Promise.resolve(
+          url === '/api/config' ? stampedConfig('next') : json(versioned(30, 2, 'next')),
+        ),
+      )
+      .mockResolvedValueOnce(stampedConfig('first'));
+    vi.stubGlobal('fetch', fetch);
+    applySetupConfig(config);
+    applyState(versioned(10, 1));
+    applyState(versioned(20, 1, 'next'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.states?.a.brightness).toBe(10);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(store.states?.a.brightness).toBe(30);
+    expect(store.setup).toBe(config);
   });
 });
 

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -9,29 +9,39 @@ import { fileURLToPath } from 'node:url';
 import { expect, test as base, type Locator, type WebSocketRoute } from '@playwright/test';
 
 const serverRoot = fileURLToPath(new URL('../../../server/', import.meta.url));
+const fixture = 'tests/fixtures/setup.toml';
 
-const test = base.extend<{ demoUrl: string }>({
-  demoUrl: async ({ request }, use) => {
+const test = base.extend<{
+  demo: { url: string; restart(config?: string): Promise<void> };
+  demoUrl: string;
+}>({
+  demo: async ({ request }, use) => {
     const data = await mkdtemp(join(tmpdir(), 'shm-e2e-'));
-    const python = join(serverRoot, '.venv/bin/python');
-    const localPython = existsSync(python);
-    const args = ['scripts/dev_server.py', '--port', '0', '--config', 'tests/fixtures/setup.toml'];
-    const process = spawn(
-      localPython ? python : 'uv',
-      localPython ? args : ['run', '--locked', 'python', ...args],
-      {
-        cwd: serverRoot,
-        env: { ...globalThis.process.env, SHM_DATA: data },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    );
-    let stderr = '';
-    process.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-      stderr += chunk;
-    });
-    const lines = createInterface({ input: process.stdout });
-    const exited = new Promise<void>((resolve) => process.once('close', () => resolve()));
-    try {
+    let stop: (() => Promise<void>) | undefined;
+    const start = async (port: string, config: string) => {
+      const python = join(serverRoot, '.venv/bin/python');
+      const localPython = existsSync(python);
+      const args = ['scripts/dev_server.py', '--port', port, '--config', config];
+      const process = spawn(
+        localPython ? python : 'uv',
+        localPython ? args : ['run', '--locked', 'python', ...args],
+        {
+          cwd: serverRoot,
+          env: { ...globalThis.process.env, SHM_DATA: data },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      let stderr = '';
+      process.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+        stderr += chunk;
+      });
+      const lines = createInterface({ input: process.stdout });
+      const exited = new Promise<void>((resolve) => process.once('close', () => resolve()));
+      stop = async () => {
+        lines.close();
+        process.kill();
+        await exited;
+      };
       const url = await new Promise<string>((resolve, reject) => {
         process.on('error', reject);
         process.on('close', () => reject(new Error(`Demo server exited: ${stderr}`)));
@@ -46,14 +56,25 @@ const test = base.extend<{ demoUrl: string }>({
           return response.status();
         })
         .toBe(200);
-      await use(url);
+      return url;
+    };
+    try {
+      const url = await start('0', fixture);
+      await use({
+        url,
+        restart: async (config) => {
+          await stop?.();
+          const path = config === undefined ? fixture : join(data, 'setup.toml');
+          if (config !== undefined) await writeFile(path, config);
+          await start(new URL(url).port, path);
+        },
+      });
     } finally {
-      lines.close();
-      process.kill();
-      await exited;
+      await stop?.();
       await rm(data, { recursive: true, force: true });
     }
   },
+  demoUrl: async ({ demo }, use) => use(demo.url),
 });
 
 function setBrightness(input: Locator, position: string): Promise<void> {
@@ -62,6 +83,81 @@ function setBrightness(input: Locator, position: string): Promise<void> {
     element.dispatchEvent(new Event('input', { bubbles: true }));
   }, position);
 }
+
+test('startup retries a failed config request while the original socket stays open', async ({
+  page,
+  demoUrl,
+}) => {
+  let connections = 0;
+  await page.routeWebSocket('**/api/ws', (route) => {
+    connections += 1;
+    route.connectToServer();
+  });
+  let configRequests = 0;
+  await page.route('**/api/config', (route) => {
+    configRequests += 1;
+    return configRequests === 1 ? route.fulfill({ status: 503 }) : route.continue();
+  });
+  await page.goto(demoUrl);
+  await expect(page.locator('#toast')).toHaveText('Request failed (503)');
+  await expect(page.locator('.scene-card')).toHaveCount(5);
+  await expect(page.locator('#connection span:last-child')).toHaveText('CONNECTED');
+  expect(configRequests).toBe(2);
+  expect(connections).toBe(1);
+});
+
+test('API restarts preserve the same layout and rebuild it when scenes change', async ({
+  page,
+  demo,
+}) => {
+  const configStarted = Promise.withResolvers<void>();
+  const releaseConfig = Promise.withResolvers<void>();
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto(demo.url);
+  const strip = page.locator('.scene-card[data-scene="strip_a"]');
+  const tab = strip.locator('button[data-screen="conf"]');
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-pressed', 'true');
+
+  const refreshed = page.waitForResponse('**/api/config');
+  await demo.restart();
+  expect((await refreshed).ok()).toBe(true);
+  await expect(page.locator('#connection span:last-child')).toHaveText('CONNECTED');
+  await expect(tab).toBeFocused();
+  await expect(tab).toHaveAttribute('aria-pressed', 'true');
+
+  await page.route('**/api/config', async (route) => {
+    configStarted.resolve();
+    await releaseConfig.promise;
+    await route.continue();
+  });
+  const original = await readFile(join(serverRoot, fixture), 'utf8');
+  const changed = original
+    .replaceAll('zigbee_c', 'zigbee_d')
+    .replace('name = "ZB C"', 'name = "ZB D"');
+  const removed = page.locator('.scene-card[data-scene="zigbee_c"]');
+  const added = page.locator('.scene-card[data-scene="zigbee_d"]');
+  try {
+    await demo.restart(changed);
+    await configStarted.promise;
+    await expect(removed).toHaveCount(1);
+    await expect(added).toHaveCount(0);
+    releaseConfig.resolve();
+    await expect(removed).toHaveCount(0);
+    await expect(added.locator('h2')).toHaveText('ZB D');
+    await expect(page.locator('.scene-card')).toHaveCount(5);
+    await expect(page.locator('#connection span:last-child')).toHaveText('CONNECTED');
+    const power = added.locator('button.power');
+    const patched = page.waitForResponse('**/api/zones/zigbee_d');
+    await power.click();
+    expect((await patched).ok()).toBe(true);
+    await expect(power).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
+  } finally {
+    releaseConfig.resolve();
+  }
+});
 
 test('two panels synchronize changes and recover after a WebSocket disconnect', async ({
   context,

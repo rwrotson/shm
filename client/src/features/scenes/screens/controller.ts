@@ -11,8 +11,9 @@ import { editorInput, time } from './time.ts';
 const modules: Record<Exclude<ScreenName, 'ctrl'>, ScreenModule> = { save, load, conf, time };
 
 function screenContext(id: SceneId): (ScreenContext & { module: ScreenModule }) | null {
+  if (!store.states?.[id]) return null;
   const card = cardState(id);
-  if (card.screen === 'ctrl' || !store.states) return null;
+  if (card.screen === 'ctrl') return null;
   return {
     id,
     scene: scenes.get(id)!,
