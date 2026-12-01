@@ -6,12 +6,16 @@ import json
 import os
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Self
 
 from app.core.config import Setup
+from app.core.errors import LibraryWriteError
+from app.core.logs import get_logger
+
+log = get_logger(__name__)
 
 # The repository root: server/src/app/services/library.py.
 DEFAULT_DIR = Path(__file__).resolve().parents[4] / "data" / "shm"
@@ -152,22 +156,38 @@ class Library:
         """Write the library atomically; a library without a path stays in memory."""
         if self.path is None:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(
-                {
-                    "presets": {
-                        zone: {str(slot): preset for slot, preset in sorted(slots.items())}
-                        for zone, slots in self.presets.items()
-                    },
-                    "schedule": self.schedule,
-                    "disabled": self.disabled,
+        data = json.dumps(
+            {
+                "presets": {
+                    zone: {str(slot): preset for slot, preset in sorted(slots.items())}
+                    for zone, slots in self.presets.items()
                 },
-                indent=2,
-            ),
+                "schedule": self.schedule,
+                "disabled": self.disabled,
+            },
+            indent=2,
         )
-        os.replace(temporary, self.path)
+        temporary = self.path.with_name(f".{self.path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                temporary.write_text(data, encoding="utf-8")
+                os.replace(temporary, self.path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        except OSError as error:
+            log.exception("Failed to save scene library")
+            raise LibraryWriteError("Could not save the scene library") from error
+
+    def _save_presets(self, zone_id: str, slots: dict[int, dict[str, Any]]) -> None:
+        presets = {**self.presets, zone_id: slots}
+        replace(self, presets=presets).save()
+        self.presets = presets
+
+    def _save_schedule(self, zone_id: str, entries: list[dict[str, Any]]) -> None:
+        schedule = {**self.schedule, zone_id: entries}
+        replace(self, schedule=schedule).save()
+        self.schedule = schedule
 
     def public(self) -> dict[str, Any]:
         """Return what the panel needs: slots, presets and schedule."""
@@ -194,8 +214,8 @@ class Library:
         check_slot(slot)
         fields = STRIP_FIELDS if self.setup.scene(zone_id).kind == "strip" else ZIGBEE_FIELDS
         preset = {"name": normalize_name(name), "state": {key: state[key] for key in fields}}
-        self.presets.setdefault(zone_id, {})[slot] = preset
-        self.save()
+        slots = {**self.presets.get(zone_id, {}), slot: preset}
+        self._save_presets(zone_id, slots)
         return preset
 
     def preset(self, zone_id: str, slot: int) -> dict[str, Any] | None:
@@ -204,32 +224,33 @@ class Library:
 
     def clear(self, zone_id: str, slot: int) -> None:
         """Delete a preset; KeyError when the slot is empty."""
-        if self.presets.get(zone_id, {}).pop(check_slot(slot), None) is None:
+        slots = self.presets.get(zone_id, {}).copy()
+        if slots.pop(check_slot(slot), None) is None:
             raise KeyError(slot)
-        self.save()
+        self._save_presets(zone_id, slots)
 
     # Schedule
 
     def add_entry(self, zone_id: str, raw: object) -> dict[str, Any]:
         """Add a schedule entry with a new id."""
-        entries = self.schedule.setdefault(zone_id, [])
+        entries = self.schedule.get(zone_id, []).copy()
         if len(entries) >= MAX_SCHEDULE:
             raise ValueError(f"at most {MAX_SCHEDULE} entries per scene")
         entry = {"id": uuid.uuid4().hex[:8], **normalize_entry(raw)}
         entries.append(entry)
         entries.sort(key=lambda item: item["time"])
-        self.save()
+        self._save_schedule(zone_id, entries)
         return entry
 
     def update_entry(self, zone_id: str, entry_id: str, raw: object) -> dict[str, Any]:
         """Replace a schedule entry; KeyError when there is none with this id."""
-        entries = self.schedule.get(zone_id, [])
+        entries = self.schedule.get(zone_id, []).copy()
         for index, entry in enumerate(entries):
             if entry["id"] == entry_id:
                 updated = {"id": entry_id, **normalize_entry(raw)}
                 entries[index] = updated
                 entries.sort(key=lambda item: item["time"])
-                self.save()
+                self._save_schedule(zone_id, entries)
                 return updated
         raise KeyError(entry_id)
 
@@ -239,15 +260,16 @@ class Library:
         kept = [entry for entry in entries if entry["id"] != entry_id]
         if len(kept) == len(entries):
             raise KeyError(entry_id)
-        self.schedule[zone_id] = kept
-        self.save()
+        self._save_schedule(zone_id, kept)
 
     # Disabled devices
 
     def set_disabled(self, zone_id: str, devices: list[str]) -> None:
         """Store the scene's disabled devices."""
+        disabled = self.disabled.copy()
         if devices:
-            self.disabled[zone_id] = list(devices)
+            disabled[zone_id] = list(devices)
         else:
-            self.disabled.pop(zone_id, None)
-        self.save()
+            disabled.pop(zone_id, None)
+        replace(self, disabled=disabled).save()
+        self.disabled = disabled

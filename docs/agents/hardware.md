@@ -35,6 +35,8 @@ This file records the user's hardware, decisions and current progress. Keep it c
 
 - Panel state broadcasts run independently of MQTT device pacing. The live synchronization check runs in demo mode with fixture scenes.
 
+Disabling a lamp in CONF saves the library before updating the mask or publishing an OFF command.
+
 ## References
 
 - WLED first boot: <https://kno.wled.ge/basics/getting-started/>

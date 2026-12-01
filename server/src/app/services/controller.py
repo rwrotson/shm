@@ -293,8 +293,8 @@ class Controller:
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
         newly_disabled = [device for device in disabled if device not in state.disabled]
-        set_disabled(state, disabled)
         self.library.set_disabled(zone_id, disabled)
+        set_disabled(state, disabled)
         return newly_disabled
 
     def _start_sender(self, zone_id: str) -> None:

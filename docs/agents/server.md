@@ -39,6 +39,8 @@ Low latency without losing commands (2026-11-29; measured with `scripts/measure_
 
 The server keeps presets, schedule and disabled devices in `server/src/app/services/library.py` (`data/shm/library.json`, `SHM_DATA`), sends them as `library` in the state message and runs the schedule every 15 s in the server's `TZ` (`services/scheduler.py`, `due_entries`, at most once per entry and minute). Presets are numbered slots 1–8 with an optional name; the schedule has up to 6 entries (time, days, action `>slot` or OFF, paused or not); disabled Zigbee lamps get no commands and are excluded from group commands and MASK. Entries for scenes or devices missing from the config are dropped at start.
 
+Library writes replace the on-disk file before applying changes in memory. A failed write returns HTTP 500 and leaves the current library and scene state available.
+
 ## Deploy
 
 `compose.yaml` contains Mosquitto, Zigbee2MQTT, API and web services (see [Local development](local-dev.md#docker)). `deploy/zigbee2mqtt/configuration.yaml` sets `serial.adapter: ember` for the SONOFF ZBDongle-E in use and Zigbee channel 25, generates the network key and PAN IDs on first start, and assumes USB serial passthrough. Bulbs will need pairing to the new Zigbee network and assignment to the `main`, `dining` and `wc` groups ([Hardware](hardware.md)).

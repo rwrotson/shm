@@ -175,3 +175,27 @@ def test_websocket_cleans_up_after_failed_send(runtime: Runtime, blocked: bool) 
     if blocked:
         expected.append("websocket.close")
     assert events == expected
+
+
+def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
+    app: FastAPI,
+    runtime: Runtime,
+) -> None:
+    controller = runtime.controller
+    zone_id = "zigbee_a"
+    controller.demo = False
+    controller.mqtt_connected = True
+    controller.zone(zone_id).online = True
+    before = controller.zone(zone_id).json()
+
+    with (
+        patch.object(controller, "_mqtt") as mqtt,
+        patch("app.services.library.os.replace", side_effect=OSError("disk unavailable")),
+    ):
+        response = request(app, "PATCH", f"/api/zones/{zone_id}", json={"disabled": ["zigbee_a_1"]})
+        mqtt.publish.assert_not_called()
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Could not save the scene library"}
+    assert controller.zone(zone_id).json() == before
+    assert controller.library.disabled == {}

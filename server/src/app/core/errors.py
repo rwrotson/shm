@@ -12,3 +12,7 @@ class InvalidInputError(ShmError):
 
 class ServiceUnavailableError(ShmError):
     """The MQTT broker or a Zigbee group is not ready."""
+
+
+class LibraryWriteError(ShmError):
+    """The scene library could not be saved."""

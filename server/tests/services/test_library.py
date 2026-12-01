@@ -2,9 +2,11 @@ import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
+from app.core.errors import LibraryWriteError
 from app.devices.zones import apply_patch, initial_zones
 from app.services.library import (
     MAX_SCHEDULE,
@@ -153,3 +155,37 @@ def test_due_entries_run_once_per_minute_on_their_days() -> None:
     assert [
         entry["id"] for _, entry in due_entries(schedule, datetime(2026, 10, 12, 7, 30), fired)
     ] == ["a"]
+
+
+@pytest.mark.parametrize("kind", ["preset", "schedule", "disabled"])
+def test_failed_replace_preserves_library(tmp_path: Path, kind: str) -> None:
+    library = Library.open(SETUP, tmp_path)
+    zone = "zigbee_a"
+    state = initial_zones(SETUP)[zone].json()
+    library.store(zone, 1, state, "old")
+    entry = library.add_entry(zone, {"time": "07:30", "days": [0], "action": {"power": False}})
+    library.set_disabled(zone, ["zigbee_a_1"])
+    path = tmp_path / "library.json"
+    before = path.read_bytes()
+
+    def change() -> None:
+        match kind:
+            case "preset":
+                library.store(zone, 1, state, "new")
+            case "schedule":
+                library.remove_entry(zone, entry["id"])
+            case "disabled":
+                library.set_disabled(zone, ["zigbee_a_2"])
+
+    with (
+        patch("app.services.library.os.replace", side_effect=OSError("disk unavailable")),
+        pytest.raises(LibraryWriteError, match="Could not save"),
+    ):
+        change()
+
+    assert library == Library.open(SETUP, tmp_path)
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+    change()
+    assert library.public() == Library.open(SETUP, tmp_path).public()
+    assert path.read_bytes() != before

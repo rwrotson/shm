@@ -1,12 +1,19 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError, ShmError
+from app.core.errors import (
+    InvalidInputError,
+    LibraryWriteError,
+    NotFoundError,
+    ServiceUnavailableError,
+    ShmError,
+)
 
 ERROR_STATUS: dict[type[ShmError], int] = {
     NotFoundError: 404,
     InvalidInputError: 422,
     ServiceUnavailableError: 503,
+    LibraryWriteError: 500,
 }
 
 
