@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-# The repository root: server/src/app/core/config.py.
+# The repository root: server/src/shm/core/config.py.
 DEFAULT_PATH = Path(__file__).resolve().parents[4] / "config" / "setup.toml"
 KINDS = ("strip", "zigbee")
 # The panel numbers scenes with the digit keys 1–9.

@@ -9,7 +9,7 @@ The panel uses TypeScript, CSS, Vite and pnpm. Low latency is the priority. Use 
 
 Imports go down through `main → input → features → net → state → ui → core`. ESLint checks layer boundaries and cycles.
 
-- `core/` holds data shapes and calculations without DOM access. The strip current estimate in `current.ts` follows the Python implementation in [strip.py](../../server/src/app/devices/strip.py). MASK and LOG share lamp-number helpers in `lamps.ts`.
+- `core/` holds data shapes and calculations without DOM access. The strip current estimate in `current.ts` follows the Python implementation in [strip.py](../../server/src/shm/devices/strip.py). MASK and LOG share lamp-number helpers in `lamps.ts`.
 - `ui/` holds reusable UI primitives. Use the existing `markup` template for escaped attributes and `text()` or `pixelText` for text content derived from data. Share the `ResizeObserver` in `resize.ts` for whole-pixel layout.
 - `state/` holds server and card state. Use `changeScene` for local edits sent to the server and `touchScene` for UI-only changes. Events are synchronous and listeners run in registration order.
 - `features/scenes/` owns the grid, cards, CTRL faders, MASK and tab screens. Startup and input handlers use its `index.ts` entry point. PSU, LOG, connection status and KEYS live in `features/`.

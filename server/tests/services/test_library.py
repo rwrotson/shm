@@ -6,9 +6,9 @@ from unittest.mock import patch
 
 import pytest
 
-from app.core.errors import LibraryWriteError
-from app.devices.zones import apply_patch, initial_zones
-from app.services.library import (
+from shm.core.errors import LibraryWriteError
+from shm.devices.zones import apply_patch, initial_zones
+from shm.services.library import (
     MAX_SCHEDULE,
     PRESET_SLOTS,
     Library,
@@ -178,7 +178,7 @@ def test_failed_replace_preserves_library(tmp_path: Path, kind: str) -> None:
                 library.set_disabled(zone, ["zigbee_a_2"])
 
     with (
-        patch("app.services.library.os.replace", side_effect=OSError("disk unavailable")),
+        patch("shm.services.library.os.replace", side_effect=OSError("disk unavailable")),
         pytest.raises(LibraryWriteError, match="Could not save"),
     ):
         change()

@@ -2,11 +2,11 @@ import asyncio
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app.core.errors import ShmError
-from app.core.logs import get_logger
-from app.devices.zones import ZonePatch
-from app.services.controller import Controller
-from app.services.library import due_entries
+from shm.core.errors import ShmError
+from shm.core.logs import get_logger
+from shm.devices.zones import ZonePatch
+from shm.services.controller import Controller
+from shm.services.library import due_entries
 
 log = get_logger(__name__)
 

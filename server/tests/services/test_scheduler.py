@@ -1,7 +1,7 @@
 import asyncio
 from datetime import datetime
 
-from app.runtime import Runtime
+from shm.runtime import Runtime
 
 
 def test_due_entries_load_presets_or_switch_off(runtime: Runtime) -> None:

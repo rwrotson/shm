@@ -1,4 +1,4 @@
-// Runs Python in the server's environment, for checks against the server code (server/src/app/).
+// Runs Python in the server's environment, for checks against the server code (server/src/shm/).
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 /** The repository root; Python runs there. */
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const SERVER = `${ROOT}server`;
-// The server's uv environment (`cd server && uv sync`), where the `app` package is installed.
+// The server's uv environment (`cd server && uv sync`), where the `shm` package is installed.
 const VENV_PYTHON = `${SERVER}/.venv/bin/python`;
 
 /** The abstract test setup shared with the Python tests, never the user's config/setup.toml. */

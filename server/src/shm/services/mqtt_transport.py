@@ -12,11 +12,11 @@ from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
-from app.core.env import EnvSettings
-from app.core.logs import get_logger
-from app.devices.adapters import LightAdapter, Sent, ZigbeeGroupAdapter
-from app.devices.zones import ZoneState
-from app.services.pacing import RESERVE, BroadcastWindow, plan_send
+from shm.core.env import EnvSettings
+from shm.core.logs import get_logger
+from shm.devices.adapters import LightAdapter, Sent, ZigbeeGroupAdapter
+from shm.devices.zones import ZoneState
+from shm.services.pacing import RESERVE, BroadcastWindow, plan_send
 
 log = get_logger(__name__)
 

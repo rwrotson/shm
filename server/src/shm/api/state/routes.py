@@ -2,8 +2,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.api.deps import ControllerDep
-from app.api.models import StateResponse
+from shm.api.deps import ControllerDep
+from shm.api.models import StateResponse
 
 router = APIRouter()
 

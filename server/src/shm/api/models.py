@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.core.config import Kind
+from shm.core.config import Kind
 
 
 class SceneConfig(BaseModel):

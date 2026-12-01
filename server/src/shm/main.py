@@ -3,10 +3,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.exception_handlers import register_error_handlers
-from app.api.router import api_router
-from app.core.env import load_env_settings
-from app.runtime import Runtime
+from shm.api.exception_handlers import register_error_handlers
+from shm.api.router import api_router
+from shm.core.env import load_env_settings
+from shm.runtime import Runtime
 
 
 def create_app(runtime: Runtime | None = None) -> FastAPI:

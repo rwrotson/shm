@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from app.core.config import DEFAULT_PATH, ConfigError, load_setup, parse_setup
-from app.core.env import load_env_settings
-from app.devices.adapters import ZigbeeGroupAdapter, build_adapters
+from shm.core.config import DEFAULT_PATH, ConfigError, load_setup, parse_setup
+from shm.core.env import load_env_settings
+from shm.devices.adapters import ZigbeeGroupAdapter, build_adapters
 from tests.support.setup import FIXTURE
 
 ROOT = Path(__file__).resolve().parents[3]

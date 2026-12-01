@@ -1,7 +1,7 @@
 import math
 from itertools import pairwise
 
-from app.services.pacing import RESERVE, BroadcastWindow, Plan, plan_send
+from shm.services.pacing import RESERVE, BroadcastWindow, Plan, plan_send
 
 
 def plan(

@@ -2,9 +2,9 @@ from typing import Annotated, cast
 
 from fastapi import Depends, Request, WebSocket
 
-from app.core.config import Setup
-from app.runtime import Runtime
-from app.services.controller import Controller
+from shm.core.config import Setup
+from shm.runtime import Runtime
+from shm.services.controller import Controller
 
 
 def get_runtime(request: Request) -> Runtime:

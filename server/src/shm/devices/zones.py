@@ -4,7 +4,7 @@ from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.config import Kind, Setup
+from shm.core.config import Kind, Setup
 
 
 class ZonePatch(BaseModel):

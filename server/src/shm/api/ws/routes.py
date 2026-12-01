@@ -4,8 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
-from app.api.deps import get_socket_runtime
-from app.runtime import Runtime
+from shm.api.deps import get_socket_runtime
+from shm.runtime import Runtime
 
 router = APIRouter()
 

@@ -1,4 +1,4 @@
-// Serves the built panel (client/dist) and a minimal API like server/src/app/api/: GET /api/config,
+// Serves the built panel (client/dist) and a minimal API like server/src/shm/api/: GET /api/config,
 // GET /api/state, PATCH /api/zones/{id} (merged and echoed) and the library endpoints, all recorded.
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -27,7 +27,7 @@ type LibraryRequest = { method: string; path: string; body: unknown };
 export function panelState(): Initial {
   // The first Zigbee scene starts with lamps 2 and 5 masked off, so MASK shows both lit and dark zones.
   const script =
-    'import json; from app.core.config import load_setup; from app.devices.zones import initial_zones; ' +
+    'import json; from shm.core.config import load_setup; from shm.devices.zones import initial_zones; ' +
     `setup = load_setup('${FIXTURE}'); ` +
     "zones = {k: {**v.json(), 'online': True} for k, v in initial_zones(setup).items()}; " +
     "first = next(z for z in zones.values() if z['kind'] == 'zigbee'); " +

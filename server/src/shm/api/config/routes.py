@@ -2,8 +2,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.api.deps import SetupDep
-from app.api.models import SetupConfig
+from shm.api.deps import SetupDep
+from shm.api.models import SetupConfig
 
 router = APIRouter()
 

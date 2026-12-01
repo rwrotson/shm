@@ -1,4 +1,4 @@
-// Mirrors the reference current estimate in server/src/app/devices/strip.py.
+// Mirrors the reference current estimate in server/src/shm/devices/strip.py.
 import { hsvToRgb } from './color.ts';
 import type { SceneState } from './types.ts';
 

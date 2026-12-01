@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.devices.zones import ZonePatch
+from shm.devices.zones import ZonePatch
 
 
 def test_zone_patch_accepts_floats_and_legacy_integers() -> None:

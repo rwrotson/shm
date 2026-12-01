@@ -1,21 +1,21 @@
 # Backend (`server/`)
 
-uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`; imports go down `main → api → runtime → services → devices → core` (import-linter), and FastAPI stays in `api` and `main`. Environment variables are listed in `server/.env.example` and read only by `app.core.env.load_env_settings()`. Check with `uv run poe check` (coverage floor 90).
+uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`; imports go down `main → api → runtime → services → devices → core` (import-linter), and FastAPI stays in `api` and `main`. Environment variables are listed in `server/.env.example` and read only by `shm.core.env.load_env_settings()`. Check with `uv run poe check` (coverage floor 90).
 
 ## Config, not code
 
-- The setup of this home is configuration: `config/setup.toml` (TOML, read by `server/src/app/core/config.py`; `SHM_CONFIG` overrides the path; compose mounts `./config` into the API) declares the scenes in panel order (at most 9: id, name, kind, Zigbee `lamps`/`group` or strip `strips`/`topic`/`current_limit_ma`) and the `[psu]` (rating, meter max, fed strip scenes).
+- The setup of this home is configuration: `config/setup.toml` (TOML, read by `server/src/shm/core/config.py`; `SHM_CONFIG` overrides the path; compose mounts `./config` into the API) declares the scenes in panel order (at most 9: id, name, kind, Zigbee `lamps`/`group` or strip `strips`/`topic`/`current_limit_ma`) and the `[psu]` (rating, meter max, fed strip scenes).
 - The code knows only the kinds `strip` (effects, Velocity, current estimate) and `zigbee` (MASK). Never hard-code scene IDs, names, topics, lamp counts, LED counts or current limits in code: the user asked for an abstract, declarative app. Effects, parameters and shortcuts are program features and stay in code.
 - Scenes (2026-10-05, `config/setup.toml`): Line (`line`), Garland (`garland`), Main (`main`, living room), Dining (`dining`, kitchen), WC (`wc`, bathroom).
 - Tests use the abstract `server/tests/fixtures/setup.toml` (same shape: 2 strips, Zigbee 5/3/3), never the user's config. `server/tests/core/test_config.py` checks validation and that the Zigbee2MQTT sample groups (`deploy/zigbee2mqtt/configuration.yaml`) match the config.
 
 ## API and adapters
 
-- `server/src/app/api/` exposes `GET /api/config` (`Setup.public()`: scenes and psu for the panels), `GET /api/state`, `PATCH /api/zones/{id}` and `/api/ws`, plus the preset and schedule routes.
+- `server/src/shm/api/` exposes `GET /api/config` (`Setup.public()`: scenes and psu for the panels), `GET /api/state`, `PATCH /api/zones/{id}` and `/api/ws`, plus the preset and schedule routes.
 - `devices/zones.py` builds zone states from the setup (`initial_zones(setup)`); `devices/adapters.py` builds the transport adapters (`build_adapters(setup)`). Adapters declare their topics, state topic, effects support, QoS, retain and sending properties (`interval`, `hold`, `reports`, `settle_delay`, `quiet`, `max_transition`).
 - WebSocket subscribers each queue one latest snapshot. PATCH and device senders enqueue updates without waiting for browsers; the connection closes if sending takes more than five seconds.
 - HTTP state and WebSocket snapshots carry the same `sync` object. The instance ID is unique to the controller, and the sequence advances on every state publication, even without subscribers. PATCH responses carry the instance ID in `X-SHM-Instance-ID` so clients can match the returned scene revision to that instance.
-- Public response models in `app.api.models` describe the OpenAPI contract. HTTP and WebSocket tests check the serialized state against the same snapshot model. Regenerate the client types after changing the schema.
+- Public response models in `shm.api.models` describe the OpenAPI contract. HTTP and WebSocket tests check the serialized state against the same snapshot model. Regenerate the client types after changing the schema.
 
 ## Sending to devices
 
@@ -42,7 +42,7 @@ Low latency without losing commands (2026-11-29; measured with `scripts/measure_
 
 ## Library and schedule
 
-The server keeps presets, schedule and disabled devices in `server/src/app/services/library.py` (`data/shm/library.json`, `SHM_DATA`), sends them as `library` in the state message and runs the schedule every 15 s in the server's `TZ` (`services/scheduler.py`, `due_entries`, at most once per entry and minute). Presets are numbered slots 1–8 with an optional name; the schedule has up to 6 entries (time, days, action `>slot` or OFF, paused or not); disabled Zigbee lamps get no commands and are excluded from group commands and MASK. Entries for scenes or devices missing from the config are dropped at start.
+The server keeps presets, schedule and disabled devices in `server/src/shm/services/library.py` (`data/shm/library.json`, `SHM_DATA`), sends them as `library` in the state message and runs the schedule every 15 s in the server's `TZ` (`services/scheduler.py`, `due_entries`, at most once per entry and minute). Presets are numbered slots 1–8 with an optional name; the schedule has up to 6 entries (time, days, action `>slot` or OFF, paused or not); disabled Zigbee lamps get no commands and are excluded from group commands and MASK. Entries for scenes or devices missing from the config are dropped at start.
 
 CONF validates explicit MASK against the final disabled list before writing. Once the write succeeds, each newly disabled lamp gets an addressed OFF. Publish failures appear in the scene error until MQTT accepts the OFF or CONF re-enables the lamp. The server retries on reconnect and once a second while connected. Pending OFFs are kept in memory, and the final brightness correction excludes disabled lamps and their groups.
 

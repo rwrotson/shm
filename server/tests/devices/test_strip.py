@@ -1,8 +1,8 @@
 import pytest
 
-from app.devices.strip import StripCommand, estimated_current_ma, render
-from app.devices.zones import ZoneState, apply_patch
-from app.devices.zones import initial_zones as zones_of
+from shm.devices.strip import StripCommand, estimated_current_ma, render
+from shm.devices.zones import ZoneState, apply_patch
+from shm.devices.zones import initial_zones as zones_of
 from tests.support.setup import ADAPTERS, SETUP
 
 LEDS = SETUP.scene("strip_a").leds

@@ -32,9 +32,9 @@ def main() -> None:
     import uvicorn
     from fastapi.staticfiles import StaticFiles
 
-    from app.core.env import load_env_settings
-    from app.main import create_app
-    from app.runtime import Runtime
+    from shm.core.env import load_env_settings
+    from shm.main import create_app
+    from shm.runtime import Runtime
 
     env = load_env_settings().model_copy(update={"shm_demo": True})
     if args.config:

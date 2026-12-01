@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from app.core.config import Scene, Setup
-from app.devices.zones import ZoneState, zigbee_level
+from shm.core.config import Scene, Setup
+from shm.devices.zones import ZoneState, zigbee_level
 
 # White at saturation 0: hue then sets the white LEDs' colour temperature in mired, warmest at hue 0
 # and coolest at the top of the hue scale (MIDI position 127, 127 * 360 / 128 degrees). Zigbee2MQTT
@@ -95,7 +95,7 @@ class LightAdapter(Protocol):
     # Strips take effects and Velocity; their commands are retained.
     effects: bool
     # Least time between two commands of a scene; Zigbee groups are further paced by the shared
-    # broadcast window (`app.services.pacing`). The last change always goes out.
+    # broadcast window (`shm.services.pacing`). The last change always goes out.
     interval: float
     # How long after the last command the scene's own reports are stale: they may describe an
     # earlier command, so they do not overwrite the values the server set.
@@ -106,7 +106,7 @@ class LightAdapter(Protocol):
     # Idle time after which `settle` commands go out.
     settle_delay: float
     # When only the reserved broadcast is left, a change waits for the scene to be quiet this long
-    # (the fader released) before spending it; see `app.services.pacing`.
+    # (the fader released) before spending it; see `shm.services.pacing`.
     quiet: float
     # Longest fade of a change; while commands are paced apart, each fades over the gap.
     max_transition: float

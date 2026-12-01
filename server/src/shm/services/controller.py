@@ -3,12 +3,12 @@ import json
 from typing import Any
 from uuid import uuid4
 
-from app.core.config import Setup
-from app.core.env import EnvSettings
-from app.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError
-from app.devices.adapters import ZigbeeGroupAdapter, build_adapters
-from app.devices.strip import EFFECTS
-from app.devices.zones import (
+from shm.core.config import Setup
+from shm.core.env import EnvSettings
+from shm.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError
+from shm.devices.adapters import ZigbeeGroupAdapter, build_adapters
+from shm.devices.strip import EFFECTS
+from shm.devices.zones import (
     ZonePatch,
     ZoneState,
     apply_patch,
@@ -18,8 +18,8 @@ from app.devices.zones import (
     normalize_disabled,
     set_disabled,
 )
-from app.services.library import Library
-from app.services.mqtt_transport import (
+from shm.services.library import Library
+from shm.services.mqtt_transport import (
     BRIDGE_GROUPS,
     BRIDGE_STATE,
     LampOffErrors,

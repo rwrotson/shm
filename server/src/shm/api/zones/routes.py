@@ -2,9 +2,9 @@ from typing import Any
 
 from fastapi import APIRouter, Response
 
-from app.api.deps import ControllerDep
-from app.api.models import SceneState
-from app.devices.zones import ZonePatch
+from shm.api.deps import ControllerDep
+from shm.api.models import SceneState
+from shm.devices.zones import ZonePatch
 
 router = APIRouter()
 

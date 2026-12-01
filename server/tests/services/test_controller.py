@@ -10,13 +10,13 @@ import pytest
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.reasoncodes import ReasonCode
 
-from app.core.errors import ServiceUnavailableError
-from app.devices.adapters import StripAdapter, ZigbeeGroupAdapter
-from app.devices.zones import ZonePatch
-from app.main import create_app
-from app.runtime import Runtime
-from app.services.controller import Controller
-from app.services.pacing import BroadcastWindow
+from shm.core.errors import ServiceUnavailableError
+from shm.devices.adapters import StripAdapter, ZigbeeGroupAdapter
+from shm.devices.zones import ZonePatch
+from shm.main import create_app
+from shm.runtime import Runtime
+from shm.services.controller import Controller
+from shm.services.pacing import BroadcastWindow
 from tests.support.setup import ADAPTERS
 
 
@@ -355,7 +355,7 @@ def test_conf_off_retries_and_can_be_cancelled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     controller, client = live
-    monkeypatch.setattr("app.services.mqtt_transport.OFF_RETRY_S", 0.02)
+    monkeypatch.setattr("shm.services.mqtt_transport.OFF_RETRY_S", 0.02)
     zone = controller.zones["zigbee_b"]
     lamp = zone.devices[0]
     off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})

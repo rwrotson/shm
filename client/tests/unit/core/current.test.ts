@@ -1,4 +1,4 @@
-// src/core/current.ts: the PSU current estimate against the server reference (server/src/app/devices/strip.py).
+// src/core/current.ts: the PSU current estimate against the server reference (server/src/shm/devices/strip.py).
 import { expect, it } from 'vitest';
 
 import { stripCurrentMa } from '../../../src/core/current.ts';
@@ -23,7 +23,7 @@ it('matches the server current estimate for every effect', () => {
   if (!first) throw new Error('no cases');
   cases.push({ ...first, power: false });
   const expected = python<number[]>(
-    'import json; from app.devices.strip import StripCommand, estimated_current_ma, render; ' +
+    'import json; from shm.devices.strip import StripCommand, estimated_current_ma, render; ' +
       `cases = json.loads(${JSON.stringify(JSON.stringify(cases))}); ` +
       "print(json.dumps([estimated_current_ma(render(StripCommand(**{k: c[k] for k in ('power', 'hue', 'saturation', 'brightness', 'effect', 'velocity')}), c['seconds'], c['count'])) for c in cases]))",
   );

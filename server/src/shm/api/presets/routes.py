@@ -2,9 +2,9 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.api.deps import ControllerDep
-from app.api.models import PresetResponse, SceneState
-from app.api.presets.models import PresetSave
+from shm.api.deps import ControllerDep
+from shm.api.models import PresetResponse, SceneState
+from shm.api.presets.models import PresetSave
 
 router = APIRouter(prefix="/zones/{zone_id}/presets")
 

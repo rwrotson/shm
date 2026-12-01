@@ -1,6 +1,6 @@
 import pytest
 
-from app.devices.adapters import (
+from shm.devices.adapters import (
     COOLEST_MIRED,
     WARMEST_MIRED,
     Sent,
@@ -9,7 +9,7 @@ from app.devices.adapters import (
     zigbee_broadcasts,
     zigbee_changes,
 )
-from app.devices.zones import (
+from shm.devices.zones import (
     ZoneState,
     apply_patch,
     apply_report,
@@ -17,7 +17,7 @@ from app.devices.zones import (
     normalize_disabled,
     set_disabled,
 )
-from app.devices.zones import initial_zones as zones_of
+from shm.devices.zones import initial_zones as zones_of
 from tests.support.setup import ADAPTERS, SETUP
 
 

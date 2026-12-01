@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from app.core.env import EnvSettings, load_env_settings
+from shm.core.env import EnvSettings, load_env_settings
 
 
 def test_defaults_without_environment(monkeypatch: pytest.MonkeyPatch) -> None:

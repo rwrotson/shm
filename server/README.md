@@ -6,10 +6,10 @@ and serves the panel's API (`/api/config`, `/api/state`, `/api/zones/…`, `/api
 ```sh
 uv sync --all-groups
 uv run poe check                                   # format, lint, imports, mypy, tests + coverage
-SHM_DEMO=1 uv run uvicorn app.main:create_app --factory --port 8000
+SHM_DEMO=1 uv run uvicorn shm.main:create_app --factory --port 8000
 ```
 
-Environment variables are listed in `.env.example`; `app.core.env.load_env_settings()` is the only
+Environment variables are listed in `.env.example`; `shm.core.env.load_env_settings()` is the only
 place that reads them.
 
 ## Modules

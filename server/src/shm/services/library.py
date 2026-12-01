@@ -11,13 +11,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Self
 
-from app.core.config import Setup
-from app.core.errors import LibraryWriteError
-from app.core.logs import get_logger
+from shm.core.config import Setup
+from shm.core.errors import LibraryWriteError
+from shm.core.logs import get_logger
 
 log = get_logger(__name__)
 
-# The repository root: server/src/app/services/library.py.
+# The repository root: server/src/shm/services/library.py.
 DEFAULT_DIR = Path(__file__).resolve().parents[4] / "data" / "shm"
 PRESET_SLOTS = 8
 MAX_SCHEDULE = 6

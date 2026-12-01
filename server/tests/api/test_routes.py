@@ -7,10 +7,10 @@ from fastapi import FastAPI
 from starlette.types import Message
 from starlette.websockets import WebSocket
 
-from app.api.models import PresetResponse, SceneState, ScheduleEntry, SetupConfig, StateResponse
-from app.api.ws import routes as ws_routes
-from app.devices.zones import ZonePatch
-from app.runtime import Runtime
+from shm.api.models import PresetResponse, SceneState, ScheduleEntry, SetupConfig, StateResponse
+from shm.api.ws import routes as ws_routes
+from shm.devices.zones import ZonePatch
+from shm.runtime import Runtime
 from tests.support.asgi_client import request
 
 
@@ -212,7 +212,7 @@ def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
 
     with (
         patch.object(controller.transport, "disable_lamps") as disable_lamps,
-        patch("app.services.library.os.replace", side_effect=OSError("disk unavailable")),
+        patch("shm.services.library.os.replace", side_effect=OSError("disk unavailable")),
     ):
         response = request(app, "PATCH", f"/api/zones/{zone_id}", json={"disabled": ["zigbee_a_1"]})
         disable_lamps.assert_not_called()

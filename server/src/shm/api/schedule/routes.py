@@ -2,8 +2,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.api.deps import ControllerDep
-from app.api.models import ScheduleEntry
+from shm.api.deps import ControllerDep
+from shm.api.models import ScheduleEntry
 
 router = APIRouter(prefix="/zones/{zone_id}/schedule")
 

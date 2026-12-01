@@ -1,4 +1,4 @@
-// src/core/color.ts: HSV to RGB, compared with the server reference (server/src/app/devices/strip.py).
+// src/core/color.ts: HSV to RGB, compared with the server reference (server/src/shm/devices/strip.py).
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
@@ -31,7 +31,7 @@ describe('colour', () => {
       [0, 33, 50, 100].map((saturation) => [hue, saturation] as const),
     );
     const expected = python<number[][]>(
-      `import json; from app.devices.strip import rgb; print(json.dumps([rgb(h, s) for h, s in ${JSON.stringify(cases)}]))`,
+      `import json; from shm.devices.strip import rgb; print(json.dumps([rgb(h, s) for h, s in ${JSON.stringify(cases)}]))`,
     );
     cases.forEach(([hue, saturation], i) => {
       const actual = hsvToRgb(hue, saturation);
@@ -61,7 +61,7 @@ describe('colour', () => {
   it('maps hue to the same colour temperature as the server', () => {
     const hues = [0, 45, 90, 178.6, 270, 357.1875];
     const expected = python<number[]>(
-      `import json; from app.devices.adapters import color_temp; print(json.dumps([color_temp(h) for h in ${JSON.stringify(hues)}]))`,
+      `import json; from shm.devices.adapters import color_temp; print(json.dumps([color_temp(h) for h in ${JSON.stringify(hues)}]))`,
     );
     expect(hues.map(whiteMired)).toEqual(expected);
   });
