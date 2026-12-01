@@ -42,7 +42,7 @@ async function send(id: SceneId, edits: SceneEdits): Promise<void> {
     });
     notify(message);
     finishEdits(id, edits);
-    await load();
+    void load();
   }
 }
 

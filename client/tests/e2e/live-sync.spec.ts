@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test as base, type WebSocketRoute } from '@playwright/test';
+import { expect, test as base, type Locator, type WebSocketRoute } from '@playwright/test';
 
 const serverRoot = fileURLToPath(new URL('../../../server/', import.meta.url));
 
@@ -56,6 +56,13 @@ const test = base.extend<{ demoUrl: string }>({
   },
 });
 
+function setBrightness(input: Locator, position: string): Promise<void> {
+  return input.evaluate((element: HTMLInputElement, value) => {
+    element.value = value;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }, position);
+}
+
 test('two panels synchronize changes and recover after a WebSocket disconnect', async ({
   context,
   page,
@@ -85,10 +92,7 @@ test('two panels synchronize changes and recover after a WebSocket disconnect', 
   const remoteBrightness = second.locator('input[data-scene="strip_a"][data-field="brightness"]');
   const initialBrightness = await remoteBrightness.inputValue();
   await remoteBrightness.dispatchEvent('pointerdown');
-  await brightness.evaluate((input: HTMLInputElement) => {
-    input.value = '102';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  await setBrightness(brightness, '102');
   await expect(second.locator('#log-stats')).toContainText('REV 0002');
   await expect(remoteBrightness).toHaveValue(initialBrightness);
   await remoteBrightness.dispatchEvent('pointercancel');
@@ -107,4 +111,57 @@ test('two panels synchronize changes and recover after a WebSocket disconnect', 
   await expect(remotePower).toHaveAttribute('aria-pressed', 'true');
   disconnected = false;
   await expect(remotePower).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a PATCH whose response is lost releases the next edit while the control GET waits', async ({
+  page,
+  request,
+  demoUrl,
+}) => {
+  const firstApplied = Promise.withResolvers<boolean>();
+  const releaseFirst = Promise.withResolvers<void>();
+  const getStarted = Promise.withResolvers<void>();
+  const releaseGet = Promise.withResolvers<void>();
+  const patches: number[] = [];
+  const initialGet = page.waitForResponse('**/api/state');
+  await page.goto(demoUrl);
+  await initialGet;
+  await page.route('**/api/zones/strip_a', async (route) => {
+    const patch = route.request().postDataJSON() as { brightness: number };
+    patches.push(patch.brightness);
+    if (patches.length !== 1) return route.continue();
+    firstApplied.resolve((await route.fetch()).ok());
+    await releaseFirst.promise;
+    await route.abort().catch(() => undefined);
+  });
+  await page.route('**/api/state', async (route) => {
+    getStarted.resolve();
+    await releaseGet.promise;
+    await route.continue().catch(() => undefined);
+  });
+
+  try {
+    const slider = page.locator('input[data-scene="strip_a"][data-field="brightness"]');
+    await setBrightness(slider, '20');
+    expect(await firstApplied.promise).toBe(true);
+    const applied = await request.get(new URL('/api/state', demoUrl).href);
+    expect(await applied.json()).toMatchObject({
+      zones: { strip_a: { revision: 1, brightness: (20 * 100) / 127 } },
+    });
+
+    await setBrightness(slider, '40');
+    await expect(slider).toHaveValue('40');
+    const next = page.waitForResponse('**/api/zones/strip_a');
+    await getStarted.promise;
+    expect((await next).ok()).toBe(true);
+    await expect(
+      page.locator('.log-body').filter({ hasText: 'Request timed out (3 s)' }),
+    ).toBeVisible();
+    await expect(page.locator('#toast')).toHaveText('Request timed out (3 s)');
+    await expect(slider).toHaveValue('40');
+    expect(patches).toEqual([(20 * 100) / 127, (40 * 100) / 127]);
+  } finally {
+    releaseFirst.resolve();
+    releaseGet.resolve();
+  }
 });

@@ -14,7 +14,7 @@ import {
   visibleScene,
 } from '../state/store.ts';
 import { notify } from '../ui/toast.ts';
-import { readConfig, readState } from './http.ts';
+import { errorMessage, readConfig, readState } from './http.ts';
 
 let latest: StateMessage | undefined;
 const retired = new Set<string>();
@@ -184,7 +184,7 @@ export async function load(): Promise<void> {
     }
     const order = { request: ++httpRequests, frames: socketFrames, generation };
     applyState(await readState(), order);
-  } catch {
-    notify('Light server unavailable');
+  } catch (error) {
+    notify(errorMessage(error));
   }
 }

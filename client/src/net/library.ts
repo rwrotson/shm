@@ -14,7 +14,7 @@ export async function request(
 ): Promise<boolean> {
   const started = performance.now();
   try {
-    await command(`/api/zones/${id}${path}`, method, body, 'text');
+    await command(`/api/zones/${id}${path}`, method, body);
     emit('sent', {
       id,
       verb: method,

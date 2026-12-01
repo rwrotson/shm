@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { SceneState, SetupConfig, StateMessage } from '../../../src/core/types.ts';
+import type { Library, SceneState, SetupConfig, StateMessage } from '../../../src/core/types.ts';
 
 const scene = (brightness: number): SceneState => ({
   id: 'a',
@@ -181,4 +181,58 @@ describe('snapshot reconciliation', () => {
     applyState(versioned(50, 0, 'next'));
     expect(store.states?.a.brightness).toBe(50);
   });
+});
+
+describe('library reconciliation', () => {
+  it.each([
+    {
+      path: '/presets/1',
+      method: 'PUT',
+      library: {
+        slots: 8,
+        presets: { a: { '1': { name: 'NIGHT', state: scene(30) } } },
+        schedule: {},
+      },
+    },
+    {
+      path: '/schedule',
+      method: 'POST',
+      library: {
+        slots: 8,
+        presets: {},
+        schedule: {
+          a: [{ id: 'one', time: '21:00', days: [0], action: { power: false }, enabled: true }],
+        },
+      },
+    },
+  ] satisfies { path: string; method: string; library: Library }[])(
+    'reloads the library after a timeout writing $path',
+    async ({ path, method, library }) => {
+      const { applySetupConfig, applyState, store } = await setup();
+      const { request } = await import('../../../src/net/library.ts');
+      vi.useFakeTimers();
+      applySetupConfig(config);
+      applyState(versioned(10, 1));
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockImplementationOnce(
+          (_url, options) =>
+            new Promise<Response>((_, reject) => {
+              options?.signal?.addEventListener(
+                'abort',
+                () => reject(new DOMException('Aborted', 'AbortError')),
+                { once: true },
+              );
+            }),
+        )
+        .mockResolvedValueOnce(json({ ...versioned(10, 2), library }));
+      vi.stubGlobal('fetch', fetch);
+
+      const saved = request('a', method, path, {}, 'library edit');
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(saved).resolves.toBe(false);
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([`/api/zones/a${path}`, '/api/state']);
+      expect(store.library).toEqual(library);
+    },
+  );
 });

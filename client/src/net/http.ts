@@ -1,17 +1,27 @@
-// Requests to the light server. Failures become Errors with the server's `detail` when it sends one.
-
+// Requests include a deadline for receiving the response headers and reading its body.
 import type { paths } from '../core/generated/schema.js';
 import type { ScenePatch, SetupConfig, StateMessage } from '../core/types.ts';
 
-type PatchBody =
-  paths['/api/zones/{zone_id}']['patch']['requestBody']['content']['application/json'];
+type Patch = paths['/api/zones/{zone_id}']['patch'];
+type PatchBody = Patch['requestBody']['content']['application/json'];
+type PatchResponse = Patch['responses'][200]['content']['application/json'];
+
+const HTTP_TIMEOUT_MS = 3000;
+
+class RequestError extends Error {
+  constructor(
+    readonly kind: 'timeout' | 'network' | 'http',
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export async function patchScene(id: string, patch: ScenePatch) {
   const body: PatchBody = patch;
-  const response = await command(`/api/zones/${id}`, 'PATCH', body, 'any');
-  const scene =
-    (await response.json()) as paths['/api/zones/{zone_id}']['patch']['responses'][200]['content']['application/json'];
-  return { instance: response.headers.get('X-SHM-Instance-ID'), revision: scene.revision };
+  const { headers, text } = await command(`/api/zones/${id}`, 'PATCH', body);
+  const scene = parseJson<PatchResponse>(text);
+  return { instance: headers.get('X-SHM-Instance-ID'), revision: scene.revision };
 }
 
 export function readConfig(): Promise<SetupConfig> {
@@ -25,34 +35,60 @@ export function readState(): Promise<StateMessage> {
 export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Command failed';
 
-// A JSON command. `detail` "any" passes the server's detail on as it is (PATCH), "text" only a string detail.
-export async function command(
-  url: string,
-  method: string,
-  body: unknown,
-  detail: 'any' | 'text',
-): Promise<Response> {
-  const response = await fetch(url, {
+export function command(url: string, method: string, body: unknown) {
+  return fetchBody(url, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) {
-    const parsed = (await response.json().catch(() => ({}))) as { detail?: unknown };
-    const fallback = `Request failed (${response.status})`;
-    throw new Error(
-      (detail === 'any'
-        ? (parsed.detail ?? fallback)
-        : typeof parsed.detail === 'string'
-          ? parsed.detail
-          : fallback) as string,
-    );
-  }
-  return response;
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('Light server unavailable');
-  return (await response.json()) as T;
+  const { text } = await fetchBody(url);
+  return parseJson<T>(text);
+}
+
+function parseJson<T>(text: string): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new RequestError('http', 'Invalid response from the light server');
+  }
+}
+
+function failureDetail(text: string): string | undefined {
+  let detail: unknown;
+  try {
+    detail = (JSON.parse(text) as { detail?: unknown } | null)?.detail;
+  } catch {
+    return undefined;
+  }
+  if (typeof detail === 'string') return detail;
+  if (!Array.isArray(detail)) return undefined;
+  const items = (detail as { loc?: unknown; msg?: unknown }[]).flatMap((item) => {
+    if (typeof item?.msg !== 'string') return [];
+    const location = Array.isArray(item.loc) ? item.loc.slice(1).map(String).join('.') : '';
+    return [location ? `${location}: ${item.msg}` : item.msg];
+  });
+  return items.join('; ') || undefined;
+}
+
+async function fetchBody(url: string, options?: RequestInit) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), HTTP_TIMEOUT_MS);
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(url, { ...options, signal: abort.signal });
+    text = await response.text();
+  } catch {
+    if (abort.signal.aborted) throw new RequestError('timeout', 'Request timed out (3 s)');
+    throw new RequestError('network', 'Network error reaching the light server');
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    throw new RequestError('http', failureDetail(text) ?? `Request failed (${response.status})`);
+  }
+  return { headers: response.headers, text };
 }
