@@ -16,9 +16,11 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        await runtime.start()
-        yield
-        await runtime.stop()
+        try:
+            await runtime.start()
+            yield
+        finally:
+            await runtime.stop()
 
     app = FastAPI(title="SHM Lights", lifespan=lifespan)
     app.state.runtime = runtime

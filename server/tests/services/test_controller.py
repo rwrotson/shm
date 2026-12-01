@@ -1,14 +1,19 @@
 import asyncio
 import json
-from types import SimpleNamespace
-from typing import Any
+import threading
+from collections.abc import Awaitable, Callable
+from typing import Any, cast
+from unittest.mock import Mock, patch
 
 import paho.mqtt.client as mqtt
 import pytest
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.reasoncodes import ReasonCode
 
 from app.core.errors import ServiceUnavailableError
 from app.devices.adapters import StripAdapter, ZigbeeGroupAdapter
 from app.devices.zones import ZonePatch
+from app.main import create_app
 from app.runtime import Runtime
 from app.services.controller import Controller
 from app.services.pacing import BroadcastWindow
@@ -76,15 +81,38 @@ def test_group_state_does_not_switch_a_masked_scene(runtime: Runtime) -> None:
 
 
 class FakeMqtt:
-    """Records publishes; `rc` is what each publish returns."""
+    """A Paho client substitute with explicit broker events and recorded publishes."""
 
     def __init__(self) -> None:
         self.published: list[tuple[str, dict[str, Any]]] = []
         self.rc = mqtt.MQTT_ERR_SUCCESS
+        self.client = Mock(spec=mqtt.Client, publish=self.publish)
 
-    def publish(self, topic: str, payload: str, **_options: object) -> SimpleNamespace:
+    def factory(self) -> mqtt.Client:
+        return cast("mqtt.Client", self.client)
+
+    def publish(self, topic: str, payload: str, **_options: object) -> mqtt.MQTTMessageInfo:
         self.published.append((topic, json.loads(payload)))
-        return SimpleNamespace(rc=self.rc)
+        result = mqtt.MQTTMessageInfo(0)
+        result.rc = self.rc
+        return result
+
+    def connect(self) -> None:
+        self.client.on_connect(self.client, None, None, ReasonCode(PacketTypes.CONNACK), None)
+
+    def disconnect_event(self) -> None:
+        self.client.on_disconnect(
+            self.client,
+            None,
+            None,
+            ReasonCode(PacketTypes.DISCONNECT),
+            None,
+        )
+
+    def report(self, topic: str, payload: object) -> None:
+        message = mqtt.MQTTMessage(topic=topic.encode())
+        message.payload = json.dumps(payload).encode()
+        self.client.on_message(self.client, None, message)
 
 
 @pytest.fixture
@@ -95,21 +123,37 @@ def live(runtime: Runtime, monkeypatch: pytest.MonkeyPatch) -> tuple[Controller,
     monkeypatch.setattr(ZigbeeGroupAdapter, "hold", 0.1)
     monkeypatch.setattr(ZigbeeGroupAdapter, "quiet", 0.03)
     monkeypatch.setattr(StripAdapter, "interval", 0.01)
-    controller = runtime.controller
-    controller.window = BroadcastWindow(8, 0.5)
     client = FakeMqtt()
-    controller.demo = False
-    controller.mqtt_connected = True
-    controller._mqtt = client  # type: ignore[assignment]
+    env = runtime.env.model_copy(update={"shm_demo": False})
+    controller = Controller(runtime.setup, runtime.library, env, mqtt_factory=client.factory)
+    controller.transport.window = BroadcastWindow(8, 0.5)
     for zone in controller.zones.values():
         zone.online = True
     return controller, client
 
 
+def run_live(
+    live: tuple[Controller, FakeMqtt],
+    scenario: Callable[[], Awaitable[None]],
+) -> None:
+    controller, client = live
+
+    async def run() -> None:
+        await controller.start()
+        client.connect()
+        await asyncio.sleep(0)
+        try:
+            await scenario()
+        finally:
+            await controller.stop()
+
+    asyncio.run(run())
+
+
 async def idle(controller: Controller) -> None:
     """Wait until every scene's sender is done."""
-    while controller._senders:
-        await asyncio.gather(*controller._senders.values())
+    while controller.transport._senders:
+        await asyncio.gather(*controller.transport._senders.values())
 
 
 def test_drag_sends_first_change_at_once_and_last_change_last(
@@ -130,7 +174,7 @@ def test_drag_sends_first_change_at_once_and_last_change_last(
         assert controller.zones["zigbee_a"].pending is True
         await idle(controller)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     level = round(30 * 254 / 100)
     final, sync = client.published[1:]
     assert final[1]["command"]["payload"]["level"] == level
@@ -154,7 +198,7 @@ def test_change_during_settle_goes_before_the_settle_command(
         await controller.patch("zigbee_a", ZonePatch(hue=100))
         await idle(controller)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     level, colour, sync = (payload for _, payload in client.published[1:])
     assert level["command"]["payload"]["level"] == 51
     assert colour["color"] == {"hue": 100, "saturation": 100}
@@ -168,7 +212,7 @@ def test_reserved_broadcast_waits_for_the_fader_to_rest(
 ) -> None:
     controller, client = live
     # Power on costs 3 of 4 entries; only the reserved one is left for the drag.
-    controller.window = BroadcastWindow(4, 10)
+    controller.transport.window = BroadcastWindow(4, 10)
 
     async def scenario() -> None:
         await controller.patch("zigbee_a", ZonePatch(power=True))
@@ -178,11 +222,9 @@ def test_reserved_broadcast_waits_for_the_fader_to_rest(
             await asyncio.sleep(0.01)
         assert len(client.published) == 1
         await asyncio.sleep(0.06)
-        for task in tuple(controller._senders.values()):
-            task.cancel()
-        await asyncio.sleep(0)
+        await controller.stop()
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     assert len(client.published) == 2
     final = client.published[1][1]["command"]["payload"]
     assert final["level"] == round(19 * 254 / 100)
@@ -209,7 +251,7 @@ def test_stale_reports_do_not_roll_back_while_commands_are_recent(
         controller.handle_report("zigbee2mqtt/group_a", {"state": "ON", "brightness": 127})
         await asyncio.sleep(0)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     assert zone.brightness == 50
 
 
@@ -220,11 +262,12 @@ def test_reconnect_makes_the_next_command_complete(live: tuple[Controller, FakeM
     async def scenario() -> None:
         await controller.patch("zigbee_a", ZonePatch(power=True))
         await idle(controller)
-        controller._set_connected(True)  # noqa: FBT003 - the MQTT callback
+        client.connect()
+        await asyncio.sleep(0)
         await controller.patch("zigbee_a", ZonePatch(brightness=40))
         await idle(controller)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     assert client.published[-1] == ("zigbee2mqtt/group_a/set", ADAPTERS["zigbee_a"].payload(zone))
 
 
@@ -242,7 +285,7 @@ def test_unchanged_strip_state_ends_pending_without_a_command(
         await controller.patch("strip_a", ZonePatch(hue=10))
         await idle(controller)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     assert len(client.published) == 1
     assert zone.pending is False
 
@@ -261,7 +304,7 @@ def test_failed_publish_reports_error_and_forgets_what_was_sent(
         await controller.patch("zigbee_a", ZonePatch(brightness=40))
         await idle(controller)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     assert client.published[-1] == ("zigbee2mqtt/group_a/set", ADAPTERS["zigbee_a"].payload(zone))
     assert zone.error is None
 
@@ -277,7 +320,7 @@ def test_disabled_lamp_is_switched_off_once(live: tuple[Controller, FakeMqtt]) -
         await controller.patch("zigbee_b", ZonePatch(hue=5))
         await idle(controller)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     lamp_2 = [
         payload for topic, payload in client.published if topic == "zigbee2mqtt/zigbee_b_2/set"
     ]
@@ -312,7 +355,7 @@ def test_conf_off_retries_and_can_be_cancelled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     controller, client = live
-    monkeypatch.setattr("app.services.controller.OFF_RETRY_S", 0.02)
+    monkeypatch.setattr("app.services.mqtt_transport.OFF_RETRY_S", 0.02)
     zone = controller.zones["zigbee_b"]
     lamp = zone.devices[0]
     off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
@@ -346,7 +389,7 @@ def test_conf_off_retries_and_can_be_cancelled(
         assert zone.active == [lamp]
         assert zone.error is None
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
 
 
 def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
@@ -367,10 +410,124 @@ def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
         await controller.patch("zigbee_a", ZonePatch(brightness=30))
         await idle(controller)
 
-    asyncio.run(scenario())
+    run_live(live, scenario)
     assert client.published[1][0] == group
     assert group not in [topic for topic, _ in client.published[2:]]
     assert [payload for topic, payload in client.published if topic == lamp_topic] == [
         {"state": "OFF"},
     ]
     assert client.published[-1][1] == {"brightness": 76, "transition": 0}
+
+
+def test_reconnect_retries_pending_off_immediately(live: tuple[Controller, FakeMqtt]) -> None:
+    controller, client = live
+    zone = controller.zones["zigbee_b"]
+    lamp = zone.devices[0]
+    off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
+
+    async def scenario() -> None:
+        client.rc = mqtt.MQTT_ERR_NO_CONN
+        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        await idle(controller)
+        assert client.published.count(off) == 1
+        assert zone.error
+        client.disconnect_event()
+        await asyncio.sleep(0)
+        assert not controller.mqtt_connected
+
+        client.rc = mqtt.MQTT_ERR_SUCCESS
+        client.connect()
+        await asyncio.sleep(0)
+        assert controller.mqtt_connected
+        assert client.published.count(off) == 2
+        assert zone.error is None
+
+    run_live(live, scenario)
+
+
+async def start_commands_waiting_for_shutdown(
+    controller: Controller,
+    client: FakeMqtt,
+) -> list[asyncio.Task[None]]:
+    client.connect()
+    client.report("shm/strip/strip_a/state", {"brightness": 43})
+    client.report("zigbee2mqtt/bridge/state", {"state": "online"})
+    client.report(
+        "zigbee2mqtt/bridge/groups",
+        [
+            {"friendly_name": "group_a", "members": [1, 2, 3, 4, 5]},
+        ],
+    )
+    await asyncio.sleep(0)
+    assert controller.zones["strip_a"].brightness == 43
+    assert client.client.subscribe.call_count == len(controller.zones) + 2
+    await controller.patch("zigbee_a", ZonePatch(power=True))
+    await asyncio.sleep(0)
+    await controller.patch("zigbee_a", ZonePatch(brightness=10))
+    await asyncio.sleep(0)
+    sender = controller.transport._senders["zigbee_a"]
+    assert not sender.done()
+    assert len(client.published) == 1
+
+    client.rc = mqtt.MQTT_ERR_NO_CONN
+    await controller.patch("zigbee_a", ZonePatch(disabled=["zigbee_a_1"]))
+    retry = controller.transport._off_retry
+    assert retry is not None
+    return [sender, retry]
+
+
+def test_lifespan_awaits_schedule_and_transport_and_ignores_late_reports(
+    runtime: Runtime,
+) -> None:
+    client = FakeMqtt()
+    env = runtime.env.model_copy(update={"shm_demo": False})
+    live_runtime = Runtime(env, runtime.setup, runtime.library, mqtt_factory=client.factory)
+    controller = live_runtime.controller
+    controller.transport.window = BroadcastWindow(4, 10)
+    app = create_app(live_runtime)
+    calls: list[str] = []
+
+    async def scenario() -> None:
+        scheduled = asyncio.Event()
+        loop_thread = threading.get_ident()
+        tasks: list[asyncio.Task[None]] = []
+
+        async def run_due(_now: object) -> None:
+            scheduled.set()
+            try:
+                await asyncio.Future[None]()
+            finally:
+                calls.append("schedule stopped")
+
+        def disconnect() -> None:
+            assert threading.get_ident() != loop_thread
+            assert all(task.cancelled() for task in tasks)
+            calls.append("disconnect")
+            client.report("shm/strip/strip_a/state", {"brightness": 99})
+
+        def loop_stop() -> None:
+            assert threading.get_ident() != loop_thread
+            calls.append("loop stopped")
+
+        async def interrupt_lifespan() -> None:
+            async with app.router.lifespan_context(app):
+                await scheduled.wait()
+                tasks.extend(await start_commands_waiting_for_shutdown(controller, client))
+                raise RuntimeError("lifespan interrupted")
+
+        client.client.disconnect.side_effect = disconnect
+        client.client.loop_stop.side_effect = loop_stop
+        with (
+            patch.object(live_runtime.scheduler, "run_due", run_due),
+            pytest.raises(RuntimeError, match="lifespan interrupted"),
+        ):
+            await interrupt_lifespan()
+
+        assert calls == ["schedule stopped", "disconnect", "loop stopped"]
+        assert controller.zones["strip_a"].brightness == 43
+        assert len(client.published) == 2
+        client.report("shm/strip/strip_a/state", {"brightness": 100})
+        await asyncio.sleep(0)
+        assert controller.zones["strip_a"].brightness == 43
+
+    asyncio.run(scenario())

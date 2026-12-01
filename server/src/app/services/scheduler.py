@@ -30,10 +30,12 @@ class Scheduler:
         """Start checking the schedule every 15 s."""
         self._task = asyncio.create_task(self._run())
 
-    def stop(self) -> None:
-        """Stop the schedule loop."""
-        if self._task:
-            self._task.cancel()
+    async def stop(self) -> None:
+        """Cancel the schedule loop and wait for it to finish."""
+        task, self._task = self._task, None
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def run_due(self, now: datetime) -> None:
         """Run the schedule entries due at `now` (server local time)."""

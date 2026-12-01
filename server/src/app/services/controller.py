@@ -1,20 +1,12 @@
 import asyncio
 import json
-import math
-import time
 from typing import Any
 from uuid import uuid4
-
-import paho.mqtt.client as mqtt
-from paho.mqtt.enums import CallbackAPIVersion
-from paho.mqtt.properties import Properties
-from paho.mqtt.reasoncodes import ReasonCode
 
 from app.core.config import Setup
 from app.core.env import EnvSettings
 from app.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError
-from app.core.logs import get_logger
-from app.devices.adapters import Sent, ZigbeeGroupAdapter, build_adapters
+from app.devices.adapters import ZigbeeGroupAdapter, build_adapters
 from app.devices.strip import EFFECTS
 from app.devices.zones import (
     ZonePatch,
@@ -27,24 +19,33 @@ from app.devices.zones import (
     set_disabled,
 )
 from app.services.library import Library
-from app.services.pacing import RESERVE, BroadcastWindow, plan_send
+from app.services.mqtt_transport import (
+    BRIDGE_GROUPS,
+    BRIDGE_STATE,
+    LampOffErrors,
+    MqttCallbacks,
+    MqttFactory,
+    MqttTransport,
+    paho_client,
+)
 
-log = get_logger(__name__)
-
-BRIDGE_STATE = "zigbee2mqtt/bridge/state"
-BRIDGE_GROUPS = "zigbee2mqtt/bridge/groups"
-OFF_RETRY_S = 1
 OFF_ERROR_PREFIX = "CONF OFF "
 
 
 class Controller:
-    """Scene states, their MQTT transport and the panels that watch them."""
+    """Scene state, library, device reports and panel snapshots."""
 
-    def __init__(self, setup: Setup, library: Library, env: EnvSettings) -> None:
+    def __init__(
+        self,
+        setup: Setup,
+        library: Library,
+        env: EnvSettings,
+        *,
+        mqtt_factory: MqttFactory = paho_client,
+    ) -> None:
         self.instance_id = uuid4().hex
         self._sequence = 0
         self.setup = setup
-        self.env = env
         self.zones = initial_zones(setup)
         self.library = library
         for zone_id, devices in self.library.disabled.items():
@@ -59,24 +60,19 @@ class Controller:
         self.mqtt_connected = False
         self.bridge_online = False
         self.group_members: dict[str | None, int] = {}
-        self._mqtt: mqtt.Client | None = None
-        self._pending_off: dict[tuple[str, str], str] = {}
-        self._off_retry: asyncio.Task[None] | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self._off_errors: LampOffErrors = {}
         self._clients: set[asyncio.Queue[str]] = set()
-        # One rate-limited sender per scene (`_send`), the scenes changed since their last
-        # command, what was last sent to each topic, and until when the scene's reports are stale.
-        self._senders: dict[str, asyncio.Task[None]] = {}
-        self._wake: dict[str, asyncio.Event] = {zone_id: asyncio.Event() for zone_id in self.zones}
-        self._sent: dict[str, Sent] = {zone_id: {} for zone_id in self.zones}
-        self._held_until: dict[str, float] = {}
-        # When each scene last sent and last changed, and the coordinator's broadcast table that
-        # every Zigbee group shares.
-        self._last_sent: dict[str, float] = {}
-        self._changed_at: dict[str, float] = {}
-        self.window = BroadcastWindow(
-            ZigbeeGroupAdapter.broadcast_limit,
-            ZigbeeGroupAdapter.broadcast_lifetime,
+        self.transport = MqttTransport(
+            env,
+            self.adapters,
+            MqttCallbacks(
+                state=self.zone,
+                report=self.handle_report,
+                connection=self._set_connected,
+                send_done=self._send_done,
+                off_errors=self._set_off_errors,
+            ),
+            mqtt_factory,
         )
 
     def snapshot(self) -> dict[str, Any]:
@@ -94,90 +90,36 @@ class Controller:
 
     async def start(self) -> None:
         """Connect to MQTT, or mark every scene online in demo mode."""
-        self._loop = asyncio.get_running_loop()
         if self.demo:
             for zone in self.zones.values():
                 zone.online = True
-            return
-        client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="shm-api")
-        if self.env.mqtt_username:
-            client.username_pw_set(self.env.mqtt_username, self.env.mqtt_password)
-        client.on_connect = self._on_connect
-        client.on_disconnect = self._on_disconnect
-        client.on_message = self._on_message
-        client.connect_async(self.env.mqtt_host, self.env.mqtt_port)
-        client.loop_start()
-        self._mqtt = client
+            self.broadcast()
+        else:
+            self.transport.start()
 
     async def stop(self) -> None:
-        """Cancel pending commands and disconnect from MQTT."""
-        for task in tuple(self._senders.values()):
-            task.cancel()
-        if self._off_retry:
-            self._off_retry.cancel()
-            await asyncio.gather(self._off_retry, return_exceptions=True)
-        if self._mqtt:
-            self._mqtt.disconnect()
-            self._mqtt.loop_stop()
-
-    # MQTT callbacks run on paho's thread and hand over to the event loop.
-
-    def _on_connect(
-        self,
-        client: mqtt.Client,
-        _userdata: object,
-        _flags: mqtt.ConnectFlags,
-        reason: ReasonCode,
-        _properties: Properties | None,
-    ) -> None:
-        if reason.is_failure:
-            log.warning("MQTT connection refused: %s", reason)
-            return
-        for topic in self.report_topics:
-            client.subscribe(topic)
-        client.subscribe(BRIDGE_STATE)
-        client.subscribe(BRIDGE_GROUPS)
-        if self._loop is None:
-            raise RuntimeError("MQTT connected before the controller started")
-        self._loop.call_soon_threadsafe(self._set_connected, True)  # noqa: FBT003 - callback args
-
-    def _on_disconnect(
-        self,
-        _client: mqtt.Client,
-        _userdata: object,
-        _flags: mqtt.DisconnectFlags,
-        _reason: ReasonCode,
-        _properties: Properties | None,
-    ) -> None:
-        if self._loop:
-            self._loop.call_soon_threadsafe(self._set_connected, False)  # noqa: FBT003
+        """Await MQTT shutdown."""
+        await self.transport.stop()
 
     def _set_connected(self, connected: bool) -> None:
         self.mqtt_connected = connected
-        # The devices may have changed meanwhile: the next command of every scene is complete.
-        for sent in self._sent.values():
-            sent.clear()
         if not connected:
             self.bridge_online = False
             for zone in self.zones.values():
                 zone.online = False
-        if connected:
-            self._publish_pending_off()
         self.broadcast()
 
-    def _on_message(
-        self,
-        _client: mqtt.Client,
-        _userdata: object,
-        message: mqtt.MQTTMessage,
-    ) -> None:
-        try:
-            report = json.loads(message.payload)
-        except UnicodeDecodeError, json.JSONDecodeError:
-            log.warning("Invalid MQTT payload on %s", message.topic)
-            return
-        if self._loop:
-            self._loop.call_soon_threadsafe(self.handle_report, message.topic, report)
+    def _send_done(self, zone_id: str, error: str | None) -> None:
+        state = self.zones[zone_id]
+        if error is not None:
+            state.error = error
+        if state.pending or error is not None:
+            state.pending = False
+            self.broadcast()
+
+    def _set_off_errors(self, errors: LampOffErrors) -> None:
+        self._off_errors = errors
+        self.broadcast()
 
     def handle_report(self, topic: str, report: object) -> None:
         """Apply a Zigbee2MQTT bridge message or a scene's state report."""
@@ -217,15 +159,11 @@ class Controller:
             # through OFF (all members off) while the mask changes; it is not the scene's power.
             keep_power = isinstance(adapter, ZigbeeGroupAdapter) and adapter.per_lamp(state)
             power = state.power
-            apply_report(state, report, values=not self._held(zone_id))
+            apply_report(state, report, values=not self.transport.held(zone_id))
             if keep_power:
                 state.power = power
             if group:
                 self._update_group_status()
-
-    def _held(self, zone_id: str) -> bool:
-        """Whether the scene's commands are on their way, so its reports may be stale."""
-        return zone_id in self._senders or time.monotonic() < self._held_until.get(zone_id, 0)
 
     def _update_group_status(self) -> None:
         for zone_id, adapter in self.adapters.items():
@@ -258,13 +196,11 @@ class Controller:
             set_disabled(state, disabled)
         apply_patch(state, changes)
         if not self.demo and "disabled" in patch.model_fields_set:
-            self._disable_lamps(zone_id, newly_disabled)
+            self.transport.disable_lamps(zone_id, newly_disabled)
         if self.demo:
             state.pending = False
         else:
-            self._changed_at[zone_id] = time.monotonic()
-            self._wake[zone_id].set()
-            self._start_sender(zone_id)
+            self.transport.changed(zone_id)
         self.broadcast()
         return state
 
@@ -302,191 +238,14 @@ class Controller:
         if patch.effect is not None and patch.effect not in EFFECTS:
             raise InvalidInputError("Unknown effect")
 
-    def _disable_lamps(self, zone_id: str, newly_disabled: list[str]) -> None:
-        """Queue an addressed OFF only after the disabling change has been saved."""
-        disabled = self.zones[zone_id].disabled
-        for key in tuple(self._pending_off):
-            if key[0] == zone_id and key[1] not in disabled:
-                del self._pending_off[key]
-        if newly_disabled:
-            self._sent[zone_id].pop(self.adapters[zone_id].topic, None)
-        for device in newly_disabled:
-            key = (zone_id, device)
-            self._pending_off[key] = "MQTT broker is unavailable"
-            self._publish_off(key)
-        if self._pending_off and self._off_retry is None:
-            self._off_retry = asyncio.create_task(self._retry_off())
-
-    def _publish_off(self, key: tuple[str, str]) -> None:
-        zone_id, device = key
-        if not self._mqtt or not self.mqtt_connected:
-            return
-        topic = f"zigbee2mqtt/{device}/set"
-        adapter = self.adapters[zone_id]
-        payload = {"state": "OFF"}
-        result = self._mqtt.publish(
-            topic,
-            json.dumps(payload),
-            qos=adapter.qos,
-            retain=adapter.retain,
-        )
-        if result.rc == mqtt.MQTT_ERR_SUCCESS:
-            del self._pending_off[key]
-            self._sent[zone_id][topic] = payload
-        else:
-            self._pending_off[key] = mqtt.error_string(result.rc)
-
-    def _publish_pending_off(self) -> None:
-        for key in tuple(self._pending_off):
-            self._publish_off(key)
-
-    async def _retry_off(self) -> None:
-        try:
-            while self._pending_off:
-                await asyncio.sleep(OFF_RETRY_S)
-                if self.mqtt_connected and self._pending_off:
-                    before = self._pending_off.copy()
-                    self._publish_pending_off()
-                    if self._pending_off != before:
-                        self.broadcast()
-        finally:
-            self._off_retry = None
-
     def _show_off_errors(self) -> None:
-        for (zone_id, device), error in self._pending_off.items():
+        for (zone_id, device), error in self._off_errors.items():
             state = self.zones[zone_id]
             message = f"{device}: {error}"
             if state.error and state.error.startswith(OFF_ERROR_PREFIX):
                 state.error += f"; {message}"
             else:
                 state.error = f"{OFF_ERROR_PREFIX}{message}"
-
-    def _start_sender(self, zone_id: str) -> None:
-        if zone_id not in self._senders:
-            self._senders[zone_id] = asyncio.create_task(self._run_sender(zone_id))
-
-    async def _run_sender(self, zone_id: str) -> None:
-        try:
-            await self._send(zone_id)
-        finally:
-            del self._senders[zone_id]
-
-    async def _send(self, zone_id: str) -> None:
-        """Send the scene's changes, paced by `plan_send`; the latest state always goes out last.
-
-        Changes made while a command waits only wake the sender. Each paced change fades over the
-        gap since the previous one, so the lamps move smoothly between sparse commands. Once the
-        scene is idle for the adapter's settle delay, the adapter's settle commands of the burst
-        go out (Zigbee: the final brightness through Zigbee2MQTT, see `level_command`).
-        """
-        adapter = self.adapters[zone_id]
-        state = self.zones[zone_id]
-        wake = self._wake[zone_id]
-        burst: list[tuple[str, dict[str, Any]]] = []
-        sent_any = False
-        while True:
-            if wake.is_set():
-                commands = await self._change(zone_id)
-                burst += commands
-            else:
-                commands = adapter.settle(self._settle_burst(state, adapter.topic, burst))
-                if not commands:
-                    break
-                cost = adapter.broadcasts(commands)
-                if not await self._idle(zone_id, adapter.settle_delay, cost):
-                    continue
-                burst = []
-            if not commands:
-                continue
-            if not self._publish(zone_id, commands):
-                self.broadcast()
-                return
-            sent_any = True
-            now = time.monotonic()
-            self.window.add(adapter.broadcasts(commands), now)
-            self._last_sent[zone_id] = now
-            self._held_until[zone_id] = now + adapter.hold
-        # Unconfirmed commands, or nothing to send: no report will end the pending state.
-        if state.pending and not (sent_any and adapter.reports):
-            state.pending = False
-            self.broadcast()
-
-    @staticmethod
-    def _settle_burst(
-        state: ZoneState,
-        group_topic: str,
-        burst: list[tuple[str, dict[str, Any]]],
-    ) -> list[tuple[str, dict[str, Any]]]:
-        if not state.disabled:
-            return burst
-        excluded = {group_topic, *(f"zigbee2mqtt/{device}/set" for device in state.disabled)}
-        return [(topic, payload) for topic, payload in burst if topic not in excluded]
-
-    async def _change(self, zone_id: str) -> list[tuple[str, dict[str, Any]]]:
-        """Wait until the scene's latest change may go out, then return its commands."""
-        adapter = self.adapters[zone_id]
-        state = self.zones[zone_id]
-        while True:
-            now = time.monotonic()
-            last = self._last_sent.get(zone_id, -math.inf)
-            preview = adapter.commands(state, dict(self._sent[zone_id]))
-            plan = plan_send(
-                self.window,
-                now,
-                cost=adapter.broadcasts(preview),
-                last_sent=last,
-                interval=adapter.interval,
-                quiet_at=self._changed_at.get(zone_id, now) + adapter.quiet,
-            )
-            if plan.delay <= 0:
-                break
-            await asyncio.sleep(plan.delay)
-        self._wake[zone_id].clear()
-        gap = now - last
-        cap = adapter.interval if plan.final else adapter.max_transition
-        transition = 0.0 if gap > adapter.max_transition else min(gap, cap)
-        return adapter.commands(state, self._sent[zone_id], transition)
-
-    async def _idle(self, zone_id: str, delay: float, cost: int) -> bool:
-        """Wait `delay` seconds, then for room for `cost` broadcasts beside the reserve.
-
-        Return False as soon as the scene changes: its new change goes first.
-        """
-        wake = self._wake[zone_id]
-        try:
-            await asyncio.wait_for(wake.wait(), delay)
-        except TimeoutError:
-            pass
-        else:
-            return False
-        while self.window.free(now := time.monotonic()) - RESERVE < cost:
-            expiry = self.window.next_expiry(now)
-            try:
-                await asyncio.wait_for(wake.wait(), (expiry or now) - now)
-            except TimeoutError:
-                continue
-            return False
-        return True
-
-    def _publish(self, zone_id: str, commands: list[tuple[str, dict[str, Any]]]) -> bool:
-        adapter = self.adapters[zone_id]
-        state = self.zones[zone_id]
-        if self._mqtt is None:
-            raise RuntimeError("MQTT client is not started")
-        for topic, payload in commands:
-            result = self._mqtt.publish(
-                topic,
-                json.dumps(payload),
-                qos=adapter.qos,
-                retain=adapter.retain,
-            )
-            if result.rc != mqtt.MQTT_ERR_SUCCESS:
-                state.error = mqtt.error_string(result.rc)
-                state.pending = False
-                # What reached the devices is unknown: the next command is complete.
-                self._sent[zone_id].clear()
-                return False
-        return True
 
     # Presets and schedule
 

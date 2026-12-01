@@ -31,7 +31,8 @@ in `api` and `main`.
 | `api/schedule/` | TIME schedule entries |
 | `api/ws/` | `/api/ws` state stream |
 | `runtime.py` | `Runtime`: env, setup, library, controller and scheduler of one app |
-| `services/controller.py` | `Controller`: scene states, MQTT client, reports, broadcast to panels |
+| `services/controller.py` | `Controller`, scene state, library, device reports and panel snapshots |
+| `services/mqtt_transport.py` | `MqttTransport`, Paho callbacks, sending, Zigbee pacing and OFF retries |
 | `services/library.py` | presets, schedule and disabled devices in `library.json`; `due_entries` |
 | `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` |
 | `services/pacing.py` | Zigbee broadcast window and `plan_send`: when a scene's next command may go out |
