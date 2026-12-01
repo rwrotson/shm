@@ -7,7 +7,7 @@ services:
       - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt_data:/mosquitto/data
     ports:
-      - "${LAN_BIND_IP}:1883:1883"
+      - "${LAN_BIND_IP:?Set LAN_BIND_IP to the host LAN IP or 127.0.0.1}:1883:1883"
 
   zigbee2mqtt:
     image: ghcr.io/koenkk/zigbee2mqtt:2
@@ -19,7 +19,7 @@ services:
     devices:
       - "${ZIGBEE_SERIAL_PORT}:/dev/ttyZigbee"
     ports:
-      - "${LAN_BIND_IP}:8080:8080"
+      - "${LAN_BIND_IP:?Set LAN_BIND_IP to the host LAN IP or 127.0.0.1}:8080:8080"
 
   api:
     build:
@@ -49,7 +49,7 @@ services:
     depends_on:
       - api
     ports:
-      - "${LAN_BIND_IP}:8088:80"
+      - "${LAN_BIND_IP:?Set LAN_BIND_IP to the host LAN IP or 127.0.0.1}:8088:80"
 
 volumes:
   mqtt_data:
