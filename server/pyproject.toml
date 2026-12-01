@@ -153,9 +153,9 @@ disallow_incomplete_defs = false
 check_untyped_defs = true
 
 [tool.poe.tasks]
-fmt = "ruff format src tests"
-fmt-check = "ruff format --check src tests"
-lint = "ruff check src tests"
+fmt = "ruff format src tests scripts"
+fmt-check = "ruff format --check src tests scripts"
+lint = "ruff check src tests scripts"
 lint-imports = "lint-imports"
 typecheck = "mypy"
 test = "pytest"

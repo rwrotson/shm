@@ -168,23 +168,31 @@ WLED уже предоставляет собственный веб-интер�
 - [`client/`](client/README.md) — панель на TypeScript с Vite и pnpm.
 - [`AGENTS.md`](AGENTS.md) — указатель на руководства по разработке, стилям и оборудованию.
 
-Для локальной проверки кода без оборудования (нужны [uv](https://docs.astral.sh/uv/) и [mise](https://mise.jdx.dev/) для Node и pnpm):
+Запускайте команды локальной проверки из корня репозитория. Для Node и pnpm нужен [mise](https://mise.jdx.dev/), для Python — [uv](https://docs.astral.sh/uv/).
 
 ```sh
-cd server && uv sync --all-groups && uv run poe check   # формат, ruff, import-linter, mypy, pytest + покрытие
-cd client && mise install && mise exec -- pnpm install
-mise exec -- pnpm check                                  # Prettier, tsc, ESLint, Stylelint, knip, Vitest
-mise exec -- pnpm check:full                             # то же + Playwright (нужен Chrome), включая снимки
+uv sync --directory server --all-groups --locked
+uv run --directory server poe check                      # формат, ruff, import-linter, mypy, pytest + покрытие
+(cd client && mise install && mise exec -- pnpm install)
+(cd client && mise exec -- pnpm check)                   # Prettier, tsc, ESLint, Stylelint, knip, Vitest
+(cd client && mise exec -- pnpm check:full)              # то же + Playwright (нужен Chrome), включая снимки
 ```
 
-`test:snapshot` (`pnpm test:snapshot`) сравнивает хэши 128 состояний панели (4 ширины × 2 масштаба × 16 состояний) с `client/tests/e2e/snapshots.json`; после намеренного изменения вида они записываются заново командой `SNAPSHOT_UPDATE=1 pnpm test:snapshot`, а `SNAPSHOT_DUMP=<папка>` сохраняет полные дампы для сравнения. Хэши привязаны к версии Chrome (сейчас 157): с другой версией тест пропускается.
+`(cd client && mise exec -- pnpm test:snapshot)` сравнивает хэши 128 состояний панели (4 ширины × 2 масштаба × 16 состояний) с `client/tests/e2e/snapshots.json`; после намеренного изменения вида они записываются заново командой `(cd client && SNAPSHOT_UPDATE=1 mise exec -- pnpm test:snapshot)`, а `SNAPSHOT_DUMP=<папка>` сохраняет полные дампы для сравнения. Хэши привязаны к версии Chrome (сейчас 157): с другой версией тест пропускается.
 
-Локальный просмотр панели без Docker и оборудования: API в деморежиме и собранная панель на порту 8765, Vite с горячей перезагрузкой на 8766 (проксирует `/api` и WebSocket на 8765):
+Для локального просмотра без Docker и оборудования соберите панель и запустите API в деморежиме из корня репозитория. API отдаёт собранную панель на порту 8765.
 
 ```sh
-cd client && mise exec -- pnpm build        # один раз, для порта 8765
-cd server && uv sync && uv run poe dev      # http://127.0.0.1:8765/; --port, --config tests/fixtures/setup.toml
-cd client && mise exec -- pnpm dev          # http://127.0.0.1:8766/
+(cd client && mise exec -- pnpm build)
+uv run --directory server poe dev           # http://127.0.0.1:8765/
+```
+
+Для другого порта или тестового конфига передайте параметры скрипту, например `uv run --directory server python scripts/dev_server.py --port 9000 --config tests/fixtures/setup.toml`.
+
+Для горячей перезагрузки запустите Vite в отдельном терминале из корня репозитория. Он проксирует `/api` и WebSocket на порт 8765.
+
+```sh
+(cd client && mise exec -- pnpm dev)        # http://127.0.0.1:8766/
 ```
 
 Для диагностики сервера:
