@@ -2,6 +2,8 @@
 // they were added, synchronously.
 import type { SceneEdits, SceneId, ScenePatch, SetupConfig } from '../core/types.ts';
 
+export type MutationTarget = { readonly instance: string | null };
+
 export type PanelEvents = {
   // The setup config arrived or changed.
   setup: SetupConfig;
@@ -10,7 +12,8 @@ export type PanelEvents = {
   // A scene or its card's UI state changed: draw it again.
   scene: SceneId;
   // A scene was changed here: the change to send.
-  patch: { id: SceneId; edits: SceneEdits };
+  patch: { id: SceneId; edits: SceneEdits; target: MutationTarget };
+  mutationTargetLost: undefined;
   release: undefined;
   // A command finished: a PATCH (`patch`) or a library request (`verb`, `body`).
   sent: {

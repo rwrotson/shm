@@ -2,10 +2,10 @@
 import type { SceneId } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit } from '../state/events.ts';
-import { store } from '../state/store.ts';
-import { command, errorMessage } from './http.ts';
+import { scenes, store } from '../state/store.ts';
+import { command, errorMessage, isInstanceConflict } from './http.ts';
 import { runSceneCommand } from './patch-queue.ts';
-import { load } from './sync.ts';
+import { load, rejectMutationTarget } from './sync.ts';
 
 export async function request(
   id: SceneId,
@@ -15,17 +15,22 @@ export async function request(
   text: string,
   options?: { ordered: true },
 ): Promise<boolean> {
-  const setup = store.setup;
-  async function send(): Promise<boolean> {
-    if (store.setup !== setup) return false;
+  const target = store.mutationTarget;
+  if (!target || !scenes.has(id)) return false;
+  let reload: Promise<void> | undefined;
+  const send = async (): Promise<boolean> => {
+    if (store.mutationTarget !== target) return false;
     const started = performance.now();
     let message: string | null = null;
+    let conflict = false;
     try {
-      await command(`/api/zones/${id}${path}`, method, body);
+      await command(`/api/zones/${id}${path}`, method, body, target.instance);
     } catch (error) {
       message = errorMessage(error);
+      conflict = isInstanceConflict(error);
     }
-    if (store.setup !== setup) return false;
+    if (store.mutationTarget !== target) return false;
+    if (conflict) rejectMutationTarget(target);
     emit('sent', {
       id,
       verb: method,
@@ -35,11 +40,10 @@ export async function request(
       error: message,
     });
     if (message !== null) notify(message);
+    reload = load();
     return message === null;
-  }
-  try {
-    return await (options?.ordered ? runSceneCommand(id, send) : send());
-  } finally {
-    if (store.setup === setup) await load();
-  }
+  };
+  const succeeded = await (options?.ordered ? runSceneCommand(id, send) : send());
+  await reload;
+  return succeeded && store.mutationTarget === target;
 }

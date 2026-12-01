@@ -477,7 +477,9 @@ export interface operations {
   patch_zone_api_zones__zone_id__patch: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
       path: {
         zone_id: string;
       };
@@ -499,6 +501,18 @@ export interface operations {
           'application/json': components['schemas']['SceneState'];
         };
       };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -513,7 +527,9 @@ export interface operations {
   save_preset_api_zones__zone_id__presets__slot__put: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
       path: {
         zone_id: string;
         slot: number;
@@ -535,6 +551,18 @@ export interface operations {
           'application/json': components['schemas']['PresetResponse'];
         };
       };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -549,7 +577,9 @@ export interface operations {
   clear_preset_api_zones__zone_id__presets__slot__delete: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
       path: {
         zone_id: string;
         slot: number;
@@ -565,6 +595,18 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -579,7 +621,9 @@ export interface operations {
   load_preset_api_zones__zone_id__presets__slot__load_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
       path: {
         zone_id: string;
         slot: number;
@@ -597,6 +641,18 @@ export interface operations {
           'application/json': components['schemas']['SceneState'];
         };
       };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -611,7 +667,9 @@ export interface operations {
   add_entry_api_zones__zone_id__schedule_post: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
       path: {
         zone_id: string;
       };
@@ -630,6 +688,18 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ScheduleEntry'];
+        };
+      };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
         };
       };
       /** @description Validation Error */
@@ -646,7 +716,9 @@ export interface operations {
   update_entry_api_zones__zone_id__schedule__entry_id__put: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
       path: {
         zone_id: string;
         entry_id: string;
@@ -668,6 +740,18 @@ export interface operations {
           'application/json': components['schemas']['ScheduleEntry'];
         };
       };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -682,7 +766,9 @@ export interface operations {
   remove_entry_api_zones__zone_id__schedule__entry_id__delete: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
       path: {
         zone_id: string;
         entry_id: string;
@@ -697,6 +783,18 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
       };
       /** @description Validation Error */
       422: {

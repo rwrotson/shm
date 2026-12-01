@@ -12,7 +12,7 @@ async function setup() {
   vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
   const { startPatchQueue } = await import('../../../src/net/patch-queue.ts');
   const { request } = await import('../../../src/net/library.ts');
-  const { load } = await import('../../../src/net/sync.ts');
+  const { applyState, load } = await import('../../../src/net/sync.ts');
   const { changeScene, store } = await import('../../../src/state/store.ts');
   const { on } = await import('../../../src/state/events.ts');
   const scene: SceneState = {
@@ -40,15 +40,20 @@ async function setup() {
   const firstPatch = Promise.withResolvers<void>();
   const presetCommand = Promise.withResolvers<void>();
   const calls: [method: string, value: number][] = [];
+  let current = scene;
+  let instance = 'demo';
+  let configReply: Promise<Response> | undefined;
+  const snapshot = (): StateMessage => ({
+    zones: { a: current },
+    mqtt_connected: true,
+    sync: { instance_id: instance, sequence: current.revision },
+  });
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit): Promise<Response> => {
-    if (url === '/api/config') return Response.json(config);
-    if (url === '/api/state') {
-      return Response.json({
-        zones: { a: scene },
-        mqtt_connected: true,
-        sync: { instance_id: 'demo', sequence: scene.revision },
-      } satisfies StateMessage);
-    }
+    if (url === '/api/config') return configReply ?? Response.json(config);
+    if (url === '/api/state') return Response.json(snapshot());
+    const scene = current;
+    const target = new Headers(init?.headers).get('X-SHM-Instance-ID');
+    expect(target).toBe(instance);
     if (init?.method === 'PATCH') {
       if (typeof init.body !== 'string') throw new Error('Expected a JSON body');
       const { brightness } = JSON.parse(init.body) as { brightness: number };
@@ -77,12 +82,48 @@ async function setup() {
     presetCommand,
     saved: () => saved,
     sent,
+    restart(this: void, configResponse: Promise<Response>) {
+      instance = 'restarted';
+      current = { ...scene, brightness: 70, revision: 0 };
+      configReply = configResponse;
+      applyState(snapshot());
+    },
   };
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it('cancels old PATCH and SAVE batches and gates input until same-setup config matches', async () => {
+  const { request, changeScene, store, calls, firstPatch, sent, restart } = await setup();
+  const originalSetup = store.setup;
+  changeScene('a', { brightness: 31 });
+  changeScene('a', { brightness: 32 });
+  const save = request('a', 'PUT', '/presets/1', {}, 'slot 1', { ordered: true });
+
+  const configReply = Promise.withResolvers<Response>();
+  restart(configReply.promise);
+  await expect(save).resolves.toBe(false);
+  changeScene('a', { brightness: 33 });
+  await expect(request('a', 'POST', '/schedule', {}, 'TIME edit')).resolves.toBe(false);
+  expect(store.states?.a.brightness).toBe(32);
+  expect(calls).toEqual([['PATCH', 31]]);
+
+  configReply.resolve(Response.json(config, { headers: { 'X-SHM-Instance-ID': 'restarted' } }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(store.setup).toBe(originalSetup);
+  expect(store.states?.a.brightness).toBe(70);
+  changeScene('a', { brightness: 71 });
+  firstPatch.resolve();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(calls).toEqual([
+    ['PATCH', 31],
+    ['PATCH', 71],
+  ]);
+  expect(store.states?.a.brightness).toBe(71);
+  expect(sent).toHaveBeenCalledTimes(1);
 });
 
 it('logs a failed LOAD and releases later edits', async () => {

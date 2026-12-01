@@ -18,7 +18,7 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.type !== 'range') return;
     const { scene, field } = input.dataset;
-    if (scene && field && !input.closest('.screen-time'))
+    if (store.mutationTarget && scene && field && !input.closest('.screen-time'))
       heldFields.add(`${scene}:${faderField(field)}`);
   });
   window.addEventListener('pointerup', releaseFaders);

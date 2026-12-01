@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test as base, type Locator, type WebSocketRoute } from '@playwright/test';
 
-import type { SetupConfig } from '../../src/core/types.ts';
+import type { SetupConfig, StateMessage } from '../../src/core/types.ts';
 
 const serverRoot = fileURLToPath(new URL('../../../server/', import.meta.url));
 const fixture = 'tests/fixtures/setup.toml';
@@ -185,6 +185,82 @@ test('API restarts preserve the same layout and rebuild it when scenes change', 
     releaseConfig.resolve();
   }
 });
+
+for (const method of ['PATCH', 'PUT']) {
+  test(`a stale ${method} reaching an unseen restart gets 409 without replay`, async ({
+    page,
+    request,
+    demo,
+  }) => {
+    const stateUrl = new URL('/api/state', demo.url).href;
+    const original = (await (await request.get(stateUrl)).json()) as StateMessage;
+    const initialInstance = original.sync?.instance_id;
+    // Keep an old socket snapshot active while HTTP moves to the new API.
+    await page.routeWebSocket('**/api/ws', (socket) => socket.send(JSON.stringify(original)));
+    await page.goto(demo.url);
+    const card = page.locator('.scene-card[data-scene="strip_a"]');
+    await expect(card).toBeVisible();
+    const brightness = card.locator('input[data-field="brightness"]');
+    const initialBrightness = await brightness.inputValue();
+    const path = method === 'PATCH' ? '/api/zones/strip_a' : '/api/zones/strip_a/presets/1';
+    const mutationStarted = Promise.withResolvers<string | undefined>();
+    const releaseMutation = Promise.withResolvers<void>();
+    let attempts = 0;
+    await page.route(`**${path}`, async (route) => {
+      attempts += 1;
+      mutationStarted.resolve(
+        (await route.request().headerValue('X-SHM-Instance-ID')) ?? undefined,
+      );
+      await releaseMutation.promise;
+      await route.continue();
+    });
+    const submit = async (): Promise<void> => {
+      if (method === 'PATCH') {
+        await setBrightness(brightness, '102');
+      } else {
+        await card.locator('button[data-screen="save"]').click();
+        await card.locator('[data-action="save"][data-slot="1"]').click();
+      }
+    };
+    try {
+      await submit();
+      expect(await mutationStarted.promise).toBe(initialInstance);
+      await demo.restart();
+      const marker = await request.patch(new URL('/api/zones/strip_b', demo.url).href, {
+        data: { power: true },
+      });
+      expect(marker.ok()).toBe(true);
+      const conflict = page.waitForResponse(`**${path}`);
+      const refreshed = page.waitForResponse('**/api/config');
+      releaseMutation.resolve();
+      const response = await conflict;
+      expect(response.status()).toBe(409);
+      expect(await response.headerValue('X-SHM-Instance-ID')).not.toBe(initialInstance);
+      expect((await refreshed).ok()).toBe(true);
+      const current = (await (await request.get(stateUrl)).json()) as StateMessage;
+      expect(current.zones.strip_a).toEqual(original.zones.strip_a);
+      expect(current.library).toEqual(original.library);
+      expect(attempts).toBe(1);
+      await expect(page.locator('#toast')).toContainText('The light server restarted.');
+      await expect(page.locator('button.power[data-scene="strip_b"]')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      if (method === 'PATCH') await expect(brightness).toHaveValue(initialBrightness);
+      const updated = page.waitForResponse(`**${path}`);
+      await submit();
+      const fresh = await updated;
+      expect(fresh.ok()).toBe(true);
+      expect(await fresh.request().headerValue('X-SHM-Instance-ID')).toBe(
+        current.sync?.instance_id,
+      );
+      expect(attempts).toBe(2);
+    } finally {
+      releaseMutation.resolve();
+    }
+  });
+}
 
 test('two panels synchronize changes and recover after a WebSocket disconnect', async ({
   context,

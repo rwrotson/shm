@@ -13,7 +13,7 @@ import {
   type SetupConfig,
 } from '../core/types.ts';
 import { requireUniqueShortcuts, type ShortcutSpec } from '../ui/shortcut.ts';
-import { emit } from './events.ts';
+import { emit, type MutationTarget } from './events.ts';
 
 export type ScreenName = 'ctrl' | 'save' | 'load' | 'conf' | 'time';
 // A pending second press: overwrite or delete a slot.
@@ -50,6 +50,7 @@ export const store = {
   ids: [] as SceneId[],
   states: null as Record<SceneId, SceneState> | null,
   serverStates: null as Record<SceneId, SceneState> | null,
+  mutationTarget: null as MutationTarget | null,
   library: EMPTY_LIBRARY,
   selectedSceneId: null as SceneId | null,
   brokerOnline: false,
@@ -112,6 +113,7 @@ export function cardState(id: SceneId): CardState {
 export function applySetupConfig(config: SetupConfig): void {
   store.states = null;
   store.serverStates = null;
+  store.mutationTarget = null;
   store.selectedSceneId = null;
   for (const card of cards.values()) clearTimeout(card.armTimer);
   cards.clear();
@@ -152,7 +154,8 @@ export function visibleScene(id: SceneId): SceneState {
 
 // A change made here: shown at once and sent to the light server.
 export function changeScene(id: SceneId, patch: ScenePatch): void {
-  if (!store.states) return;
+  const target = store.mutationTarget;
+  if (!target || !store.states || !scenes.has(id)) return;
   const edits: SceneEdits = {};
   const changedAt = Date.now();
   version += 1;
@@ -162,7 +165,7 @@ export function changeScene(id: SceneId, patch: ScenePatch): void {
   localEdits.set(id, { ...localEdits.get(id), ...edits });
   store.states[id] = visibleScene(id);
   emit('scene', id);
-  emit('patch', { id, edits });
+  emit('patch', { id, edits, target });
 }
 
 // Only the card's UI state changed (a fader position): drawn, not sent.

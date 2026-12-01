@@ -2,7 +2,7 @@
 // over the latest snapshot until the server revision and the fader's protection allow reconciliation.
 import type { SceneEdits, SceneId, SetupConfig, StateMessage } from '../core/types.ts';
 import { EMPTY_LIBRARY } from '../core/types.ts';
-import { emit, on } from '../state/events.ts';
+import { emit, on, type MutationTarget } from '../state/events.ts';
 import {
   applySetupConfig,
   fields,
@@ -30,10 +30,27 @@ let configRequest: { generation: number; done: Promise<void> } | undefined;
 let configRetry: ReturnType<typeof setTimeout> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-export const instance = (): string | null => latest?.sync?.instance_id ?? null;
+const instance = (): string | null => latest?.sync?.instance_id ?? null;
 
 export function socketClosed(): void {
   socketHasSnapshot = false;
+}
+
+function invalidateMutationTarget(): void {
+  store.mutationTarget = null;
+  localEdits.clear();
+  heldFields.clear();
+  releasedFields.clear();
+  clearTimeout(timer);
+  emit('mutationTargetLost', undefined);
+}
+
+export function rejectMutationTarget(target: MutationTarget): void {
+  if (store.mutationTarget !== target || !target.instance) return;
+  // The write reached another instance, even if the old socket is still open.
+  retired.add(target.instance);
+  socketHasSnapshot = false;
+  invalidateMutationTarget();
 }
 
 type ReadOrder = { request: number; frames: number; generation: number };
@@ -69,12 +86,7 @@ export function applyState(message: StateMessage, read?: ReadOrder): void {
   const instanceChanged = latest !== undefined && incoming !== previous;
   if (instanceChanged) {
     if (previous) retired.add(previous);
-    for (const edits of localEdits.values()) {
-      for (const field of fields) {
-        const ack = edits[field]?.ack;
-        if (ack && ack.instance !== incoming) delete edits[field];
-      }
-    }
+    invalidateMutationTarget();
   }
   if (
     instanceChanged ||
@@ -169,11 +181,12 @@ function renderSnapshot(message: StateMessage): void {
     text: store.brokerOnline ? 'CONNECTED' : 'DISCONNECTED',
     connected: store.brokerOnline,
   });
+  store.mutationTarget ??= { instance: message.sync?.instance_id ?? null };
   reconcile();
 }
 
 function reconcile(): void {
-  if (!store.serverStates || configGeneration !== generation) return;
+  if (!store.serverStates || !store.mutationTarget) return;
   const now = Date.now();
   clearTimeout(timer);
   let next = Infinity;

@@ -7,26 +7,28 @@ type PatchBody = Patch['requestBody']['content']['application/json'];
 type PatchResponse = Patch['responses'][200]['content']['application/json'];
 
 const HTTP_TIMEOUT_MS = 3000;
+const INSTANCE_HEADER = 'X-SHM-Instance-ID';
 
 class RequestError extends Error {
   constructor(
     readonly kind: 'timeout' | 'network' | 'http',
     message: string,
+    readonly status?: number,
   ) {
     super(message);
   }
 }
 
-export async function patchScene(id: string, patch: ScenePatch) {
+export async function patchScene(id: string, patch: ScenePatch, instance?: string | null) {
   const body: PatchBody = patch;
-  const { headers, text } = await command(`/api/zones/${id}`, 'PATCH', body);
+  const { headers, text } = await command(`/api/zones/${id}`, 'PATCH', body, instance);
   const scene = parseJson<PatchResponse>(text);
-  return { instance: headers.get('X-SHM-Instance-ID'), revision: scene.revision };
+  return { instance: headers.get(INSTANCE_HEADER), revision: scene.revision };
 }
 
 export async function readConfig() {
   const { headers, text } = await fetchBody('/api/config', { cache: 'no-store' });
-  return { config: parseJson<SetupConfig>(text), instance: headers.get('X-SHM-Instance-ID') };
+  return { config: parseJson<SetupConfig>(text), instance: headers.get(INSTANCE_HEADER) };
 }
 
 export function readState(): Promise<StateMessage> {
@@ -36,16 +38,21 @@ export function readState(): Promise<StateMessage> {
 export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Command failed';
 
-export function command(url: string, method: string, body: unknown) {
+export const isInstanceConflict = (error: unknown): boolean =>
+  error instanceof RequestError && error.status === 409;
+
+export function command(url: string, method: string, body: unknown, instance?: string | null) {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (instance !== undefined && instance !== null) headers.set(INSTANCE_HEADER, instance);
   return fetchBody(url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const { text } = await fetchBody(url);
+  const { text } = await fetchBody(url, { cache: 'no-store' });
   return parseJson<T>(text);
 }
 
@@ -89,7 +96,11 @@ async function fetchBody(url: string, options?: RequestInit) {
     clearTimeout(timer);
   }
   if (!response.ok) {
-    throw new RequestError('http', failureDetail(text) ?? `Request failed (${response.status})`);
+    throw new RequestError(
+      'http',
+      failureDetail(text) ?? `Request failed (${response.status})`,
+      response.status,
+    );
   }
   return { headers: response.headers, text };
 }

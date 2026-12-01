@@ -228,9 +228,11 @@ describe('snapshot reconciliation', () => {
     applyState(versioned(20, 1, 'next'));
     await vi.advanceTimersByTimeAsync(0);
     expect(store.states?.a.brightness).toBe(10);
+    expect(store.mutationTarget).toBeNull();
     await vi.advanceTimersByTimeAsync(1500);
     expect(store.states?.a.brightness).toBe(30);
     expect(store.setup).toBe(config);
+    expect(store.mutationTarget?.instance).toBe('next');
   });
 });
 

@@ -15,6 +15,7 @@ uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`
 - `devices/zones.py` builds zone states from the setup (`initial_zones(setup)`); `devices/adapters.py` builds the transport adapters (`build_adapters(setup)`). Adapters declare their topics, state topic, effects support, QoS, retain and sending properties (`interval`, `hold`, `reports`, `settle_delay`, `quiet`, `max_transition`).
 - WebSocket subscribers each queue one latest snapshot. PATCH and device senders enqueue updates without waiting for browsers; the connection closes if sending takes more than five seconds.
 - HTTP state and WebSocket snapshots carry the same `sync` object. The instance ID is unique to the controller, and the sequence advances on every state publication, even without subscribers. Config and PATCH responses carry the instance ID in `X-SHM-Instance-ID` so clients can match setup and scene revisions to the correct snapshots.
+- PATCH, preset and schedule mutations accept an optional `X-SHM-Instance-ID` request header. A mismatch returns HTTP 409 with the current instance in that header before any scene or library changes. Headerless callers retain the same API behavior.
 - Public response models in `shm.api.models` describe the OpenAPI contract. HTTP and WebSocket tests check the serialized state against the same snapshot model. Regenerate the client types after changing the schema.
 
 ## Sending to devices

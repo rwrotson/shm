@@ -85,6 +85,35 @@ def test_patch_body_is_validated(app: FastAPI) -> None:
     assert request(app, "PATCH", "/api/zones/strip_a", json={"speed": 1}).status_code == 422
 
 
+def test_mutations_reject_a_stale_instance(app: FastAPI, runtime: Runtime) -> None:
+    scene = "/api/zones/zigbee_a"
+    instance = runtime.controller.instance_id
+    header = "X-SHM-Instance-ID"
+    entry = {"time": "00:00", "days": [0], "action": {"power": False}}
+    assert request(app, "PUT", f"{scene}/presets/1", json={}, headers={header: instance}).is_success
+    created = request(app, "POST", f"{scene}/schedule", json=entry).json()
+    schedule = f"{scene}/schedule/{created['id']}"
+    before = request(app, "GET", "/api/state").json()
+    assert runtime.library.path is not None
+    persisted = runtime.library.path.read_bytes()
+
+    cases = [
+        ("PATCH", scene, {"power": True, "disabled": ["zigbee_a_1"]}),
+        ("PUT", f"{scene}/presets/1", {"name": "stale"}),
+        ("DELETE", f"{scene}/presets/1", None),
+        ("POST", f"{scene}/presets/1/load", None),
+        ("POST", f"{scene}/schedule", entry),
+        ("PUT", schedule, {**entry, "time": "01:00"}),
+        ("DELETE", schedule, None),
+    ]
+    for method, url, body in cases:
+        rejected = request(app, method, url, json=body, headers={header: "previous"})
+        assert rejected.status_code == 409
+        assert rejected.headers[header] == instance
+        assert request(app, "GET", "/api/state").json() == before
+        assert runtime.library.path.read_bytes() == persisted
+
+
 def test_disabling_a_lamp_drops_it_from_the_mask(app: FastAPI, runtime: Runtime) -> None:
     zone = request(app, "PATCH", "/api/zones/zigbee_b", json={"disabled": ["zigbee_b_2"]}).json()
     assert zone["disabled"] == ["zigbee_b_2"]

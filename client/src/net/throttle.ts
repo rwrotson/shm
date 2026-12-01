@@ -1,7 +1,7 @@
 // Merges changes per key and sends them rate-limited: the first change goes out at once, later ones
 // at most once per interval, with one request in flight per key. Commands split the patch batches
 // and run in the same order as the surrounding edits.
-type Entry<P> = { patch: P } | { run: () => Promise<void> };
+type Entry<P> = { patch: P } | { run: () => Promise<void>; cancel: () => void };
 type Queue<P> = {
   pending: Entry<P>[];
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,10 +63,11 @@ export function createThrottle<K, P extends object>(
       else queue.pending.push({ patch });
       schedule(key, queue);
     },
-    run<T>(this: void, key: K, command: () => Promise<T>): Promise<T> {
+    run<T>(this: void, key: K, command: () => Promise<T>, canceled: T): Promise<T> {
       const queue = queueOf(key);
       return new Promise<T>((resolve, reject) => {
         queue.pending.push({
+          cancel: () => resolve(canceled),
           run: async () => {
             try {
               resolve(await command());
@@ -77,6 +78,15 @@ export function createThrottle<K, P extends object>(
         });
         schedule(key, queue);
       });
+    },
+    clear(this: void): void {
+      for (const queue of queues.values()) {
+        clearTimeout(queue.timer);
+        for (const entry of queue.pending.splice(0)) {
+          if ('cancel' in entry) entry.cancel();
+        }
+      }
+      queues.clear();
     },
   };
 }
