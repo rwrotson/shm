@@ -32,6 +32,8 @@ log = get_logger(__name__)
 
 BRIDGE_STATE = "zigbee2mqtt/bridge/state"
 BRIDGE_GROUPS = "zigbee2mqtt/bridge/groups"
+OFF_RETRY_S = 1
+OFF_ERROR_PREFIX = "CONF OFF "
 
 
 class Controller:
@@ -55,6 +57,8 @@ class Controller:
         self.bridge_online = False
         self.group_members: dict[str | None, int] = {}
         self._mqtt: mqtt.Client | None = None
+        self._pending_off: dict[tuple[str, str], str] = {}
+        self._off_retry: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._clients: set[asyncio.Queue[str]] = set()
         # One rate-limited sender per scene (`_send`), the scenes changed since their last
@@ -105,6 +109,9 @@ class Controller:
         """Cancel pending commands and disconnect from MQTT."""
         for task in tuple(self._senders.values()):
             task.cancel()
+        if self._off_retry:
+            self._off_retry.cancel()
+            await asyncio.gather(self._off_retry, return_exceptions=True)
         if self._mqtt:
             self._mqtt.disconnect()
             self._mqtt.loop_stop()
@@ -150,6 +157,8 @@ class Controller:
             self.bridge_online = False
             for zone in self.zones.values():
                 zone.online = False
+        if connected:
+            self._publish_pending_off()
         self.broadcast()
 
     def _on_message(
@@ -236,26 +245,16 @@ class Controller:
     async def patch(self, zone_id: str, patch: ZonePatch) -> ZoneState:
         """Change a scene and send its command through the scene's rate-limited sender."""
         state = self.zone(zone_id)
-        self._check_ready(zone_id, patch)
         changes = patch.model_dump(exclude_unset=True)
-        if "active" in changes:
-            if changes["active"] is None:
-                raise InvalidInputError("active must be a list of lamps")
-            try:
-                changes["active"] = normalize_active(state, changes["active"])
-            except ValueError as error:
-                raise InvalidInputError(str(error)) from error
-        newly_disabled = self._disable(zone_id, changes) if "disabled" in changes else []
+        disabled = self._validate_lamp_changes(state, changes)
+        self._check_ready(zone_id, patch)
+        newly_disabled = [device for device in disabled if device not in state.disabled]
+        if "disabled" in patch.model_fields_set:
+            self.library.set_disabled(zone_id, disabled)
+            set_disabled(state, disabled)
         apply_patch(state, changes)
-
-        # A lamp is switched off once as it is disabled; afterwards it gets no commands.
-        if newly_disabled and self._mqtt and not self.demo:
-            sent = self._sent[zone_id]
-            for device in newly_disabled:
-                topic = f"zigbee2mqtt/{device}/set"
-                self._mqtt.publish(topic, json.dumps({"state": "OFF"}))
-                sent[topic] = {"state": "OFF"}
-            sent.pop(self.adapters[zone_id].topic, None)
+        if not self.demo and "disabled" in patch.model_fields_set:
+            self._disable_lamps(zone_id, newly_disabled)
         if self.demo:
             state.pending = False
         else:
@@ -264,6 +263,23 @@ class Controller:
             self._start_sender(zone_id)
         self.broadcast()
         return state
+
+    @staticmethod
+    def _validate_lamp_changes(state: ZoneState, changes: dict[str, Any]) -> list[str]:
+        disabled = state.disabled
+        try:
+            if "disabled" in changes:
+                requested = changes.pop("disabled")
+                if requested is None:
+                    raise ValueError("disabled must be a list of devices")
+                disabled = normalize_disabled(state, requested)
+            if "active" in changes:
+                if changes["active"] is None:
+                    raise ValueError("active must be a list of lamps")
+                changes["active"] = normalize_active(state, changes["active"], disabled=disabled)
+        except ValueError as error:
+            raise InvalidInputError(str(error)) from error
+        return disabled
 
     def _check_ready(self, zone_id: str, patch: ZonePatch) -> None:
         adapter = self.adapters[zone_id]
@@ -282,20 +298,64 @@ class Controller:
         if patch.effect is not None and patch.effect not in EFFECTS:
             raise InvalidInputError("Unknown effect")
 
-    def _disable(self, zone_id: str, changes: dict[str, Any]) -> list[str]:
-        """Take `disabled` out of the changes, apply it and return the newly disabled lamps."""
-        state = self.zones[zone_id]
-        disabled = changes.pop("disabled")
-        if disabled is None:
-            raise InvalidInputError("disabled must be a list of devices")
+    def _disable_lamps(self, zone_id: str, newly_disabled: list[str]) -> None:
+        """Queue an addressed OFF only after the disabling change has been saved."""
+        disabled = self.zones[zone_id].disabled
+        for key in tuple(self._pending_off):
+            if key[0] == zone_id and key[1] not in disabled:
+                del self._pending_off[key]
+        if newly_disabled:
+            self._sent[zone_id].pop(self.adapters[zone_id].topic, None)
+        for device in newly_disabled:
+            key = (zone_id, device)
+            self._pending_off[key] = "MQTT broker is unavailable"
+            self._publish_off(key)
+        if self._pending_off and self._off_retry is None:
+            self._off_retry = asyncio.create_task(self._retry_off())
+
+    def _publish_off(self, key: tuple[str, str]) -> None:
+        zone_id, device = key
+        if not self._mqtt or not self.mqtt_connected:
+            return
+        topic = f"zigbee2mqtt/{device}/set"
+        adapter = self.adapters[zone_id]
+        payload = {"state": "OFF"}
+        result = self._mqtt.publish(
+            topic,
+            json.dumps(payload),
+            qos=adapter.qos,
+            retain=adapter.retain,
+        )
+        if result.rc == mqtt.MQTT_ERR_SUCCESS:
+            del self._pending_off[key]
+            self._sent[zone_id][topic] = payload
+        else:
+            self._pending_off[key] = mqtt.error_string(result.rc)
+
+    def _publish_pending_off(self) -> None:
+        for key in tuple(self._pending_off):
+            self._publish_off(key)
+
+    async def _retry_off(self) -> None:
         try:
-            disabled = normalize_disabled(state, disabled)
-        except ValueError as error:
-            raise InvalidInputError(str(error)) from error
-        newly_disabled = [device for device in disabled if device not in state.disabled]
-        self.library.set_disabled(zone_id, disabled)
-        set_disabled(state, disabled)
-        return newly_disabled
+            while self._pending_off:
+                await asyncio.sleep(OFF_RETRY_S)
+                if self.mqtt_connected and self._pending_off:
+                    before = self._pending_off.copy()
+                    self._publish_pending_off()
+                    if self._pending_off != before:
+                        self.broadcast()
+        finally:
+            self._off_retry = None
+
+    def _show_off_errors(self) -> None:
+        for (zone_id, device), error in self._pending_off.items():
+            state = self.zones[zone_id]
+            message = f"{device}: {error}"
+            if state.error and state.error.startswith(OFF_ERROR_PREFIX):
+                state.error += f"; {message}"
+            else:
+                state.error = f"{OFF_ERROR_PREFIX}{message}"
 
     def _start_sender(self, zone_id: str) -> None:
         if zone_id not in self._senders:
@@ -325,7 +385,7 @@ class Controller:
                 commands = await self._change(zone_id)
                 burst += commands
             else:
-                commands = adapter.settle(burst)
+                commands = adapter.settle(self._settle_burst(state, adapter.topic, burst))
                 if not commands:
                     break
                 cost = adapter.broadcasts(commands)
@@ -346,6 +406,17 @@ class Controller:
         if state.pending and not (sent_any and adapter.reports):
             state.pending = False
             self.broadcast()
+
+    @staticmethod
+    def _settle_burst(
+        state: ZoneState,
+        group_topic: str,
+        burst: list[tuple[str, dict[str, Any]]],
+    ) -> list[tuple[str, dict[str, Any]]]:
+        if not state.disabled:
+            return burst
+        excluded = {group_topic, *(f"zigbee2mqtt/{device}/set" for device in state.disabled)}
+        return [(topic, payload) for topic, payload in burst if topic not in excluded]
 
     async def _change(self, zone_id: str) -> list[tuple[str, dict[str, Any]]]:
         """Wait until the scene's latest change may go out, then return its commands."""
@@ -510,6 +581,10 @@ class Controller:
 
     def broadcast(self) -> None:
         """Queue the latest state for each panel without waiting for the network."""
+        for state in self.zones.values():
+            if state.error and state.error.startswith(OFF_ERROR_PREFIX):
+                state.error = None
+        self._show_off_errors()
         if not self._clients:
             return
         frame = self._state_frame()

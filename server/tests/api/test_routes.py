@@ -213,3 +213,22 @@ def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
     assert response.json() == {"detail": "Could not save the scene library"}
     assert controller.zone(zone_id).json() == before
     assert controller.library.disabled == {}
+
+
+def test_patch_validates_mask_against_final_conf(app: FastAPI, runtime: Runtime) -> None:
+    controller = runtime.controller
+    zone = controller.zone("zigbee_a")
+    lamp = zone.devices[0]
+    url = f"/api/zones/{zone.id}"
+    before = zone.json()
+
+    invalid = request(app, "PATCH", url, json={"active": [lamp], "disabled": [lamp]})
+    assert invalid.status_code == 422
+    assert invalid.json() == {"detail": f"Lamp is disabled: {lamp}"}
+    assert zone.json() == before
+    assert controller.library.disabled == {}
+
+    assert request(app, "PATCH", url, json={"disabled": [lamp]}).status_code == 200
+    assert lamp not in zone.active
+    assert request(app, "PATCH", url, json={"active": [lamp], "disabled": []}).status_code == 200
+    assert zone.active == [lamp]

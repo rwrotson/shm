@@ -83,7 +83,12 @@ def initial_zones(setup: Setup) -> dict[str, ZoneState]:
     }
 
 
-def normalize_active(state: ZoneState, active: list[str]) -> list[str]:
+def normalize_active(
+    state: ZoneState,
+    active: list[str],
+    *,
+    disabled: list[str] | None = None,
+) -> list[str]:
     """Validate a requested set of lit devices and return it in the scene's device order."""
     if state.kind != "zigbee":
         raise ValueError("Lamps are only selectable for Zigbee scenes")
@@ -92,7 +97,8 @@ def normalize_active(state: ZoneState, active: list[str]) -> list[str]:
     unknown = [device for device in active if device not in state.devices]
     if unknown:
         raise ValueError(f"Unknown lamp: {unknown[0]}")
-    off = [device for device in active if device in state.disabled]
+    excluded = state.disabled if disabled is None else disabled
+    off = [device for device in active if device in excluded]
     if off:
         raise ValueError(f"Lamp is disabled: {off[0]}")
     return [device for device in state.devices if device in active]

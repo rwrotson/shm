@@ -305,3 +305,72 @@ def test_patch_coalesces_updates_for_a_blocked_subscriber(runtime: Runtime) -> N
         assert slow.empty()
 
     asyncio.run(scenario())
+
+
+def test_conf_off_retries_and_can_be_cancelled(
+    live: tuple[Controller, FakeMqtt],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controller, client = live
+    monkeypatch.setattr("app.services.controller.OFF_RETRY_S", 0.02)
+    zone = controller.zones["zigbee_b"]
+    lamp = zone.devices[0]
+    off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
+
+    async def scenario() -> None:
+        client.rc = mqtt.MQTT_ERR_NO_CONN
+        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        assert controller.library.disabled[zone.id] == [lamp]
+        assert lamp not in zone.active
+        controller.handle_report("zigbee2mqtt/group_b", {"state": "OFF"})
+        assert zone.error
+        assert lamp in zone.error
+        await controller.patch(zone.id, ZonePatch(hue=60))
+        assert zone.error
+        assert lamp in zone.error
+        await idle(controller)
+        client.rc = mqtt.MQTT_ERR_SUCCESS
+        await asyncio.sleep(0.06)
+        assert client.published.count(off) == 2
+        assert zone.error is None
+
+        await controller.patch(zone.id, ZonePatch(disabled=[], active=[lamp]))
+        await idle(controller)
+        client.rc = mqtt.MQTT_ERR_NO_CONN
+        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        client.rc = mqtt.MQTT_ERR_SUCCESS
+        await controller.patch(zone.id, ZonePatch(disabled=[], active=[lamp]))
+        await idle(controller)
+        await asyncio.sleep(0.06)
+        assert client.published.count(off) == 3
+        assert zone.active == [lamp]
+        assert zone.error is None
+
+    asyncio.run(scenario())
+
+
+def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    group = "zigbee2mqtt/group_a/set"
+    lamp = "zigbee_a_1"
+    lamp_topic = f"zigbee2mqtt/{lamp}/set"
+
+    async def scenario() -> None:
+        await controller.patch("zigbee_a", ZonePatch(power=True))
+        await idle(controller)
+        await controller.patch("zigbee_a", ZonePatch(brightness=20))
+        while len(client.published) < 2:  # noqa: ASYNC110 - polling the fake transport
+            await asyncio.sleep(0.005)
+        await controller.patch("zigbee_a", ZonePatch(disabled=[lamp]))
+        await controller.patch("zigbee_a", ZonePatch(brightness=30))
+        await idle(controller)
+
+    asyncio.run(scenario())
+    assert client.published[1][0] == group
+    assert group not in [topic for topic, _ in client.published[2:]]
+    assert [payload for topic, payload in client.published if topic == lamp_topic] == [
+        {"state": "OFF"},
+    ]
+    assert client.published[-1][1] == {"brightness": 76, "transition": 0}
