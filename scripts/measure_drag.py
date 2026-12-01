@@ -50,8 +50,13 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     args = parser.parse_args()
 
     time.sleep(args.pause)
-    state = json.load(urllib.request.urlopen(f"{args.api}/api/state"))  # noqa: S310
-    lamps: list[str] = state["zones"][args.scene]["active"]
+    with urllib.request.urlopen(f"{args.api}/api/state", timeout=5) as response:  # noqa: S310
+        scene = json.load(response)["zones"][args.scene]
+    lamps: list[str] = scene["active"]
+    if not scene["power"]:
+        parser.exit(1, f"Scene {args.scene} is off.\n")
+    if not lamps:
+        parser.exit(1, f"Scene {args.scene} has no active lamps.\n")
     events: list[tuple[float, str, dict[str, Any]]] = []
     lock = threading.Lock()
 
@@ -87,7 +92,9 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     # Read every lamp back: the reports above are partly optimistic.
     read_from = time.monotonic()
     attribute = "brightness" if args.field == "brightness" else "color"
+    requested_at: dict[str, float] = {}
     for lamp in lamps:
+        requested_at[lamp] = time.monotonic()
         client.publish(f"zigbee2mqtt/{lamp}/get", json.dumps({attribute: ""}))
         time.sleep(0.3)
     time.sleep(2)
@@ -96,7 +103,9 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
 
     with lock:
         log = list(events)
-    commands = [(t, topic, p) for t, topic, p in log if topic.endswith("/set") and t < read_from]
+    commands = [
+        (t, topic, p) for t, topic, p in log if topic.endswith("/set") and started <= t < read_from
+    ]
     drag_commands = [c for c in commands if c[0] <= released]
     target = round(args.end * 254 / 100) if args.field == "brightness" else args.end
     report_topics = {f"zigbee2mqtt/{lamp}" for lamp in lamps}
@@ -113,7 +122,9 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     reports = [(t, topic, value_of(p)) for t, topic, p in log if topic in report_topics]
     caught_up: dict[str, float | None] = {}
     for lamp in lamps:
-        own = [(t, v) for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t < read_from]
+        own = [
+            (t, v) for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t < read_from
+        ]
         # The last time the lamp reached the final value and kept it.
         when = None
         for t, v in own:
@@ -123,13 +134,19 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
         caught_up[lamp] = round(when - released, 3) if when is not None else None
     read_back = {
         lamp: next(
-            (v for t, topic, v in reversed(reports) if topic == f"zigbee2mqtt/{lamp}" and t >= read_from),
+            (
+                v
+                for t, topic, v in reversed(reports)
+                if topic == f"zigbee2mqtt/{lamp}" and t >= requested_at[lamp]
+            ),
             None,
         )
         for lamp in lamps
     }
     during = {
-        lamp: len({v for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t <= released})
+        lamp: len(
+            {v for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t <= released}
+        )
         for lamp in lamps
     }
     print(
@@ -150,7 +167,7 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
                 "caught_up_after_release_s": caught_up,
                 "target": target,
                 "read_back": read_back,
-                "read_back_ok": all(matches(v) for v in read_back.values()),
+                "read_back_ok": bool(commands) and all(matches(v) for v in read_back.values()),
             },
             indent=1,
         )

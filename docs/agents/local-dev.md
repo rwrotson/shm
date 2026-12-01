@@ -42,6 +42,7 @@ done
 
 ## Checks
 
+- The drag measurement exits before sending PATCH requests if the scene is off or its MASK has no active lamps. `read_back_ok` requires an observed MQTT command during the drag or settle window and a report matching the final value from every active lamp after its read request. Run the HTTP and MQTT stub tests with `server/.venv/bin/python -m unittest discover -s scripts -p 'test_measure_drag.py'`.
 - `uv sync --directory server --all-groups --locked && uv run --directory server poe check` runs Ruff format and lint checks (including `server/scripts/`), import-linter, strict mypy and pytest with a coverage floor of 90%. To run a single test file, use `uv run --directory server pytest tests/devices/test_zones.py`.
 - `(cd client && mise exec -- pnpm install && mise exec -- pnpm check)` runs Prettier, `tsc -b`, ESLint, Stylelint, knip and Vitest with coverage. From `client/`, `pnpm check:full` adds `pnpm test:e2e` (a `vite build` and all Playwright specs, including the snapshot spec; needs the system Chrome). `pnpm test:snapshot` runs only the snapshot spec; run it for every refactoring that must not change the panel. Other scripts: `dev build preview fmt fmt:check lint lint:css lint:dead typecheck test`.
 - Snapshot hashes are tied to Chrome 157 (skipped on other majors); store new ones after an intended visual change with `SNAPSHOT_UPDATE=1 pnpm test:snapshot`; `SNAPSHOT_DUMP=<dir>` writes full dumps for diffing.
