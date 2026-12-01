@@ -354,7 +354,7 @@ class MqttTransport:
         return adapter.commands(state, self._sent[zone_id], transition)
 
     async def _idle(self, zone_id: str, delay: float, cost: int) -> bool:
-        """Wait `delay` seconds, then for room for `cost` broadcasts beside the reserve.
+        """Wait `delay` seconds, then wait for broadcast capacity beyond the reserve if needed.
 
         Return False as soon as the scene changes: its new change goes first.
         """
@@ -365,7 +365,7 @@ class MqttTransport:
             pass
         else:
             return False
-        while self.window.free(now := time.monotonic()) - RESERVE < cost:
+        while cost > 0 and self.window.free(now := time.monotonic()) - RESERVE < cost:
             expiry = self.window.next_expiry(now)
             try:
                 await asyncio.wait_for(wake.wait(), (expiry or now) - now)

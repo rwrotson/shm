@@ -2,7 +2,7 @@ import asyncio
 import json
 import math
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any, cast
 from unittest.mock import Mock, patch
 
@@ -275,6 +275,54 @@ def test_mask_during_settle_keeps_only_still_lit_targets(
     ]
     expected.append((kept_topic, {"brightness": 51, "transition": 0}))
     assert client.published == expected
+
+
+def test_per_lamp_settle_keeps_idle_delay_with_a_full_broadcast_window(
+    live: tuple[Controller, FakeMqtt],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controller, client = live
+    zone = controller.zone("zigbee_a")
+    adapter = controller.adapters[zone.id]
+    assert isinstance(adapter, ZigbeeGroupAdapter)
+    lamp = zone.devices[0]
+    topic = f"zigbee2mqtt/{lamp}/set"
+    clock = Mock(return_value=0.0)
+    monkeypatch.setattr(mqtt_transport, "time", Mock(monotonic=clock))
+    waiting_for_idle = asyncio.Event()
+    idle_elapsed = asyncio.Event()
+
+    async def wait_for_idle(wake: Coroutine[Any, Any, bool], delay: float) -> bool:
+        wake.close()
+        assert not waiting_for_idle.is_set(), "per-lamp settle waited for a broadcast slot"
+        assert delay == adapter.settle_delay
+        waiting_for_idle.set()
+        await idle_elapsed.wait()
+        raise TimeoutError
+
+    async def scenario() -> None:
+        await controller.patch(zone.id, ZonePatch(power=True, active=[lamp]))
+        await idle(controller)
+        client.published.clear()
+
+        clock.return_value = adapter.interval
+        window = controller.transport.window
+        window.add(window.limit, clock.return_value)
+        monkeypatch.setattr(mqtt_transport, "asyncio", Mock(wraps=asyncio, wait_for=wait_for_idle))
+        await controller.patch(zone.id, ZonePatch(brightness=20))
+        async with asyncio.timeout(1):
+            await waiting_for_idle.wait()
+            assert client.published == [(topic, level_command(51))]
+            idle_elapsed.set()
+            await idle(controller)
+
+        assert client.published == [
+            (topic, level_command(51)),
+            (topic, {"brightness": 51, "transition": 0}),
+        ]
+        assert window.free(clock.return_value) == 0
+
+    run_live(live, scenario)
 
 
 def test_reserved_broadcast_waits_for_the_fader_to_rest(
