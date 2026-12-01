@@ -37,16 +37,32 @@ class MeasureDragTest(unittest.TestCase):
                 self.mqtt.assert_not_called()
 
     def test_readback_requires_commands_and_matching_reports_from_every_lamp(self):
-        for command, second_value, expected_ok in [
-            (True, None, False),
-            (True, 150, False),
-            (False, 203, False),
-            (True, 203, True),
+        for commands, second_value, expected_ok in [
+            (["main"], None, False),
+            (["main"], 150, False),
+            ([], 203, False),
+            (["main"], 203, True),
         ]:
-            with self.subTest(command=command, second_value=second_value):
-                self.check_readback(command, second_value, expected_ok)
+            with self.subTest(commands=commands, second_value=second_value):
+                summary = self.measure_readback(commands, second_value)
+                self.assertEqual(summary["read_back_ok"], expected_ok)
 
-    def check_readback(self, command, second_value, expected_ok):
+    def test_other_scene_and_inactive_lamp_commands_cannot_satisfy_readback(self):
+        summary = self.measure_readback(["other_group", "other_lamp", "inactive_lamp"], 203)
+
+        self.assertFalse(summary["read_back_ok"])
+        self.assertEqual(summary["mqtt_commands"], 0)
+        self.assertEqual(summary["mqtt_commands_during_drag"], 0)
+
+    def test_counts_only_overridden_group_and_active_lamp_commands(self):
+        with patch("sys.argv", ["measure_drag.py", "--steps", "2", "--group", "room"]):
+            summary = self.measure_readback(["main", "room", "one", "two", "inactive_lamp"], 203)
+
+        self.assertEqual(summary["mqtt_commands"], 6)
+        self.assertEqual(summary["mqtt_commands_during_drag"], 6)
+        self.assertTrue(summary["read_back_ok"])
+
+    def measure_readback(self, commands, second_value):
         self.stub_state(power=True, lamps=["one", "two"])
         self.stdout.truncate(0)
         self.stdout.seek(0)
@@ -57,8 +73,8 @@ class MeasureDragTest(unittest.TestCase):
             client.on_message(client, None, message)
 
         def send_patch(*_args):
-            if command:
-                emit("zigbee2mqtt/main/set", 203)
+            for name in commands:
+                emit(f"zigbee2mqtt/{name}/set", 203)
             return 0.01
 
         def read_lamp(topic, _payload):
@@ -73,4 +89,4 @@ class MeasureDragTest(unittest.TestCase):
         measure_drag.main()
         summary = json.loads(self.stdout.getvalue())
         self.assertEqual(summary["read_back"], {"one": 203, "two": second_value})
-        self.assertEqual(summary["read_back_ok"], expected_ok)
+        return summary

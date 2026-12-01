@@ -4,8 +4,9 @@ Runs where the API and MQTT are reachable, e.g. inside the API container:
 
     docker compose exec -T api python - --scene main < scripts/measure_drag.py
 
-It sends a series of PATCH requests (a simulated drag of one parameter), records every MQTT command
-the API publishes and every lamp report, then reads each lamp back and prints a JSON summary.
+It sends a series of PATCH requests (a simulated drag of one parameter), records commands for the
+scene's MQTT group and its active lamps, then reads each active lamp back and prints a JSON summary.
+Use --group if the Zigbee2MQTT group name differs from the scene ID.
 Count `Failed to send ... BUSY` in the Zigbee2MQTT log over the same window separately.
 """
 
@@ -40,6 +41,7 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     parser.add_argument("--api", default="http://localhost:8000")
     parser.add_argument("--mqtt", default="mosquitto")
     parser.add_argument("--scene", default="main")
+    parser.add_argument("--group", help="Zigbee2MQTT group name (defaults to the scene ID)")
     parser.add_argument("--field", default="brightness", choices=["brightness", "hue"])
     parser.add_argument("--start", type=float, default=20)
     parser.add_argument("--end", type=float, default=80)
@@ -57,6 +59,9 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
         parser.exit(1, f"Scene {args.scene} is off.\n")
     if not lamps:
         parser.exit(1, f"Scene {args.scene} has no active lamps.\n")
+    group = args.group or args.scene
+    report_topics = {f"zigbee2mqtt/{lamp}" for lamp in lamps}
+    command_topics = {f"{topic}/set" for topic in report_topics} | {f"zigbee2mqtt/{group}/set"}
     events: list[tuple[float, str, dict[str, Any]]] = []
     lock = threading.Lock()
 
@@ -71,8 +76,7 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="shm-measure")
     client.on_message = on_message
     client.connect(args.mqtt)
-    client.subscribe("zigbee2mqtt/+/set")
-    client.subscribe("zigbee2mqtt/+")
+    client.subscribe([(topic, 0) for topic in sorted(command_topics | report_topics)])
     client.loop_start()
     time.sleep(0.5)
 
@@ -104,11 +108,10 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     with lock:
         log = list(events)
     commands = [
-        (t, topic, p) for t, topic, p in log if topic.endswith("/set") and started <= t < read_from
+        (t, topic, p) for t, topic, p in log if topic in command_topics and started <= t < read_from
     ]
     drag_commands = [c for c in commands if c[0] <= released]
     target = round(args.end * 254 / 100) if args.field == "brightness" else args.end
-    report_topics = {f"zigbee2mqtt/{lamp}" for lamp in lamps}
 
     def value_of(payload: dict[str, Any]) -> float | None:
         if args.field == "brightness":
