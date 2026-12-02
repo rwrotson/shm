@@ -545,6 +545,52 @@ def test_fast_bridge_restart_discards_queued_zigbee_change(
     run_live(live, scenario)
 
 
+def test_fast_broker_reconnect_discards_waiting_zigbee_command(
+    live: tuple[Controller, FakeMqtt],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controller, client = live
+    zone = controller.zone("zigbee_a")
+    adapter = controller.adapters[zone.id]
+    window = controller.transport.window
+    clock = Mock(return_value=0.0)
+    monkeypatch.setattr(mqtt_transport, "time", Mock(monotonic=clock))
+
+    async def scenario() -> None:
+        await controller.patch(zone.id, ZonePatch(power=False))
+        await idle(controller)
+        initial = [(adapter.topic, {"state": "OFF"})]
+        assert client.published == initial
+        free = window.free(clock.return_value)
+
+        await controller.patch(zone.id, ZonePatch(power=True))
+        await asyncio.sleep(0)
+        assert zone.pending
+        assert client.published == initial
+        sender = controller.transport._senders[zone.id]
+
+        client.disconnect_event()
+        client.connect()
+        client.report(BRIDGE_STATE, {"state": "online"})
+        client.report(BRIDGE_GROUPS, bridge_group_list(controller))
+        client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+        await asyncio.sleep(0)
+        assert zone.online
+        assert window.free(clock.return_value) == free
+
+        clock.return_value = window.lifetime
+        async with asyncio.timeout(1):
+            await asyncio.gather(sender, return_exceptions=True)
+        assert client.published == initial
+        assert not zone.pending
+
+        await controller.patch(zone.id, ZonePatch(power=True, brightness=40))
+        await idle(controller)
+        assert client.published == [*initial, (adapter.topic, adapter.payload(zone))]
+
+    run_live(live, scenario)
+
+
 @pytest.mark.parametrize("member", ["unrelated", "unknown", "extra", "duplicate"])
 def test_group_readiness_checks_each_member(live: tuple[Controller, FakeMqtt], member: str) -> None:
     controller, client = live

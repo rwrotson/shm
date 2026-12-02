@@ -107,11 +107,18 @@ class Controller:
         self.mqtt_connected = connected
         if not connected:
             self.bridge_online = False
-            self._group_members = None
-            self._device_names = None
+            self._reset_zigbee_session()
             for zone in self.zones.values():
                 zone.online = False
         self.broadcast()
+
+    def _reset_zigbee_session(self) -> None:
+        self._group_members = None
+        self._device_names = None
+        self.transport.bridge_offline()
+        for zone in self.zones.values():
+            if zone.kind == "zigbee":
+                zone.pending = False
 
     def _send_done(self, zone_id: str, error: str | None) -> None:
         state = self.zones[zone_id]
@@ -162,12 +169,7 @@ class Controller:
         online = isinstance(report, dict) and report.get("state") == "online"
         was_online = self.bridge_online
         if was_online and not online:
-            self._group_members = None
-            self._device_names = None
-            self.transport.bridge_offline()
-            for zone in self.zones.values():
-                if zone.kind == "zigbee":
-                    zone.pending = False
+            self._reset_zigbee_session()
         self.bridge_online = online
         self._update_group_status()
         if online and not was_online:
