@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import type { ScenePatch, SceneState, SetupConfig, StateMessage } from '../../../src/core/types.ts';
+import type {
+  Preset,
+  ScenePatch,
+  SceneState,
+  SetupConfig,
+  StateMessage,
+} from '../../../src/core/types.ts';
 
 const config: SetupConfig = {
   scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
@@ -13,7 +19,7 @@ async function setup({ groupIncomplete = false } = {}) {
   const { startPatchQueue } = await import('../../../src/net/patch-queue.ts');
   const { request } = await import('../../../src/net/library.ts');
   const { applyState, load } = await import('../../../src/net/sync.ts');
-  const { changeScene, store } = await import('../../../src/state/store.ts');
+  const { cardState, changeScene, store } = await import('../../../src/state/store.ts');
   const { on } = await import('../../../src/state/events.ts');
   const scene: SceneState = {
     id: 'a',
@@ -34,18 +40,22 @@ async function setup({ groupIncomplete = false } = {}) {
     error: null,
     revision: 0,
   };
-  let saved = 60;
+  let saved: Preset | undefined = { name: null, state: { ...scene, brightness: 60 } };
   const sent = vi.fn<(entry: { verb: string; error: string | null }) => void>();
   on('sent', sent);
   const firstPatch = Promise.withResolvers<void>();
   const presetCommand = Promise.withResolvers<void>();
-  const calls: ([method: 'PATCH', patch: ScenePatch] | [method: 'PUT' | 'POST', value: number])[] =
-    [];
+  const calls: (
+    | [method: 'PATCH', patch: ScenePatch]
+    | [method: 'PUT' | 'POST', value: number]
+    | [method: 'DELETE']
+  )[] = [];
   let current = scene;
   let instance = 'demo';
   let configReply: Promise<Response> | undefined;
   const snapshot = (): StateMessage => ({
     zones: { a: current },
+    library: { slots: 8, presets: { a: saved ? { 1: saved } : {} }, schedule: {} },
     mqtt_connected: true,
     sync: { instance_id: instance, sequence: current.revision },
   });
@@ -68,13 +78,17 @@ async function setup({ groupIncomplete = false } = {}) {
         scene.active = scene.active.filter((device) => !scene.disabled.includes(device));
         scene.online = !groupIncomplete || scene.disabled.includes('a_1');
       }
+    } else if (init?.method === 'DELETE' && url === '/api/zones/a/presets/1') {
+      calls.push(['DELETE']);
+      saved = undefined;
     } else {
       const method = init?.method;
       if (method !== 'PUT' && method !== 'POST') throw new Error(`Unexpected request: ${url}`);
       calls.push([method, scene.brightness]);
       await presetCommand.promise;
-      if (method === 'PUT') saved = scene.brightness;
-      else Object.assign(scene, { brightness: saved, preset: 1 });
+      if (method === 'PUT') saved = { name: null, state: { ...scene } };
+      else if (saved) Object.assign(scene, { brightness: saved.state.brightness, preset: 1 });
+      else return Response.json({ detail: 'Preset slot is empty' }, { status: 404 });
     }
     scene.revision += 1;
     return Response.json(scene);
@@ -83,12 +97,13 @@ async function setup({ groupIncomplete = false } = {}) {
   await load();
   return {
     request,
+    cardState,
     changeScene,
     store,
     calls,
     firstPatch,
     presetCommand,
-    saved: () => saved,
+    saved: () => saved?.state.brightness,
     sent,
     restart(this: void, configResponse: Promise<Response>) {
       instance = 'restarted';
@@ -188,6 +203,34 @@ it.each([
   expect(store.states?.a.brightness).toBe(test.brightness);
   expect(saved()).toBe(test.saved);
   expect(sent.mock.calls.map(([entry]) => entry.verb)).toEqual(calls.map(([method]) => method));
+});
+
+it('keeps a confirmed DEL behind an earlier PATCH and SAVE to the same slot', async () => {
+  const { cardState, changeScene, store, calls, firstPatch, presetCommand } = await setup();
+  const { save } = await import('../../../src/features/scenes/screens/slots.ts');
+  const button = { dataset: { slot: '1' } } as unknown as HTMLElement;
+  const context = {
+    id: 'a',
+    scene: config.scenes[0],
+    state: store.states!.a,
+    card: cardState('a'),
+    library: store.library,
+    element: {} as HTMLElement,
+    redraw: vi.fn(),
+  };
+
+  changeScene('a', { brightness: 31 });
+  await save.actions.save(button, context);
+  const overwrite = save.actions.save(button, context);
+  await save.actions.delete(button, context);
+  const deletion = save.actions.delete(button, context);
+  expect(calls).toEqual([['PATCH', { brightness: 31 }]]);
+
+  firstPatch.resolve();
+  presetCommand.resolve();
+  await Promise.all([overwrite, deletion]);
+  expect(calls).toEqual([['PATCH', { brightness: 31 }], ['PUT', 31], ['DELETE']]);
+  expect(store.library.presets.a[1]).toBeUndefined();
 });
 
 it('applies CONF when pending brightness edits fail for an incomplete Zigbee group', async () => {

@@ -138,7 +138,9 @@ export const save: ScreenModule = {
       const slot = Number(button.dataset.slot);
       if (!isArmed(context.card, 'delete', slot)) return arm(context, { action: 'delete', slot });
       disarm(context.card);
-      await request(context.id, 'DELETE', `/presets/${slot}`, undefined, `del=${slotLabel(slot)}`);
+      await request(context.id, 'DELETE', `/presets/${slot}`, undefined, `del=${slotLabel(slot)}`, {
+        ordered: true,
+      });
     },
   },
 };

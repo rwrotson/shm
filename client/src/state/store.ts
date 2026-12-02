@@ -37,7 +37,7 @@ export type CardState = {
   positions: { effect?: number; mask?: number; action?: number };
   // The slot waiting for a second press, and its expiry.
   armed: Armed;
-  armTimer: number;
+  armTimer: ReturnType<typeof setTimeout> | undefined;
   draft: Draft | null;
   // The SAVE name being typed.
   saveName: string;
@@ -101,7 +101,7 @@ export function cardState(id: SceneId): CardState {
       screen: 'ctrl',
       positions: {},
       armed: null,
-      armTimer: 0,
+      armTimer: undefined,
       draft: null,
       saveName: '',
       markup: null,
