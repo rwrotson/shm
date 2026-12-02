@@ -136,13 +136,14 @@ def due_entries(
 
 @dataclass
 class Library:
-    """Presets, schedule and disabled devices of every scene, saved on each change."""
+    """Presets, schedule, disabled devices and their waiting OFFs, saved on each change."""
 
     setup: Setup
     path: Path | None = None
     presets: dict[str, dict[int, dict[str, Any]]] = field(default_factory=dict)
     schedule: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     disabled: dict[str, list[str]] = field(default_factory=dict)
+    pending_off: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
     def open(cls, setup: Setup, directory: str | os.PathLike[str] | None = None) -> Self:
@@ -169,11 +170,23 @@ class Library:
         for zone_id, entries in (data.get("schedule") or {}).items():
             if zone_id in scenes:
                 self.schedule[zone_id] = [_stored_entry(entry) for entry in entries][:MAX_SCHEDULE]
-        for zone_id, devices in (data.get("disabled") or {}).items():
-            if zone_id in scenes and scenes[zone_id].kind == "zigbee":
-                kept = [device for device in scenes[zone_id].devices if device in devices]
-                if kept:
-                    self.disabled[zone_id] = kept
+        self._load_disabled(data.get("disabled") or {}, data.get("pending_off") or {})
+
+    def _load_disabled(
+        self,
+        disabled: dict[str, list[str]],
+        pending_off: dict[str, list[str]],
+    ) -> None:
+        for scene in self.setup.scenes:
+            if scene.kind != "zigbee" or scene.id not in disabled:
+                continue
+            kept = [device for device in scene.devices if device in disabled[scene.id]]
+            if kept:
+                self.disabled[scene.id] = kept
+            waiting = pending_off.get(scene.id, [])
+            kept_offs = [device for device in kept if device in waiting]
+            if kept_offs:
+                self.pending_off[scene.id] = kept_offs
 
     def save(self) -> None:
         """Write the library atomically; a library without a path stays in memory."""
@@ -187,6 +200,7 @@ class Library:
                 },
                 "schedule": self.schedule,
                 "disabled": self.disabled,
+                "pending_off": self.pending_off,
             },
             indent=2,
         )
@@ -311,12 +325,42 @@ class Library:
 
     # Disabled devices
 
-    def set_disabled(self, zone_id: str, devices: list[str]) -> None:
-        """Store the scene's disabled devices."""
+    def set_disabled(
+        self,
+        zone_id: str,
+        devices: list[str],
+        *,
+        queue_off: bool = True,
+    ) -> list[str]:
+        """Store disabled devices and their waiting OFFs together. Return the new OFFs."""
+        previously_disabled = self.disabled.get(zone_id, [])
+        newly_queued = [device for device in devices if device not in previously_disabled]
+        if not queue_off:
+            newly_queued = []
+        waiting = set(self.pending_off.get(zone_id, [])).union(newly_queued)
         disabled = self.disabled.copy()
+        pending_off = self.pending_off.copy()
         if devices:
             disabled[zone_id] = list(devices)
         else:
             disabled.pop(zone_id, None)
-        replace(self, disabled=disabled).save()
+        kept = [device for device in devices if device in waiting]
+        if kept:
+            pending_off[zone_id] = kept
+        else:
+            pending_off.pop(zone_id, None)
+        replace(self, disabled=disabled, pending_off=pending_off).save()
         self.disabled = disabled
+        self.pending_off = pending_off
+        return newly_queued
+
+    def clear_pending_off(self, zone_id: str, device: str) -> None:
+        """Remove an OFF after the MQTT client accepts it."""
+        pending_off = self.pending_off.copy()
+        kept = [lamp for lamp in pending_off[zone_id] if lamp != device]
+        if kept:
+            pending_off[zone_id] = kept
+        else:
+            del pending_off[zone_id]
+        replace(self, pending_off=pending_off).save()
+        self.pending_off = pending_off

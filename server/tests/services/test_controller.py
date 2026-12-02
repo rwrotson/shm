@@ -1,10 +1,11 @@
 import asyncio
 import json
 import math
+import os
 import threading
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any, cast
-from unittest.mock import Mock, patch
+from unittest.mock import DEFAULT, Mock, patch
 
 import paho.mqtt.client as mqtt
 import pytest
@@ -18,6 +19,7 @@ from shm.main import create_app
 from shm.runtime import Runtime
 from shm.services import mqtt_transport
 from shm.services.controller import Controller
+from shm.services.library import Library
 from shm.services.mqtt_transport import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
 from shm.services.pacing import BroadcastWindow, Plan, plan_send
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
@@ -859,7 +861,9 @@ def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
     ] == [(f"zigbee2mqtt/{device}/set", {"brightness": level, "transition": 0}) for device in kept]
 
 
-def test_reconnect_retries_pending_off_immediately(live: tuple[Controller, FakeMqtt]) -> None:
+def test_reconnect_retries_pending_off_when_bridge_reports_online(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
     controller, client = live
     zone = controller.zones["zigbee_b"]
     lamp = zone.devices[0]
@@ -879,16 +883,111 @@ def test_reconnect_retries_pending_off_immediately(live: tuple[Controller, FakeM
         client.connect()
         await asyncio.sleep(0)
         assert controller.mqtt_connected
+        assert client.published.count(off) == 1
+        assert zone.errors.conf_off is not None
+
+        client.report(BRIDGE_STATE, {"state": "online"})
+        await asyncio.sleep(0)
+        assert not zone.online
         assert client.published.count(off) == 2
         assert zone.error == mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
 
-        client.report(BRIDGE_STATE, {"state": "online"})
         client.report(BRIDGE_GROUPS, bridge_group_list(controller))
         client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
         await asyncio.sleep(0)
         await controller.patch(zone.id, ZonePatch(power=True))
         await idle(controller)
         assert zone.error is None
+
+    run_live(live, scenario)
+
+
+@pytest.mark.parametrize("cancel", [False, True], ids=["retry", "re-enable"])
+def test_pending_off_after_api_restart(
+    live: tuple[Controller, FakeMqtt],
+    runtime: Runtime,
+    monkeypatch: pytest.MonkeyPatch,
+    cancel: bool,
+) -> None:
+    controller, client = live
+    zone = controller.zones["zigbee_b"]
+    lamp = zone.devices[0]
+    off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
+    monkeypatch.setattr(mqtt_transport, "OFF_RETRY_S", 0.02)
+
+    async def disable() -> None:
+        controller.handle_report(BRIDGE_GROUPS, [])
+        client.rc = mqtt.MQTT_ERR_NO_CONN
+        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        assert client.published == [off]
+        assert zone.errors.conf_off == f"CONF OFF {lamp}: {mqtt.error_string(client.rc)}"
+        assert Library.open(runtime.setup, runtime.env.shm_data).pending_off == {zone.id: [lamp]}
+        if cancel:
+            await controller.patch(zone.id, ZonePatch(disabled=[]))
+            assert zone.errors.conf_off is None
+            assert client.published == [off]
+
+    run_live(live, disable)
+
+    async def restart() -> None:
+        reopened = Library.open(runtime.setup, runtime.env.shm_data)
+        broker = FakeMqtt()
+        env = runtime.env.model_copy(update={"shm_demo": False})
+        restarted = Runtime(env, runtime.setup, reopened, mqtt_factory=broker.factory)
+        app = create_app(restarted)
+        async with app.router.lifespan_context(app):
+            restored_zone = restarted.controller.zone(zone.id)
+            assert restored_zone.disabled == ([] if cancel else [lamp])
+            assert (restored_zone.errors.conf_off is None) == cancel
+            broker.connect()
+            broker.report(BRIDGE_STATE, {"state": "offline"})
+            broker.report(BRIDGE_GROUPS, [])
+            broker.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+            await asyncio.sleep(0.06)
+            assert restarted.controller.mqtt_connected
+            assert broker.published == []
+
+            broker.report(BRIDGE_STATE, {"state": "online"})
+            await asyncio.sleep(0)
+            assert not restored_zone.online
+            assert restored_zone.error == "Zigbee group is missing"
+            assert broker.published == ([] if cancel else [off])
+            assert Library.open(runtime.setup, runtime.env.shm_data).pending_off == {}
+            await asyncio.sleep(0.06)
+            assert broker.published == ([] if cancel else [off])
+
+    asyncio.run(restart())
+
+
+def test_conf_retries_failed_off_cleanup_without_resending(
+    live: tuple[Controller, FakeMqtt],
+    runtime: Runtime,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controller, client = live
+    zone = controller.zones["zigbee_b"]
+    lamp = zone.devices[0]
+    off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
+    monkeypatch.setattr(mqtt_transport, "OFF_RETRY_S", 0.02)
+
+    async def scenario() -> None:
+        controller.handle_report(BRIDGE_GROUPS, [])
+        with patch(
+            "shm.services.library.os.replace",
+            wraps=os.replace,
+            side_effect=[DEFAULT, OSError("disk unavailable")],
+        ):
+            await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        assert client.published == [off]
+        assert zone.errors.conf_off == f"CONF OFF {lamp}: Could not save the scene library"
+        assert Library.open(runtime.setup, runtime.env.shm_data).pending_off == {zone.id: [lamp]}
+
+        await asyncio.sleep(0.06)
+        assert client.published == [off]
+        assert zone.errors.conf_off is None
+        reopened = Library.open(runtime.setup, runtime.env.shm_data)
+        assert reopened.disabled == {zone.id: [lamp]}
+        assert reopened.pending_off == {}
 
     run_live(live, scenario)
 

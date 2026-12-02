@@ -48,6 +48,7 @@ def test_presets_persist_and_unknown_scenes_are_dropped(tmp_path: Path) -> None:
     library.add_entry("zigbee_b", {"time": "07:30", "days": [0, 1], "action": {"preset": 3}})
     library.set_disabled("zigbee_a", ["zigbee_a_4"])
     data = json.loads((tmp_path / "library.json").read_text())
+    del data["pending_off"]  # An older library has no waiting OFFs.
     data["presets"]["gone"] = {"1": {"name": None, "state": {}}}
     data["disabled"]["zigbee_b"] = ["not_a_lamp"]
     (tmp_path / "library.json").write_text(json.dumps(data))
@@ -57,12 +58,27 @@ def test_presets_persist_and_unknown_scenes_are_dropped(tmp_path: Path) -> None:
     assert "gone" not in reopened.presets
     assert reopened.schedule["zigbee_b"][0]["time"] == "07:30"
     assert reopened.disabled == {"zigbee_a": ["zigbee_a_4"]}
+    assert reopened.pending_off == {}
     assert reopened.public()["presets"] == {"strip_b": {"3": reopened.preset("strip_b", 3)}}
 
     reopened.clear("strip_b", 3)
     assert reopened.preset("strip_b", 3) is None
     with pytest.raises(KeyError):
         reopened.clear("strip_b", 3)
+
+
+def test_loading_keeps_pending_offs_only_for_configured_disabled_lamps(tmp_path: Path) -> None:
+    data = {
+        "disabled": {"zigbee_a": ["zigbee_a_2", "removed_lamp"], "strip_a": ["strip_a_1"]},
+        "pending_off": {
+            "zigbee_a": ["zigbee_a_1", "zigbee_a_2", "removed_lamp"],
+            "strip_a": ["strip_a_1"],
+            "removed_scene": ["removed_lamp"],
+        },
+    }
+    (tmp_path / "library.json").write_text(json.dumps(data))
+    library = Library.open(SETUP, tmp_path)
+    assert library.disabled == library.pending_off == {"zigbee_a": ["zigbee_a_2"]}
 
 
 @pytest.mark.parametrize("slot", [0, PRESET_SLOTS + 1, True])

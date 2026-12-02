@@ -68,9 +68,11 @@ class Controller:
                 state=self.zone,
                 report=self.handle_report,
                 connection=self._set_connected,
+                bridge_online=lambda: self.bridge_online,
                 send_done=self._send_done,
                 send_succeeded=self._send_succeeded,
                 off_errors=self._set_off_errors,
+                off_accepted=self.library.clear_pending_off,
             ),
             mqtt_factory,
         )
@@ -95,7 +97,7 @@ class Controller:
                 zone.online = True
             self.broadcast()
         else:
-            self.transport.start()
+            self.transport.start(self.library.pending_off)
 
     async def stop(self) -> None:
         """Await MQTT shutdown."""
@@ -139,17 +141,7 @@ class Controller:
     def handle_report(self, topic: str, report: object) -> None:
         """Apply a Zigbee2MQTT bridge message or a scene's state report."""
         if topic == BRIDGE_STATE:
-            online = isinstance(report, dict) and report.get("state") == "online"
-            if self.bridge_online and not online:
-                self._group_members = None
-                self._device_names = None
-                self.transport.bridge_offline()
-                for zone in self.zones.values():
-                    if zone.kind == "zigbee":
-                        zone.pending = False
-            self.bridge_online = online
-            self._update_group_status()
-            self.broadcast()
+            self._apply_bridge_state(report)
             return
         if topic == BRIDGE_GROUPS:
             self._group_members = self._read_group_members(report)
@@ -165,6 +157,22 @@ class Controller:
         if zone_id is None or not isinstance(report, dict):
             return
         self._apply_zone_report(zone_id, report)
+
+    def _apply_bridge_state(self, report: object) -> None:
+        online = isinstance(report, dict) and report.get("state") == "online"
+        was_online = self.bridge_online
+        if was_online and not online:
+            self._group_members = None
+            self._device_names = None
+            self.transport.bridge_offline()
+            for zone in self.zones.values():
+                if zone.kind == "zigbee":
+                    zone.pending = False
+        self.bridge_online = online
+        self._update_group_status()
+        if online and not was_online:
+            self.transport.retry_pending_off()
+        self.broadcast()
 
     def _apply_zone_report(self, zone_id: str, report: dict[str, Any]) -> None:
         state = self.zones[zone_id]
@@ -256,9 +264,9 @@ class Controller:
         disabled = self._validate_lamp_changes(state, changes)
         self._check_ready(zone_id, patch)
         has_conf = "disabled" in patch.model_fields_set
-        newly_disabled = [device for device in disabled if device not in state.disabled]
+        newly_disabled: list[str] = []
         if has_conf:
-            self.library.set_disabled(zone_id, disabled)
+            newly_disabled = self.library.set_disabled(zone_id, disabled, queue_off=not self.demo)
             set_disabled(state, disabled)
         apply_patch(state, changes)
         adapter = self.adapters[zone_id]

@@ -392,6 +392,7 @@ def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
     assert response.json() == {"detail": "Could not save the scene library"}
     assert controller.zone(zone_id).json() == before
     assert controller.library.disabled == {}
+    assert controller.library.pending_off == {}
 
 
 def test_conf_only_patch_works_before_group_membership_is_restored(
@@ -432,6 +433,7 @@ def test_conf_only_patch_works_before_group_membership_is_restored(
         assert runtime.library.path is not None
         saved = json.loads(runtime.library.path.read_text())
         assert saved["disabled"].get(zone.id, []) == newly_disabled
+        assert saved["pending_off"].get(zone.id, []) == newly_disabled
 
     with (
         patch.object(controller.transport, "disable_lamps", side_effect=check_saved),

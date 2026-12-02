@@ -13,6 +13,7 @@ from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
 
 from shm.core.env import EnvSettings
+from shm.core.errors import LibraryWriteError
 from shm.core.logs import get_logger
 from shm.devices.adapters import LightAdapter, Sent, ZigbeeGroupAdapter
 from shm.devices.zones import ZoneState
@@ -24,8 +25,10 @@ BRIDGE_STATE = "zigbee2mqtt/bridge/state"
 BRIDGE_GROUPS = "zigbee2mqtt/bridge/groups"
 BRIDGE_DEVICES = "zigbee2mqtt/bridge/devices"
 OFF_RETRY_S = 1
+WAITING_FOR_BRIDGE = "Waiting for MQTT broker and Zigbee bridge"
 
-type LampOffErrors = dict[tuple[str, str], str]
+type LampOffKey = tuple[str, str]
+type LampOffErrors = dict[LampOffKey, str]
 type MqttFactory = Callable[[], mqtt.Client]
 
 
@@ -41,9 +44,17 @@ class MqttCallbacks:
     state: Callable[[str], ZoneState]
     report: Callable[[str, object], None]
     connection: Callable[[bool], None]
+    bridge_online: Callable[[], bool]
     send_done: Callable[[str, str | None], None]
     send_succeeded: Callable[[str], None]
     off_errors: Callable[[LampOffErrors], None]
+    off_accepted: Callable[[str, str], None]
+
+
+@dataclass(frozen=True)
+class _PendingOff:
+    error: str
+    accepted: bool = False
 
 
 class MqttTransport:
@@ -63,7 +74,7 @@ class MqttTransport:
         self._mqtt: mqtt.Client | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._connected = False
-        self._pending_off: LampOffErrors = {}
+        self._pending_off: dict[LampOffKey, _PendingOff] = {}
         self._off_retry: asyncio.Task[None] | None = None
         self._senders: dict[str, asyncio.Task[None]] = {}
         self._wake = {zone_id: asyncio.Event() for zone_id in adapters}
@@ -77,9 +88,16 @@ class MqttTransport:
             ZigbeeGroupAdapter.broadcast_lifetime,
         )
 
-    def start(self) -> None:
-        """Register callbacks and start Paho's network thread."""
+    def start(self, pending_off: dict[str, list[str]]) -> None:
+        """Restore waiting OFFs, register callbacks and start Paho's network thread."""
         self._loop = asyncio.get_running_loop()
+        self._pending_off = {
+            (zone_id, device): _PendingOff(WAITING_FOR_BRIDGE)
+            for zone_id, devices in pending_off.items()
+            for device in devices
+        }
+        self._start_off_retry()
+        self._report_off_changes({})
         client = self._client_factory()
         self._mqtt = client
         if self.env.mqtt_username:
@@ -159,9 +177,9 @@ class MqttTransport:
         # The devices may have changed meanwhile: the next command of every scene is complete.
         for sent in self._sent.values():
             sent.clear()
-        if connected:
-            self._publish_pending_off()
         self.callbacks.connection(connected)
+        if connected:
+            self.retry_pending_off()
 
     def _on_message(
         self,
@@ -217,41 +235,52 @@ class MqttTransport:
             self._sent[zone_id].pop(self.adapters[zone_id].topic, None)
         for device in newly_disabled:
             key = (zone_id, device)
-            self._pending_off[key] = "MQTT broker is unavailable"
+            self._pending_off[key] = _PendingOff(WAITING_FOR_BRIDGE)
             self._publish_off(key)
-        if self._pending_off and self._off_retry is None:
-            self._off_retry = asyncio.create_task(self._retry_off())
+        self._start_off_retry()
         self._report_off_changes(before)
 
-    def _publish_off(self, key: tuple[str, str]) -> None:
-        zone_id, device = key
-        if not self._connected:
-            return
-        topic = f"zigbee2mqtt/{device}/set"
-        payload = {"state": "OFF"}
-        error = self._publish_one(zone_id, topic, payload)
-        if error is None:
-            del self._pending_off[key]
-            self._sent[zone_id][topic] = payload
-        else:
-            self._pending_off[key] = error
+    def _start_off_retry(self) -> None:
+        if self._pending_off and self._off_retry is None:
+            self._off_retry = asyncio.create_task(self._retry_off())
 
-    def _publish_pending_off(self) -> None:
+    def _publish_off(self, key: LampOffKey) -> None:
+        zone_id, device = key
+        if not self._pending_off[key].accepted:
+            if not self._connected or not self.callbacks.bridge_online():
+                return
+            topic = f"zigbee2mqtt/{device}/set"
+            payload = {"state": "OFF"}
+            error = self._publish_one(zone_id, topic, payload)
+            if error is not None:
+                self._pending_off[key] = _PendingOff(error)
+                return
+            self._sent[zone_id][topic] = payload
+        try:
+            self.callbacks.off_accepted(zone_id, device)
+        except LibraryWriteError as error:
+            self._pending_off[key] = _PendingOff(str(error), accepted=True)
+        else:
+            del self._pending_off[key]
+
+    def retry_pending_off(self) -> None:
+        """Retry addressed OFFs after connectivity changes or a retry interval."""
         before = self._pending_off.copy()
         for key in tuple(self._pending_off):
             self._publish_off(key)
         self._report_off_changes(before)
 
-    def _report_off_changes(self, before: LampOffErrors) -> None:
+    def _report_off_changes(self, before: dict[LampOffKey, _PendingOff]) -> None:
         if self._pending_off != before:
-            self.callbacks.off_errors(self._pending_off.copy())
+            self.callbacks.off_errors(
+                {key: attempt.error for key, attempt in self._pending_off.items()},
+            )
 
     async def _retry_off(self) -> None:
         try:
             while self._pending_off:
                 await asyncio.sleep(OFF_RETRY_S)
-                if self._connected:
-                    self._publish_pending_off()
+                self.retry_pending_off()
         finally:
             self._off_retry = None
 
