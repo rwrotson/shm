@@ -57,6 +57,15 @@ class _PendingOff:
     accepted: bool = False
 
 
+@dataclass
+class SceneSend:
+    """Outcome of the main command batch for an accepted scene revision."""
+
+    revision: int
+    done: bool = False
+    error: str | None = None
+
+
 class MqttTransport:
     """Hand off broker events and send scene commands in device order and at device pace."""
 
@@ -77,6 +86,7 @@ class MqttTransport:
         self._pending_off: dict[LampOffKey, _PendingOff] = {}
         self._off_retry: asyncio.Task[None] | None = None
         self._senders: dict[str, asyncio.Task[None]] = {}
+        self._scene_sends: dict[str, SceneSend] = {}
         self._wake = {zone_id: asyncio.Event() for zone_id in adapters}
         self._sent: dict[str, Sent] = {zone_id: {} for zone_id in adapters}
         self._pending_levels: dict[str, dict[str, int]] = {}
@@ -112,6 +122,8 @@ class MqttTransport:
         """Stop accepting events, finish cancelling senders, then join Paho's thread."""
         self._loop = None
         self._connected = False
+        for zone_id in self._senders:
+            self._finish_scene_send(zone_id, "MQTT transport stopped")
         tasks = list(self._senders.values())
         if self._off_retry:
             tasks.append(self._off_retry)
@@ -211,14 +223,32 @@ class MqttTransport:
                 self._pending_levels.pop(zone_id, None)
                 sender = self._senders.pop(zone_id, None)
                 if sender is not None:
+                    self._finish_scene_send(
+                        zone_id,
+                        "Zigbee bridge is unavailable"
+                        if self._connected
+                        else "MQTT broker is unavailable",
+                    )
                     sender.cancel()
+
+    def scene_send(self, zone_id: str) -> SceneSend | None:
+        """Return the latest queued revision's main send status."""
+        return self._scene_sends.get(zone_id)
+
+    def _finish_scene_send(self, zone_id: str, error: str | None) -> None:
+        outcome = self._scene_sends[zone_id]
+        if not outcome.done:
+            outcome.error = error
+            outcome.done = True
 
     def changed(self, zone_id: str) -> None:
         """Send the scene's latest state, or wake its existing sender."""
         adapter = self.adapters[zone_id]
+        state = self.callbacks.state(zone_id)
+        self._scene_sends[zone_id] = SceneSend(state.revision)
         pending = self._pending_levels.get(zone_id)
         if pending and isinstance(adapter, ZigbeeGroupAdapter):
-            adapter.retarget_pending_brightness(self.callbacks.state(zone_id), pending)
+            adapter.retarget_pending_brightness(state, pending)
         self._changed_at[zone_id] = time.monotonic()
         self._wake[zone_id].set()
         if zone_id not in self._senders:
@@ -289,6 +319,7 @@ class MqttTransport:
             await self._send(zone_id)
         finally:
             if self._senders.get(zone_id) is asyncio.current_task():
+                self._finish_scene_send(zone_id, "Scene sender stopped")
                 self._pending_levels.pop(zone_id, None)
                 del self._senders[zone_id]
 
@@ -311,25 +342,37 @@ class MqttTransport:
                 commands = await self._change(zone_id)
             else:
                 commands = await self._settle(zone_id, pending)
-                if commands is None:
-                    break
+            if commands is None:
+                break
+            error = self._publish(zone_id, commands)
+            if changed:
+                self._finish_scene_send(zone_id, error)
             if not commands:
                 continue
-            error = self._publish(zone_id, commands)
             if error is not None:
                 self.callbacks.send_done(zone_id, error)
                 return
-            if changed and isinstance(adapter, ZigbeeGroupAdapter):
-                adapter.track_raw_brightness(pending, commands)
             sent_any = True
-            now = time.monotonic()
-            self.window.add(adapter.broadcasts(commands), now)
-            self._last_sent[zone_id] = now
-            self._held_until[zone_id] = now + adapter.hold
-            self.callbacks.send_succeeded(zone_id)
+            self._record_send(zone_id, commands, main=changed)
         # Unconfirmed commands, or nothing to send: no report will end the pending state.
         if not (sent_any and adapter.reports):
             self.callbacks.send_done(zone_id, None)
+
+    def _record_send(
+        self,
+        zone_id: str,
+        commands: list[tuple[str, dict[str, Any]]],
+        *,
+        main: bool,
+    ) -> None:
+        adapter = self.adapters[zone_id]
+        if main and isinstance(adapter, ZigbeeGroupAdapter):
+            adapter.track_raw_brightness(self._pending_levels[zone_id], commands)
+        now = time.monotonic()
+        self.window.add(adapter.broadcasts(commands), now)
+        self._last_sent[zone_id] = now
+        self._held_until[zone_id] = now + adapter.hold
+        self.callbacks.send_succeeded(zone_id)
 
     async def _settle(
         self,
@@ -350,15 +393,18 @@ class MqttTransport:
         pending.clear()
         return commands
 
-    async def _change(self, zone_id: str) -> list[tuple[str, dict[str, Any]]]:
+    async def _change(self, zone_id: str) -> list[tuple[str, dict[str, Any]]] | None:
         """Wait until the scene's latest change may go out, then return its commands."""
         adapter = self.adapters[zone_id]
         wake = self._wake[zone_id]
         while True:
             wake.clear()
             state = self.callbacks.state(zone_id)
-            if isinstance(adapter, ZigbeeGroupAdapter) and not state.online:
-                return []
+            unavailable = self._scene_unavailable(state)
+            if unavailable is not None:
+                self._finish_scene_send(zone_id, unavailable)
+                self.callbacks.send_done(zone_id, None)
+                return None
             now = time.monotonic()
             last = self._last_sent.get(zone_id, -math.inf)
             preview = adapter.commands(state, dict(self._sent[zone_id]))
@@ -402,6 +448,13 @@ class MqttTransport:
                 continue
             return False
         return not wake.is_set()
+
+    def _scene_unavailable(self, state: ZoneState) -> str | None:
+        if not self._connected:
+            return "MQTT broker is unavailable"
+        if state.kind == "zigbee" and not state.online:
+            return "Zigbee group is not ready"
+        return None
 
     def _publish(self, zone_id: str, commands: list[tuple[str, dict[str, Any]]]) -> str | None:
         for topic, payload in commands:

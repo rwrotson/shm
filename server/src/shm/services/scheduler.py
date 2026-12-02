@@ -1,5 +1,7 @@
 import asyncio
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from shm.core.errors import ServiceUnavailableError, ShmError
@@ -13,6 +15,15 @@ log = get_logger(__name__)
 INTERVAL_S = 15
 
 
+@dataclass(frozen=True)
+class _Attempt:
+    zone_id: str
+    entry: dict[str, Any]
+    revision: int
+    fold: int
+    error: str | None = None
+
+
 class Scheduler:
     """Run the TIME schedule entries of every scene in the server's time zone."""
 
@@ -22,7 +33,7 @@ class Scheduler:
 
         # Completed and skipped entries share a key across a repeated wall-clock minute.
         self._finished: set[tuple[datetime, str]] = set()
-        self._waiting: dict[tuple[datetime, str], tuple[str, str, int]] = {}
+        self._waiting: dict[tuple[datetime, str], _Attempt] = {}
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
@@ -40,33 +51,52 @@ class Scheduler:
         """Run the schedule entries due at `now` (server local time)."""
         controller = self.controller
         minute = now.replace(tzinfo=None, second=0, microsecond=0, fold=0)
-        self._expire_retries(minute, now.fold)
+        self._check_attempts(minute, now.fold)
         for zone_id, entry in due_entries(controller.library.schedule, now):
             key = (minute, entry["id"])
-            if key in self._finished:
+            if key in self._finished or key in self._waiting:
                 continue
-            self._waiting.pop(key, None)
+            state = controller.zones[zone_id]
+            self._finished.add(key)
             try:
                 if "preset" in entry["action"]:
                     await controller.load_preset(zone_id, entry["action"]["preset"])
                 else:
                     await controller.patch(zone_id, ZonePatch(power=False))
             except ServiceUnavailableError as error:
-                self._waiting[key] = (zone_id, str(error), now.fold)
+                self._waiting[key] = _Attempt(zone_id, entry, state.revision, now.fold, str(error))
+                self._finished.remove(key)
             except ShmError as error:
-                state = controller.zones[zone_id]
                 state.errors.status = f"TIME {now:%H:%M}: {error}"
                 controller.broadcast()
-            finally:
-                if key not in self._waiting:
-                    self._finished.add(key)
+            else:
+                if not controller.demo:
+                    self._waiting[key] = _Attempt(zone_id, entry, state.revision, now.fold)
+                    self._finished.remove(key)
 
-    def _expire_retries(self, minute: datetime, fold: int) -> None:
-        for key, (zone_id, reason, scheduled_fold) in tuple(self._waiting.items()):
-            scheduled_minute, entry_id = key
-            if (scheduled_minute, scheduled_fold) != (minute, fold):
+    def _check_attempts(self, minute: datetime, fold: int) -> None:
+        controller = self.controller
+        for key, attempt in tuple(self._waiting.items()):
+            zone_id = attempt.zone_id
+            entries = controller.library.schedule.get(zone_id, [])
+            if controller.zones[zone_id].revision != attempt.revision or not any(
+                entry is attempt.entry for entry in entries
+            ):
                 del self._waiting[key]
                 self._finished.add(key)
+                continue
+            reason = attempt.error
+            if reason is None:
+                outcome = controller.transport.scene_send(zone_id)
+                if outcome is None or outcome.revision != attempt.revision or not outcome.done:
+                    continue
+                reason = outcome.error
+            del self._waiting[key]
+            scheduled_minute, entry_id = key
+            if reason is not None and (scheduled_minute, attempt.fold) == (minute, fold):
+                continue  # Let the due-entry loop retry this execution.
+            self._finished.add(key)
+            if reason is not None:
                 log.warning(
                     "Skipped schedule entry %s for scene %s at %s: %s",
                     entry_id,

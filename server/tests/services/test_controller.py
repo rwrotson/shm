@@ -4,6 +4,7 @@ import math
 import os
 import threading
 from collections.abc import Awaitable, Callable, Coroutine
+from datetime import datetime
 from typing import Any, cast
 from unittest.mock import DEFAULT, Mock, patch
 
@@ -22,6 +23,7 @@ from shm.services.controller import Controller
 from shm.services.library import Library
 from shm.services.mqtt_transport import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
 from shm.services.pacing import BroadcastWindow, Plan, plan_send
+from shm.services.scheduler import Scheduler
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
 
 
@@ -170,6 +172,135 @@ async def idle(controller: Controller) -> None:
     """Wait until every scene's sender is done."""
     while controller.transport._senders:
         await asyncio.gather(*controller.transport._senders.values())
+
+
+@pytest.mark.parametrize("failure", ["publish", "bridge", "group"])
+def test_time_retries_a_failed_queued_command_during_its_minute(
+    live: tuple[Controller, FakeMqtt],
+    failure: str,
+) -> None:
+    controller, client = live
+    scheduler = Scheduler(controller)
+    now = datetime.fromisoformat("2026-10-05T07:30:00")
+    scene = controller.zone("zigbee_a")
+    topic = controller.adapters[scene.id].topic
+    for zone_id in (scene.id, "strip_a"):
+        controller.library.add_entry(
+            zone_id,
+            {"time": "07:30", "days": [0], "action": {"power": False}},
+        )
+
+    async def scenario() -> None:
+        groups = bridge_group_list(controller)
+        if failure == "publish":
+            # Decline the Zigbee command only, so the other scene can succeed on this tick.
+            def publish(target: str, payload: str, **options: object) -> mqtt.MQTTMessageInfo:
+                if target == topic:
+                    failed = mqtt.MQTTMessageInfo(0)
+                    failed.rc = mqtt.MQTT_ERR_NO_CONN
+                    return failed
+                return client.publish(target, payload, **options)
+
+            client.client.publish = Mock(side_effect=publish)
+        elif failure == "bridge":
+            client.report(BRIDGE_STATE, {"state": "offline"})
+        else:
+            client.report(BRIDGE_GROUPS, [])
+
+        await scheduler.run_due(now)
+        await scheduler.run_due(now.replace(second=5))
+        assert scene.revision == 1
+        assert client.published == []
+        await asyncio.sleep(0)
+        await idle(controller)
+        assert [sent_topic for sent_topic, _ in client.published] == [
+            controller.adapters["strip_a"].topic,
+        ]
+
+        client.client.publish = client.publish
+        client.report(BRIDGE_STATE, {"state": "online"})
+        client.report(BRIDGE_GROUPS, groups)
+        client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+        await asyncio.sleep(0)
+        await scheduler.run_due(now.replace(second=15))
+        await idle(controller)
+        await scheduler.run_due(now.replace(second=30))
+        assert scene.revision == 2
+        assert controller.zone("strip_a").revision == 1
+        assert client.published[-1] == (topic, {"state": "OFF"})
+
+    run_live(live, scenario)
+
+
+@pytest.mark.parametrize("supersede", [None, "scene", "entry", "delete"])
+def test_time_drops_failed_publish_on_expiry_or_superseding_edit(
+    live: tuple[Controller, FakeMqtt],
+    caplog: pytest.LogCaptureFixture,
+    supersede: str | None,
+) -> None:
+    controller, client = live
+    scheduler = Scheduler(controller)
+    now = datetime.fromisoformat("2026-10-05T07:30:00")
+    scene = controller.zone("strip_a")
+    fields = {"time": "07:30", "days": [0], "action": {"power": False}}
+    entry, _ = controller.library.add_entry(scene.id, fields)
+
+    async def scenario() -> None:
+        client.rc = mqtt.MQTT_ERR_NO_CONN
+        await scheduler.run_due(now.replace(second=45))
+        await idle(controller)
+        assert scene.revision == 1
+        assert scene.error == mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
+
+        client.rc = mqtt.MQTT_ERR_SUCCESS
+        if supersede == "scene":
+            await controller.patch(scene.id, ZonePatch(power=True))
+            await idle(controller)
+        elif supersede == "entry":
+            await controller.update_entry(scene.id, entry["id"], fields)
+        elif supersede == "delete":
+            await controller.remove_entry(scene.id, entry["id"])
+        revision, publishes = scene.revision, client.published.copy()
+        if supersede:
+            await scheduler.run_due(now.replace(second=59))
+        await scheduler.run_due(now.replace(minute=31))
+        assert scene.revision == revision
+        assert client.published == publishes
+
+    run_live(live, scenario)
+    assert caplog.messages == (
+        []
+        if supersede
+        else [
+            f"Skipped schedule entry {entry['id']} for scene strip_a at 2026-10-05 07:30: "
+            f"{mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)}",
+        ]
+    )
+
+
+def test_time_treats_a_deduplicated_command_as_success(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    scheduler = Scheduler(controller)
+    now = datetime.fromisoformat("2026-10-05T07:30:00")
+    scene = controller.zone("strip_a")
+    controller.library.add_entry(
+        scene.id,
+        {"time": "07:30", "days": [0], "action": {"power": False}},
+    )
+
+    async def scenario() -> None:
+        await controller.patch(scene.id, ZonePatch(power=False))
+        await idle(controller)
+        await scheduler.run_due(now)
+        await idle(controller)
+        await scheduler.run_due(now.replace(second=15))
+        assert scene.revision == 2
+        assert len(client.published) == 1
+        assert not scheduler._waiting
+
+    run_live(live, scenario)
 
 
 def test_drag_sends_first_change_at_once_and_last_change_last(
