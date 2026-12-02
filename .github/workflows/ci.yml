@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Server and client checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.24"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: client/mise.toml
+      - name: Install locked server dependencies
+        working-directory: server
+        run: uv sync --all-groups --locked
+      - name: Check server
+        working-directory: server
+        run: uv run --locked poe check
+      - name: Install locked client dependencies
+        working-directory: client
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Check client
+        working-directory: client
+        run: pnpm check
+
+  docker:
+    name: Compose tests and nginx smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: client/mise.toml
+      - name: Test Compose configuration
+        run: python3 -m unittest discover -s scripts -p 'test_compose.py'
+      - name: Verify nginx recovers after the API changes IP
+        run: scripts/smoke_api_address_change.sh

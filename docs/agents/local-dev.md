@@ -65,86 +65,16 @@ Compose reads `SHM_CONFIG` from the shell environment or `.env` and defaults to 
 
 ### Smoke test API address changes
 
-Run from the repository root with a local Docker context, Compose 2.24.4 or later and the client Node version. The test publishes nginx on an assigned loopback port and uses the demo API with fixture config and temporary data. If `172.30.250.0/24` overlaps a local Docker network, change the subnet and both API addresses together.
+Run from the repository root with a local Docker socket, Compose 2.24.4 or later, curl and the client Node version.
 
 ```sh
-(
-  set -eu
-  smoke_dir=$(mktemp -d)
-  export LAN_BIND_IP=127.0.0.1 ZIGBEE_SERIAL_PORT=/dev/null SHM_DEMO=1 SHM_DATA=
-  export SMOKE_API_IP=172.30.250.10
-
-  compose() {
-    docker compose --env-file /dev/null -p "shm-dns-$$" \
-      -f compose.yaml -f "$smoke_dir/compose.yaml" "$@"
-  }
-  trap 'compose down --volumes; rm -rf "$smoke_dir"' EXIT
-
-  cat > "$smoke_dir/compose.yaml" <<'YAML'
-services:
-  mosquitto:
-    ports: !reset []
-  api:
-    volumes: !override
-      - ./server/tests/fixtures/setup.toml:/app/config/setup.toml:ro
-    tmpfs:
-      - /app/data/shm-demo
-    networks:
-      default:
-        ipv4_address: ${SMOKE_API_IP}
-  web:
-    ports: !override
-      - "127.0.0.1::80"
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 172.30.250.0/24
-YAML
-
-  compose config --quiet
-  compose build --pull api web
-  compose up -d mosquitto api web
-  compose exec -T web nginx -t
-  smoke_addr=$(compose port web 80)
-
-  check_proxy() {
-    curl --noproxy '*' -fsS --retry 20 --retry-connrefused --retry-delay 1 \
-      --max-time 2 -o /dev/null -w 'HTTP %{http_code}\n' "http://$smoke_addr/api/state?smoke=1"
-    node --input-type=module - "ws://$smoke_addr/api/ws" <<'JS'
-import assert from 'node:assert/strict';
-
-const socket = new WebSocket(process.argv[2]);
-const timeout = setTimeout(() => { throw new Error('No WebSocket state received'); }, 5000);
-socket.addEventListener('error', () => { throw new Error('WebSocket connection failed'); });
-socket.addEventListener('message', ({ data }) => {
-  assert.equal(JSON.parse(data).type, 'state');
-  clearTimeout(timeout);
-  socket.close();
-  console.log('WebSocket state received');
-}, { once: true });
-JS
-  }
-
-  api_ip() {
-    docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q api)"
-  }
-  web_start() {
-    docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(compose ps -q web)"
-  }
-
-  check_proxy
-  before=$(api_ip)
-  test "$before" = "$SMOKE_API_IP"
-  web=$(web_start)
-  export SMOKE_API_IP=172.30.250.11
-  compose up -d --no-deps --force-recreate api
-  after=$(api_ip)
-  test "$after" = "$SMOKE_API_IP"
-  printf 'API address changed from %s to %s\n' "$before" "$after"
-  check_proxy
-  test "$(web_start)" = "$web"
-)
+(cd client && mise exec -- ../scripts/smoke_api_address_change.sh)
 ```
 
-Verification on 2026-12-01 validated the base Compose config and the smoke override at both addresses. The live test was blocked because the local Docker Desktop daemon returned HTTP 503 with `Docker Desktop is unable to start`.
+The script builds the repository's API and web images and starts a separate Compose project. It uses the demo API with the test fixture, temporary API data, and an assigned loopback port for nginx. It checks the panel and `/api/state` over HTTP and receives a state frame from `/api/ws`. It then recreates only the API at a second IP and checks that both API endpoints report the new instance through the same running nginx container. The script removes its containers, network and volumes on exit.
+
+If the default smoke subnet `172.30.250.0/24` overlaps another Docker network, set `SMOKE_SUBNET_PREFIX` to the first three octets of an unused /24.
+
+## GitHub Actions
+
+The [CI workflow](../../.github/workflows/ci.yml) runs for pull requests and pushes to `main`. It installs locked server and client dependencies, runs `uv run --locked poe check` and `pnpm check`, and runs the Compose config tests and the Docker smoke script. Run the Chrome 157 visual comparison locally with `pnpm test:snapshot` from `client/`.
