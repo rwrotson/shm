@@ -53,7 +53,7 @@ done
 
 ## Docker
 
-`docker compose up -d --build mosquitto api web` (demo: `SHM_DEMO=1` in `.env`, no Zigbee2MQTT). `deploy/Dockerfile.api` builds `server/` with uv (`uv sync --locked --no-dev`) and runs `uvicorn shm.main:create_app --factory` on 8000; `deploy/Dockerfile.web` builds `client/` with pnpm and serves `dist` with `deploy/nginx.conf`. Both build with the repository root as context; `.dockerignore` keeps `.venv`, `node_modules`, `dist`, `data` and `.env` out. Compose mounts `./config` read-only and `./data/shm` into the API (`SHM_CONFIG`, `SHM_DATA`, `TZ`). See `README.md` for setup and `.env.example` for the compose variables; server variables are in `server/.env.example`.
+`docker compose up -d --build mosquitto api web` (demo: `SHM_DEMO=1` in `.env`, no Zigbee2MQTT). `deploy/Dockerfile.api` builds `server/` with uv (`uv sync --locked --no-dev`) and runs `uvicorn shm.main:create_app --factory` on 8000; `deploy/Dockerfile.web` builds `client/` with pnpm and serves `dist` with `deploy/nginx.conf`. Both build with the repository root as context. `.dockerignore` excludes `.venv`, `node_modules`, `dist` and `data`. It excludes `.env` and `.env.*` at every directory depth, with an exception for `.env.example`. Compose mounts `./config` read-only and `./data/shm` into the API (`SHM_CONFIG`, `SHM_DATA`, `TZ`). See `README.md` for setup and `.env.example` for the compose variables; server variables are in `server/.env.example`.
 
 nginx refreshes the API address through Docker's embedded DNS (`127.0.0.11`) every five seconds. The upstream `resolve` parameter requires nginx 1.27.3 or later.
 
