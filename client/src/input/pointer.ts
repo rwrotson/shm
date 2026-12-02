@@ -28,7 +28,9 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
     if (input.classList.contains('name-input')) {
-      cardState(input.closest<HTMLElement>('.scene-card')!.dataset.scene!).saveName = input.value;
+      const card = cardState(input.closest<HTMLElement>('.scene-card')!.dataset.scene!);
+      card.saveName = input.value;
+      card.saveNameRevision++;
       return;
     }
     if (input.type !== 'range') return;

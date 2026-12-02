@@ -155,6 +155,55 @@ eachPanel(
   checkScreens,
 );
 
+for (const { scenario, nextName, switchAway, status } of [
+  { scenario: 'clears the submitted name', status: 200 },
+  { scenario: 'clears the submitted name while LOAD is open', switchAway: true, status: 200 },
+  { scenario: 'keeps a newer name across tabs', nextName: 'next', switchAway: true, status: 200 },
+  { scenario: 'keeps a retyped name', nextName: 'eve', status: 200 },
+  { scenario: 'keeps the submitted name on failure', status: 500 },
+]) {
+  test(`SAVE ${scenario} after a delayed response`, async ({ panel, page }) => {
+    const strip = (await panel.setupConfig()).scenes.find((scene) => scene.kind === 'strip')!.id;
+    const card = page.locator(`.scene-card[data-scene="${strip}"]`);
+    const saveTab = card.locator('.scene-tab[data-screen="save"]');
+    const loadTab = card.locator('.scene-tab[data-screen="load"]');
+    const name = card.locator('.name-input');
+    const slot = card.locator('[data-action="save"][data-slot="1"]');
+    const delayedSave = Promise.withResolvers<void>();
+    const presetUrl = `**/api/zones/${strip}/presets/1`;
+    await page.route(presetUrl, async (route) => {
+      await delayedSave.promise;
+      if (status === 500) await route.fulfill({ status, body: 'Preset write failed' });
+      else await route.continue();
+    });
+
+    await saveTab.click();
+    await name.fill('eve');
+    const pending = page.waitForRequest(presetUrl);
+    await slot.click();
+    expect((await pending).postData()).toBe('{"name":"EVE"}');
+    await expect(name).toHaveValue('eve');
+    if (nextName !== undefined) {
+      await name.clear();
+      await name.fill(nextName);
+    }
+    if (switchAway) await loadTab.click();
+
+    const reload = page.waitForResponse('**/api/state');
+    delayedSave.resolve();
+    await (await reload).finished();
+    await panel.frame();
+    const expectedName = nextName ?? (status === 200 ? '' : 'eve');
+    await expect(name).toHaveValue(expectedName);
+    if (switchAway)
+      await expect(card.locator('.screen.is-active')).toHaveAttribute('data-screen', 'load');
+    else await loadTab.click();
+    await saveTab.click();
+    await expect(name).toHaveValue(expectedName);
+    await expect(slot.locator('.row-name')).toHaveText(status === 200 ? 'EVE' : 'EMPTY');
+  });
+}
+
 test('TIME releases resize observations on closing the editor', async ({ panel }) => {
   const { page } = panel;
   const strip = (await panel.setupConfig()).scenes.find((scene) => scene.kind === 'strip')!.id;

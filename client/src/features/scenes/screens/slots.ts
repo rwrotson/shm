@@ -116,23 +116,25 @@ export const save: ScreenModule = {
   actions: {
     // An empty slot saves at once; a filled one asks for a second press.
     save: async (button, context) => {
-      const { id, card, library } = context;
+      const { id, card, library, element } = context;
       const slot = Number(button.dataset.slot);
       if (library.presets[id]?.[slot] !== undefined && !isArmed(card, 'save', slot))
         return arm(context, { action: 'save', slot });
       disarm(card);
+      const nameRevision = card.saveNameRevision;
       const name = card.saveName.trim().toUpperCase() || null;
-      if (
-        await request(
-          id,
-          'PUT',
-          `/presets/${slot}`,
-          { name } satisfies components['schemas']['PresetSave'],
-          `save=${slotLabel(slot)}${name ? ` ${name}` : ''}`,
-          { ordered: true },
-        )
-      )
-        card.saveName = '';
+      const saved = await request(
+        id,
+        'PUT',
+        `/presets/${slot}`,
+        { name } satisfies components['schemas']['PresetSave'],
+        `save=${slotLabel(slot)}${name ? ` ${name}` : ''}`,
+        { ordered: true },
+      );
+      if (!saved || card.saveNameRevision !== nameRevision) return;
+      card.saveName = '';
+      // The state reload may have replaced the input while the save was pending.
+      element.querySelector<HTMLInputElement>('.name-input')!.value = '';
     },
     delete: async (button, context) => {
       const slot = Number(button.dataset.slot);

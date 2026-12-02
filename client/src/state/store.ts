@@ -38,8 +38,9 @@ export type CardState = {
   armed: Armed;
   armTimer: ReturnType<typeof setTimeout> | undefined;
   draft: Draft | null;
-  // The SAVE name being typed.
+  // The SAVE name being typed and its input revision.
   saveName: string;
+  saveNameRevision: number;
   // The last markup of the open screen.
   markup: string | null;
 };
@@ -103,6 +104,7 @@ export function cardState(id: SceneId): CardState {
       armTimer: undefined,
       draft: null,
       saveName: '',
+      saveNameRevision: 0,
       markup: null,
     };
     cards.set(id, card);

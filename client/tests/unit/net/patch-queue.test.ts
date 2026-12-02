@@ -216,15 +216,17 @@ it('keeps a confirmed DEL behind an earlier PATCH and SAVE to the same slot', as
   );
   const { save } = await import('../../../src/features/scenes/screens/slots.ts');
   const button = { dataset: { slot: '1' } } as unknown as HTMLElement;
+  const nameInput = { value: 'eve' };
   const context = {
     id: 'a',
     scene: config.scenes[0],
     state: store.states!.a,
     card: cardState('a'),
     library: store.library,
-    element: {} as HTMLElement,
+    element: { querySelector: () => nameInput } as unknown as HTMLElement,
     redraw: vi.fn(),
   };
+  context.card.saveName = nameInput.value;
 
   changeScene('a', { brightness: 31 });
   await save.actions.save(button, context);
@@ -238,6 +240,8 @@ it('keeps a confirmed DEL behind an earlier PATCH and SAVE to the same slot', as
   await Promise.all([overwrite, deletion]);
   expect(calls).toEqual([['PATCH', { brightness: 31 }], ['PUT', 31], ['DELETE']]);
   expect(store.library.presets.a[1]).toBeUndefined();
+  expect(context.card.saveName).toBe('');
+  expect(nameInput.value).toBe('');
 });
 
 it('applies CONF when pending brightness edits fail for an incomplete Zigbee group', async () => {
