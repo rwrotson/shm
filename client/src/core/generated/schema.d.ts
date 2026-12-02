@@ -408,20 +408,20 @@ export interface components {
      */
     ZonePatch: {
       /** Active */
-      active?: string[] | null;
+      active?: string[];
       /** Brightness */
-      brightness?: number | null;
+      brightness?: number;
       /** Disabled */
-      disabled?: string[] | null;
+      disabled?: string[];
       effect?: components['schemas']['Effect'];
       /** Hue */
-      hue?: number | null;
+      hue?: number;
       /** Power */
-      power?: boolean | null;
+      power?: boolean;
       /** Saturation */
-      saturation?: number | null;
+      saturation?: number;
       /** Velocity */
-      velocity?: number | null;
+      velocity?: number;
     };
   };
   responses: never;

@@ -74,7 +74,6 @@ def test_patch_errors_keep_their_status_and_detail(app: FastAPI) -> None:
             "Effects are only available for strip scenes",
         ),
         ("/api/zones/strip_a", {"active": []}, 422, "Lamps are only selectable for Zigbee scenes"),
-        ("/api/zones/zigbee_a", {"active": None}, 422, "active must be a list of lamps"),
         ("/api/zones/zigbee_a", {"disabled": ["x"]}, 422, "Unknown device: x"),
     ]
     for path, body, status, detail in cases:
@@ -87,12 +86,59 @@ def test_patch_body_is_validated(app: FastAPI) -> None:
     assert request(app, "PATCH", "/api/zones/strip_a", json={"speed": 1}).status_code == 422
 
 
+@pytest.mark.parametrize(
+    "field",
+    ["power", "hue", "saturation", "brightness", "velocity", "active", "disabled"],
+)
+def test_patch_rejects_explicit_null_without_mutating(app: FastAPI, field: str) -> None:
+    scene = "/api/zones/zigbee_a"
+    before = request(app, "GET", "/api/state").json()
+    body = {"power": True, "disabled": ["zigbee_a_1"], field: None}
+
+    rejected = request(app, "PATCH", scene, json=body)
+
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"][0]["loc"] == ["body", field]
+    assert request(app, "GET", "/api/state").json() == before
+
+
+@pytest.mark.parametrize("value", ["-1", "101", str(10**400), str(-(10**400)), "1e400"])
+def test_patch_rejects_out_of_range_numbers_without_mutating(
+    app: FastAPI,
+    runtime: Runtime,
+    value: str,
+) -> None:
+    scene = "/api/zones/zigbee_a"
+    assert request(app, "PUT", f"{scene}/presets/1", json={}).is_success
+    before = request(app, "GET", "/api/state").json()
+    assert runtime.library.path is not None
+    persisted = runtime.library.path.read_bytes()
+
+    rejected = request(
+        app,
+        "PATCH",
+        scene,
+        headers={"Content-Type": "application/json"},
+        content=f'{{"brightness": {value}, "disabled": ["zigbee_a_1"]}}',
+    )
+
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"][0]["loc"] == ["body", "brightness"]
+    assert request(app, "GET", "/api/state").json() == before
+    assert runtime.library.path.read_bytes() == persisted
+
+
 def test_strip_patch_validates_effect(app: FastAPI) -> None:
     path = "/api/zones/strip_a"
     for effect in ("solid", "rainbow", "pulse", "chase", None):
         response = request(app, "PATCH", path, json={"effect": effect})
         assert response.status_code == 200
         assert SceneState.model_validate(response.json()).effect == effect
+
+    assert request(app, "PATCH", path, json={"effect": "pulse"}).is_success
+    changed = request(app, "PATCH", path, json={"brightness": 55})
+    assert changed.status_code == 200
+    assert changed.json()["effect"] == "pulse"
 
     before = request(app, "GET", "/api/state").json()
     rejected = request(app, "PATCH", path, json={"effect": "strobe", "power": True})

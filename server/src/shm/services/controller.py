@@ -3,7 +3,7 @@ import json
 from typing import Any
 from uuid import uuid4
 
-from pydantic import ValidationError
+from pydantic import MISSING, ValidationError
 
 from shm.core.config import Setup
 from shm.core.env import EnvSettings
@@ -286,13 +286,8 @@ class Controller:
         disabled = state.disabled
         try:
             if "disabled" in changes:
-                requested = changes.pop("disabled")
-                if requested is None:
-                    raise ValueError("disabled must be a list of devices")
-                disabled = normalize_disabled(state, requested)
+                disabled = normalize_disabled(state, changes.pop("disabled"))
             if "active" in changes:
-                if changes["active"] is None:
-                    raise ValueError("active must be a list of lamps")
                 changes["active"] = normalize_active(state, changes["active"], disabled=disabled)
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
@@ -308,9 +303,7 @@ class Controller:
                     raise ServiceUnavailableError("Zigbee bridge is unavailable")
             elif not self.zones[zone_id].online:
                 raise ServiceUnavailableError("Zigbee group is not ready")
-        if not adapter.effects and (
-            "effect" in patch.model_fields_set or patch.velocity is not None
-        ):
+        if not adapter.effects and {"effect", "velocity"} & patch.model_fields_set:
             raise InvalidInputError("Effects are only available for strip scenes")
 
     # Presets and schedule
@@ -352,7 +345,7 @@ class Controller:
             field = ".".join(map(str, issue["loc"]))
             detail = f"{field}: {issue['msg']}" if field else issue["msg"]
             raise InvalidInputError(f"Invalid preset {slot}: {detail}") from error
-        if patch.active is not None:
+        if patch.active is not MISSING:
             patch.active = [
                 device
                 for device in patch.active

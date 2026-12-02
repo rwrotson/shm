@@ -1,19 +1,22 @@
-import math
 from dataclasses import asdict, dataclass, field
 from typing import Annotated, Any, Literal, Self, TypedDict
 
 from pydantic import (
+    MISSING,
     BaseModel,
     ConfigDict,
     Field,
+    StrictFloat,
     TypeAdapter,
     ValidationError,
-    field_validator,
     model_validator,
 )
 
 from shm.core.config import Kind, Setup
 from shm.core.effects import Effect
+
+PatchHue = Annotated[StrictFloat, Field(ge=0, le=360, allow_inf_nan=False)]
+PatchPercent = Annotated[StrictFloat, Field(ge=0, le=100, allow_inf_nan=False)]
 
 
 class ZonePatch(BaseModel):
@@ -21,24 +24,14 @@ class ZonePatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    power: bool | None = None
-    hue: float | None = Field(default=None, ge=0, le=360, allow_inf_nan=False)
-    saturation: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
-    brightness: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    power: bool | MISSING = MISSING
+    hue: PatchHue | MISSING = MISSING
+    saturation: PatchPercent | MISSING = MISSING
+    brightness: PatchPercent | MISSING = MISSING
     effect: Effect = None
-    velocity: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
-    active: list[str] | None = None
-    disabled: list[str] | None = None
-
-    @field_validator("hue", "saturation", "brightness", "velocity", mode="before")
-    @classmethod
-    def finite_number(cls, value: Any) -> float | None:  # noqa: ANN401 - raw request value
-        """Accept only real ints and floats (not bools or strings) and store them as floats."""
-        if value is None:
-            return None
-        if type(value) not in (int, float) or not math.isfinite(value):
-            raise ValueError("value must be a finite number")
-        return float(value)
+    velocity: PatchPercent | MISSING = MISSING
+    active: list[str] | MISSING = MISSING
+    disabled: list[str] | MISSING = MISSING
 
     @model_validator(mode="after")
     def nonempty(self) -> Self:
