@@ -115,21 +115,20 @@ def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
 def due_entries(
     schedule: dict[str, list[dict[str, Any]]],
     now: datetime,
-    fired: set[str],
 ) -> list[tuple[str, dict[str, Any]]]:
-    """Entries to run at `now` (local time), each at most once per minute; marks them in `fired`."""
+    """Return enabled entries matching `now` (local time)."""
     minute = now.strftime("%H:%M")
     due = []
+    seen: set[str] = set()
     for zone_id, entries in schedule.items():
         for entry in entries:
-            key = f"{entry['id']}@{now:%Y-%m-%d} {minute}"
             if (
                 entry["enabled"]
                 and _canonical_time(entry["time"]) == minute
                 and now.weekday() in entry["days"]
-                and key not in fired
+                and entry["id"] not in seen
             ):
-                fired.add(key)
+                seen.add(entry["id"])
                 due.append((zone_id, entry))
     return due
 

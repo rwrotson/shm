@@ -48,7 +48,9 @@ Low latency without losing commands (2026-11-29; measured with `scripts/measure_
 
 ## Library and schedule
 
-The server keeps presets, schedule and disabled devices in `server/src/shm/services/library.py` (`data/shm/library.json`, `SHM_DATA`), sends them as `library` in the state message and runs the schedule every 15 s in the server's `TZ` (`services/scheduler.py`, `due_entries`, at most once per entry and minute). Presets are numbered slots 1–8 with an optional name; the schedule has up to 6 entries (time, days, action `>slot` or OFF, paused or not); disabled Zigbee lamps get no commands and are excluded from group commands and MASK. Entries for scenes or devices missing from the config are dropped at start.
+The server keeps presets, schedule and disabled devices in `server/src/shm/services/library.py` (`data/shm/library.json`, `SHM_DATA`), sends them as `library` in the state message and checks the schedule every 15 s in the server's `TZ` (`services/scheduler.py`). Presets are numbered slots 1–8 with an optional name. The schedule has up to 6 entries per scene with a time, days, a preset or OFF action, and a pause setting. Disabled Zigbee lamps get no commands and are excluded from group commands and MASK. Entries for scenes or devices missing from the config are dropped at start.
+
+A schedule entry can succeed once per local date and wall-clock minute. A `ServiceUnavailableError` from the MQTT broker or Zigbee readiness allows another attempt on the next tick during the scheduled minute. When the minute expires, the scheduler logs the skipped execution with the scene ID, entry ID and latest reason. Other `ShmError` failures keep their TIME status on the scene and end attempts for that minute.
 
 The runtime resolves an explicit IANA `TZ` once before starting MQTT or the scheduler. An invalid name raises a configuration error at startup. An unset or empty `TZ` uses the server's local time.
 

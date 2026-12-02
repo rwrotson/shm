@@ -45,6 +45,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 - The drag measurement counts commands for the measured Zigbee group and its active lamps. Stub tests verify that traffic from other scenes or inactive lamps cannot satisfy read-back. See [Local development](local-dev.md#checks).
 - Fixture tests verify that partial Zigbee brightness is converted from levels 0–254 and malformed scene telemetry leaves values and health unchanged. HTTP and WebSocket state agree after rejected and accepted reports.
 - TIME writes require ASCII `HH:MM`. The scheduler runs legacy entries at their intended minute and the panel shows their times in ASCII. Unrelated library writes preserve the stored times and IDs. The API validates the schedule's IANA `TZ` at startup. The home deployment uses `Europe/Moscow`. See [Backend](server.md#library-and-schedule).
+- Local scheduler tests cover a broker outage followed by recovery during the scheduled minute and an outage that lasts beyond it. The scheduler retries while the scheduled minute is current, then logs skipped executions with the scene and entry IDs.
 - The TIME editor prevents overlapping writes from the same draft. The local browser regression delays writes to verify duplicate clicks, retry after failure and reopening a draft before an earlier delete completes.
 - The TIME create retry tests use a demo fixture to drop a successful response and verify that retrying the draft keeps one entry, including after an API restart. A separate draft can create a second entry with the same settings.
 

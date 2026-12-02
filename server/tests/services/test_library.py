@@ -163,7 +163,7 @@ def test_legacy_schedule_times_survive_loading_and_later_writes(tmp_path: Path) 
     assert Library.open(SETUP, tmp_path).schedule["strip_a"] == entries
 
 
-def test_due_entries_run_once_per_minute_on_their_days() -> None:
+def test_due_entries_match_enabled_time_and_weekday() -> None:
     schedule = {
         "strip_a": [
             {"id": "a", "time": "07:30", "days": [0], "action": {"preset": 1}, "enabled": True},
@@ -179,19 +179,13 @@ def test_due_entries_run_once_per_minute_on_their_days() -> None:
             {"id": "c", "time": "07:30", "days": [1], "action": {"power": False}, "enabled": True},
         ],
     }
-    fired: set[str] = set()
     monday = datetime(2026, 10, 5, 7, 30, 10)
-    assert [entry["id"] for _, entry in due_entries(schedule, monday, fired)] == ["a"]
-    assert due_entries(schedule, monday.replace(second=55), fired) == []
-    assert due_entries(schedule, monday.replace(minute=31), fired) == []
+    assert [entry["id"] for _, entry in due_entries(schedule, monday)] == ["a"]
+    assert due_entries(schedule, monday.replace(minute=31)) == []
     tuesday = datetime(2026, 10, 6, 7, 30)
-    assert [(zone, entry["id"]) for zone, entry in due_entries(schedule, tuesday, fired)] == [
+    assert [(zone, entry["id"]) for zone, entry in due_entries(schedule, tuesday)] == [
         ("zigbee_a", "c"),
     ]
-    # The next Monday runs again.
-    assert [
-        entry["id"] for _, entry in due_entries(schedule, datetime(2026, 10, 12, 7, 30), fired)
-    ] == ["a"]
 
 
 @pytest.mark.parametrize("kind", ["preset", "schedule", "disabled"])

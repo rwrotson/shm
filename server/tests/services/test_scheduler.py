@@ -39,6 +39,95 @@ def test_due_entries_load_presets_or_switch_off(runtime: Runtime, time: str) -> 
     assert zones["zigbee_a"].error == "TIME 07:30: Empty slot"
 
 
+def test_unavailable_entries_recover_and_run_once_during_the_scheduled_minute(
+    runtime: Runtime,
+) -> None:
+    controller = runtime.controller
+    controller.demo = False
+    zigbee = controller.zone("zigbee_a")
+    strip = controller.zone("strip_a")
+    strip.power = True
+    runtime.library.store("zigbee_a", 1, {**zigbee.json(), "power": True})
+    runtime.library.add_entry("zigbee_a", {"time": "07:30", "days": [0], "action": {"preset": 1}})
+    runtime.library.add_entry("strip_a", {"time": "07:30", "days": [0], "action": {"power": False}})
+    now = datetime(2026, 10, 5, 7, 30)
+
+    async def scenario() -> None:
+        await runtime.scheduler.run_due(now)
+        assert (zigbee.power, strip.power) == (False, True)
+
+        controller.mqtt_connected = True
+        await runtime.scheduler.run_due(now.replace(second=15))
+        assert (zigbee.power, strip.power) == (False, False)
+
+        zigbee.online = True
+        await runtime.scheduler.run_due(now.replace(second=30))
+        await runtime.scheduler.run_due(now.replace(second=45))
+        assert (zigbee.power, zigbee.preset) == (True, 1)
+        assert (zigbee.revision, strip.revision) == (1, 1)
+
+        await runtime.scheduler.run_due(now + timedelta(days=7))
+        assert (zigbee.revision, strip.revision) == (2, 2)
+
+    with patch.object(controller.transport, "changed"):
+        asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("clock_repeats", [False, True])
+def test_unavailable_entry_expires_with_a_log(
+    runtime: Runtime,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    clock_repeats: bool,
+) -> None:
+    controller = runtime.controller
+    controller.demo = False
+    scene = controller.zone("strip_a")
+    scene.power = True
+    entry, _ = runtime.library.add_entry(
+        "strip_a",
+        {"time": "02:30", "days": [6], "action": {"power": False}},
+    )
+    now = datetime(2026, 10, 25, 2, 30, tzinfo=ZoneInfo("Europe/Berlin"))
+
+    async def scenario() -> None:
+        await runtime.scheduler.run_due(now)
+        await runtime.scheduler.run_due(now.replace(second=45))
+        assert not caplog.records
+
+        controller.mqtt_connected = True
+        recovery = now.replace(fold=1) if clock_repeats else now.replace(minute=31)
+        await runtime.scheduler.run_due(recovery)
+        await runtime.scheduler.run_due(now.replace(fold=1, second=15))
+        assert scene.power
+        assert scene.revision == 0
+
+    with patch.object(controller.transport, "changed"):
+        asyncio.run(scenario())
+
+    assert caplog.messages == [
+        f"Skipped schedule entry {entry['id']} for scene strip_a at 2026-10-25 02:30: "
+        "MQTT broker is unavailable",
+    ]
+
+
+def test_permanent_error_is_shown_and_is_terminal_for_the_minute(runtime: Runtime) -> None:
+    runtime.library.add_entry("strip_a", {"time": "07:30", "days": [0], "action": {"preset": 1}})
+    scene = runtime.controller.zone("strip_a")
+    now = datetime(2026, 10, 5, 7, 30)
+
+    async def scenario() -> None:
+        await runtime.scheduler.run_due(now)
+        assert scene.error == "TIME 07:30: Empty slot"
+
+        runtime.library.store("strip_a", 1, {**scene.json(), "power": True})
+        await runtime.scheduler.run_due(now.replace(second=15))
+        assert scene.error == "TIME 07:30: Empty slot"
+        assert not scene.power
+
+    asyncio.run(scenario())
+
+
 def test_now_reuses_the_configured_time_zone(runtime: Runtime) -> None:
     env = runtime.env.model_copy(update={"tz": "Europe/Moscow"})
     with patch("shm.runtime.ZoneInfo", wraps=ZoneInfo) as resolve:
