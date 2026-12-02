@@ -47,6 +47,35 @@ class MeasureDragTest(unittest.TestCase):
                 summary = self.measure_readback(commands, second_value)
                 self.assertEqual(summary["read_back_ok"], expected_ok)
 
+    def test_partial_reports_preserve_latest_brightness(self):
+        invalid_reports = [
+            None,
+            {"brightness": None},
+            {"brightness": "203"},
+            {"brightness": True},
+            {"brightness": float("nan")},
+            {"brightness": 255},
+        ]
+        with patch("sys.argv", ["measure_drag.py", "--steps", "2", "--field", "brightness"]):
+            for other_reports in ([{"state": "ON"}], invalid_reports):
+                with self.subTest(other_reports=other_reports):
+                    summary = self.measure_readback(["main"], 203, other_reports=other_reports)
+                    self.assertTrue(summary["read_back_ok"])
+                    self.assertEqual(summary["field"], "brightness")
+                    self.assertEqual(
+                        summary["distinct_values_reported_during_drag"], {"one": 1, "two": 0}
+                    )
+
+    def test_rejects_hue_before_connecting(self):
+        with (
+            patch("sys.argv", ["measure_drag.py", "--field", "hue"]),
+            self.assertRaises(SystemExit) as exited,
+        ):
+            measure_drag.main()
+        self.assertEqual(exited.exception.code, 2)
+        self.urlopen.assert_not_called()
+        self.mqtt.assert_not_called()
+
     def test_other_scene_and_inactive_lamp_commands_cannot_satisfy_readback(self):
         summary = self.measure_readback(["other_group", "other_lamp", "inactive_lamp"], 203)
 
@@ -62,27 +91,34 @@ class MeasureDragTest(unittest.TestCase):
         self.assertEqual(summary["mqtt_commands_during_drag"], 6)
         self.assertTrue(summary["read_back_ok"])
 
-    def measure_readback(self, commands, second_value):
+    def measure_readback(self, commands, second_value, *, other_reports=()):
         self.stub_state(power=True, lamps=["one", "two"])
         self.stdout.truncate(0)
         self.stdout.seek(0)
         client = self.mqtt.return_value
 
-        def emit(topic, value):
-            message = SimpleNamespace(topic=topic, payload=json.dumps({"brightness": value}))
+        def emit(topic, payload):
+            message = SimpleNamespace(topic=topic, payload=json.dumps(payload))
             client.on_message(client, None, message)
 
         def send_patch(*_args):
             for name in commands:
-                emit(f"zigbee2mqtt/{name}/set", 203)
+                emit(f"zigbee2mqtt/{name}/set", {"brightness": 203})
+            emit("zigbee2mqtt/one", {"brightness": 203})
+            for report in other_reports:
+                emit("zigbee2mqtt/one", report)
             return 0.01
 
         def read_lamp(topic, _payload):
             if topic == "zigbee2mqtt/one/get":
-                emit("zigbee2mqtt/one", 203)
-                emit("zigbee2mqtt/two", 203)  # Before lamp two's own read request.
+                emit("zigbee2mqtt/one", {"brightness": 150})
+                emit("zigbee2mqtt/one", {"brightness": 203})
+                for report in other_reports:
+                    emit("zigbee2mqtt/one", report)
+                # Before lamp two's own read request.
+                emit("zigbee2mqtt/two", {"brightness": 203})
             elif second_value is not None:
-                emit("zigbee2mqtt/two", second_value)
+                emit("zigbee2mqtt/two", {"brightness": second_value})
 
         self.patch_scene.side_effect = send_patch
         client.publish.side_effect = read_lamp

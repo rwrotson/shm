@@ -1,11 +1,11 @@
-"""Measure how a fader drag on one Zigbee scene reaches its lamps.
+"""Measure how a brightness fader drag on one Zigbee scene reaches its lamps.
 
 Runs where the API and MQTT are reachable, e.g. inside the API container:
 
     docker compose exec -T api python - --scene main < scripts/measure_drag.py
 
-It sends a series of PATCH requests (a simulated drag of one parameter), records commands for the
-scene's MQTT group and its active lamps, then reads each active lamp back and prints a JSON summary.
+It sends a series of brightness PATCH requests, records commands for the scene's MQTT group and
+its active lamps, then reads each active lamp back and prints a JSON summary.
 Use --group if the Zigbee2MQTT group name differs from the scene ID.
 Count `Failed to send ... BUSY` in the Zigbee2MQTT log over the same window separately.
 """
@@ -19,6 +19,8 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
+
+_MAX_ZIGBEE_LEVEL = 254
 
 
 def patch(api: str, scene: str, body: dict[str, Any]) -> float:
@@ -35,6 +37,18 @@ def patch(api: str, scene: str, body: dict[str, Any]) -> float:
     return time.monotonic() - started
 
 
+def reported_brightness(payload: dict[str, Any]) -> float | None:
+    """Return a numeric Zigbee brightness level from a report, if present."""
+    value = payload.get("brightness")
+    if (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0 <= value <= _MAX_ZIGBEE_LEVEL
+    ):
+        return value
+    return None
+
+
 def main() -> None:  # noqa: PLR0915 - a linear measurement script
     """Run one drag and print the summary."""
     parser = argparse.ArgumentParser()
@@ -42,7 +56,7 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     parser.add_argument("--mqtt", default="mosquitto")
     parser.add_argument("--scene", default="main")
     parser.add_argument("--group", help="Zigbee2MQTT group name (defaults to the scene ID)")
-    parser.add_argument("--field", default="brightness", choices=["brightness", "hue"])
+    parser.add_argument("--field", default="brightness", choices=["brightness"])
     parser.add_argument("--start", type=float, default=20)
     parser.add_argument("--end", type=float, default=80)
     parser.add_argument("--steps", type=int, default=30)
@@ -70,6 +84,8 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
             payload = json.loads(message.payload)
         except ValueError:
             return
+        if not isinstance(payload, dict):
+            return
         with lock:
             events.append((time.monotonic(), message.topic, payload))
 
@@ -95,11 +111,10 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
 
     # Read every lamp back: the reports above are partly optimistic.
     read_from = time.monotonic()
-    attribute = "brightness" if args.field == "brightness" else "color"
     requested_at: dict[str, float] = {}
     for lamp in lamps:
         requested_at[lamp] = time.monotonic()
-        client.publish(f"zigbee2mqtt/{lamp}/get", json.dumps({attribute: ""}))
+        client.publish(f"zigbee2mqtt/{lamp}/get", json.dumps({args.field: ""}))
         time.sleep(0.3)
     time.sleep(2)
     client.loop_stop()
@@ -111,18 +126,16 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
         (t, topic, p) for t, topic, p in log if topic in command_topics and started <= t < read_from
     ]
     drag_commands = [c for c in commands if c[0] <= released]
-    target = round(args.end * 254 / 100) if args.field == "brightness" else args.end
-
-    def value_of(payload: dict[str, Any]) -> float | None:
-        if args.field == "brightness":
-            return payload.get("brightness")
-        color = payload.get("color")
-        return color.get("hue") if isinstance(color, dict) else None
+    target = round(args.end * _MAX_ZIGBEE_LEVEL / 100)
 
     def matches(value: float | None) -> bool:
-        return value is not None and abs(value - target) <= (1 if args.field == "brightness" else 2)
+        return value is not None and abs(value - target) <= 1
 
-    reports = [(t, topic, value_of(p)) for t, topic, p in log if topic in report_topics]
+    reports = [
+        (t, topic, value)
+        for t, topic, payload in log
+        if topic in report_topics and (value := reported_brightness(payload)) is not None
+    ]
     caught_up: dict[str, float | None] = {}
     for lamp in lamps:
         own = [
@@ -131,9 +144,10 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
         # The last time the lamp reached the final value and kept it.
         when = None
         for t, v in own:
-            if v is None:
-                continue
-            when = t if matches(v) and when is None else (when if matches(v) else None)
+            if not matches(v):
+                when = None
+            elif when is None:
+                when = t
         caught_up[lamp] = round(when - released, 3) if when is not None else None
     read_back = {
         lamp: next(
