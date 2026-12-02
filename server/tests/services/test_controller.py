@@ -765,7 +765,7 @@ def test_group_readiness_checks_each_member(live: tuple[Controller, FakeMqtt], m
         pytest.param("ON", False, False, id="equivalent-level"),
     ],
 )
-def test_report_invalidates_commands_only_when_managed_values_change(
+def test_report_clears_preset_and_invalidates_commands_only_when_managed_values_change(
     live: tuple[Controller, FakeMqtt],
     monkeypatch: pytest.MonkeyPatch,
     reported_power: str,
@@ -780,14 +780,18 @@ def test_report_invalidates_commands_only_when_managed_values_change(
     async def scenario() -> None:
         active = zone.devices[:1] if masked else zone.devices
         await controller.patch(zone.id, ZonePatch(power=True, brightness=80, active=active))
+        await controller.save_preset(zone.id, 1, None)
+        await controller.load_preset(zone.id, 1)
         await idle(controller)
         initial = client.published.copy()
         assert initial[0][1]["state"] == "ON"
+        assert zone.preset == 1
 
         client.report("zigbee2mqtt/group_a", {"state": reported_power, "brightness": 203})
         await asyncio.sleep(0)
         assert zone.power is not republish
         assert zone.brightness == 80
+        assert zone.preset == (None if republish else 1)
         assert client.published == initial
 
         await controller.patch(zone.id, ZonePatch(power=True))

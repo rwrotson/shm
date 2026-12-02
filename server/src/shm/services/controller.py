@@ -189,6 +189,7 @@ class Controller:
         if changed is None:
             return
         if changed:
+            state.preset = None
             self.transport.invalidate_sent(zone_id)
         if group is not None and report.get("online") is not False and not report.get("error"):
             self._update_group_status()
@@ -320,17 +321,19 @@ class Controller:
 
     async def clear_preset(self, zone_id: str, slot: int) -> None:
         """Delete a preset."""
-        self.zone(zone_id)
+        state = self.zone(zone_id)
         try:
             self.library.clear(zone_id, slot)
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
         except KeyError as error:
             raise NotFoundError("Empty slot") from error
+        if state.preset == slot:
+            state.preset = None
         self.broadcast()
 
     async def load_preset(self, zone_id: str, slot: int) -> ZoneState:
-        """Apply a preset; the slot stays marked until the next change."""
+        """Apply a preset and mark its slot on the scene."""
         state = self.zone(zone_id)
         try:
             preset = self.library.preset(zone_id, slot)

@@ -204,10 +204,22 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
     assert SceneState.model_validate(loaded).model_dump() == loaded
     assert (loaded["hue"], loaded["active"], loaded["preset"]) == (200.0, ["zigbee_a_2"], 2)
 
+    assert request(app, "PUT", "/api/zones/zigbee_a/presets/1", json={}).status_code == 200
+    assert request(app, "DELETE", "/api/zones/zigbee_a/presets/1").status_code == 204
+    before = request(app, "GET", "/api/state").json()
+    assert before["zones"]["zigbee_a"]["preset"] == 2
+    with patch("shm.services.library.os.replace", side_effect=OSError("disk unavailable")):
+        assert request(app, "DELETE", "/api/zones/zigbee_a/presets/2").status_code == 500
+    assert request(app, "GET", "/api/state").json() == before
+
     assert request(app, "DELETE", "/api/zones/zigbee_a/presets/2").status_code == 204
+    cleared = request(app, "GET", "/api/state").json()["zones"]["zigbee_a"]
+    assert cleared == {**loaded, "preset": None}
     missing = request(app, "POST", "/api/zones/zigbee_a/presets/2/load")
     assert (missing.status_code, missing.json()) == (404, {"detail": "Empty slot"})
     assert request(app, "DELETE", "/api/zones/zigbee_a/presets/2").status_code == 404
+    assert request(app, "PUT", "/api/zones/zigbee_a/presets/2", json={}).status_code == 200
+    assert request(app, "GET", "/api/state").json()["zones"]["zigbee_a"]["preset"] is None
     assert request(app, "PUT", "/api/zones/zigbee_a/presets/9", json={}).status_code == 422
     assert request(app, "DELETE", "/api/zones/zigbee_a/presets/0").status_code == 422
     assert request(app, "POST", "/api/zones/zigbee_a/presets/0/load").status_code == 422

@@ -63,7 +63,7 @@ class ZoneState:
     active: list[str] = field(default_factory=list)
     # Devices switched off in CONF: they get no commands and cannot be lit by MASK.
     disabled: list[str] = field(default_factory=list)
-    # The preset slot last loaded, until the next change.
+    # The loaded preset slot, cleared on PATCH, a managed telemetry change, or slot deletion.
     preset: int | None = None
     power: bool = False
     hue: float = 30.0
