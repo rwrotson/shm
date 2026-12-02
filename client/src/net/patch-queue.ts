@@ -61,8 +61,8 @@ const queue = createThrottle<SceneId, Batch>(
       : next,
 );
 
-export const runSceneCommand = (id: SceneId, send: () => Promise<boolean>): Promise<boolean> =>
-  queue.run(id, send, false);
+export const runSceneCommand = <T>(id: SceneId, send: () => Promise<T>, canceled: T): Promise<T> =>
+  queue.run(id, send, canceled);
 
 export function startPatchQueue(): void {
   on('patch', ({ id, edits, target }) => {

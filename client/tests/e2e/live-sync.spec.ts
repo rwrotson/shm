@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test as base, type Locator, type WebSocketRoute } from '@playwright/test';
 
+import type { components } from '../../src/core/generated/schema.js';
 import type { SetupConfig, StateMessage } from '../../src/core/types.ts';
 
 const serverRoot = fileURLToPath(new URL('../../../server/', import.meta.url));
@@ -189,6 +190,135 @@ for (const restart of [false, true]) {
     const [existing, independent] = await entries();
     expect(independent.id).not.toBe(existing.id);
     expect(independent).toEqual({ ...existing, id: independent.id });
+  });
+}
+
+for (const failUpdate of [false, true]) {
+  test(`TIME saves a changed draft after losing its create response${failUpdate ? ' and retries a failed update by ID' : ''}`, async ({
+    page,
+    request,
+    demoUrl,
+  }) => {
+    const stateUrl = new URL('/api/state', demoUrl).href;
+    const entries = async () => {
+      const state = (await (await request.get(stateUrl)).json()) as StateMessage;
+      return state.library?.schedule.strip_a ?? [];
+    };
+    const writes: {
+      method: string;
+      path: string;
+      key: string | null;
+      body: components['schemas']['ScheduleEntryInput'];
+    }[] = [];
+    await page.route(/\/api\/zones\/strip_a\/schedule(?:\/[^/?]+)?$/u, async (route) => {
+      const sent = route.request();
+      writes.push({
+        method: sent.method(),
+        path: new URL(sent.url()).pathname,
+        key: await sent.headerValue('idempotency-key'),
+        body: sent.postDataJSON() as components['schemas']['ScheduleEntryInput'],
+      });
+      if (writes.length === 1) {
+        expect((await route.fetch()).ok()).toBe(true);
+        await route.abort();
+      } else if (failUpdate && writes.length === 3) {
+        await route.fulfill({ status: 500, json: { detail: 'Schedule write failed' } });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto(demoUrl);
+    const card = page.locator('.scene-card[data-scene="strip_a"]');
+    const save = card.locator('[data-action="store"]');
+    const hour = card.locator('input[data-field="hour"]');
+    const rows = card.locator('.entry-row');
+    await card.locator('button[data-screen="time"]').click();
+    await card.locator('[data-action="add"]').click();
+    await save.click();
+    await expect(page.locator('#toast')).toHaveText('Network error reaching the light server');
+    await expect(save).toBeEnabled();
+    const first = await entries();
+    expect(first).toHaveLength(1);
+    expect(first[0].time).toBe('07:00');
+
+    await hour.press('Shift+ArrowRight');
+    await expect(hour).toHaveValue('8');
+    await save.click();
+    if (failUpdate) {
+      await expect(page.locator('#toast')).toHaveText('Schedule write failed');
+      await expect(card.locator('[data-action="remove"]')).toBeEnabled();
+      await expect(hour).toHaveValue('8');
+      expect(await entries()).toEqual(first);
+      await save.click();
+    }
+
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('08:00');
+    expect(await entries()).toEqual([{ ...first[0], time: '08:00' }]);
+    const { id, ...body } = first[0];
+    const create = {
+      method: 'POST',
+      path: '/api/zones/strip_a/schedule',
+      key: writes[0].key,
+      body,
+    };
+    const update = {
+      method: 'PUT',
+      path: `${create.path}/${id}`,
+      key: null,
+      body: { ...body, time: '08:00' },
+    };
+    expect(create.key).toMatch(/^[a-f0-9]{32}$/);
+    expect(writes).toEqual(
+      failUpdate ? [create, create, update, update] : [create, create, update],
+    );
+  });
+}
+
+for (const lostRejection of [false, true]) {
+  test(`TIME saves corrected fields after a create validation error${lostRejection ? ' on replay' : ''}`, async ({
+    page,
+    demoUrl,
+  }) => {
+    const writes: { key: string | null; time: string }[] = [];
+    await page.route('**/api/zones/strip_a/schedule', async (route) => {
+      const sent = route.request();
+      const { time } = sent.postDataJSON() as components['schemas']['ScheduleEntryInput'];
+      writes.push({ key: await sent.headerValue('idempotency-key'), time });
+      if (lostRejection && writes.length === 1) await route.abort();
+      else if (writes.length === (lostRejection ? 2 : 1))
+        await route.fulfill({ status: 422, json: { detail: 'Invalid time' } });
+      else await route.continue();
+    });
+
+    await page.goto(demoUrl);
+    const card = page.locator('.scene-card[data-scene="strip_a"]');
+    const save = card.locator('[data-action="store"]');
+    const hour = card.locator('input[data-field="hour"]');
+    const toast = page.locator('#toast');
+    await card.locator('button[data-screen="time"]').click();
+    await card.locator('[data-action="add"]').click();
+    await save.click();
+    if (lostRejection) {
+      await expect(toast).toHaveText('Network error reaching the light server');
+      await expect(hour).toBeEnabled();
+      await hour.press('Shift+ArrowRight');
+      await save.click();
+    }
+    await expect(toast).toHaveText('Invalid time');
+    await expect(hour).toBeEnabled();
+    if (!lostRejection) await hour.press('Shift+ArrowRight');
+    await save.click();
+    const rows = card.locator('.entry-row');
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('08:00');
+    const corrected = writes.at(-1)!;
+    expect(corrected.key).toMatch(/^[a-f0-9]{32}$/);
+    expect(corrected.key).not.toBe(writes[0].key);
+    const original = { key: writes[0].key, time: '07:00' };
+    const final = { key: corrected.key, time: '08:00' };
+    expect(writes).toEqual(lostRejection ? [original, original, final] : [original, final]);
   });
 }
 

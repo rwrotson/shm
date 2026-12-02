@@ -9,12 +9,14 @@ import { observeScales } from '../../../ui/scale-observer.ts';
 import { type FaderSpec, showFader, sliderRow, zoneTicks } from '../../../ui/slider.ts';
 import { notify } from '../../../ui/toast.ts';
 import { zoneFaderPosition, zoneOf } from '../../../ui/zone-fader.ts';
-import { request } from '../../../net/library.ts';
-import type { Draft } from '../../../state/store.ts';
+import { createScheduleEntry, request } from '../../../net/library.ts';
+import { type Draft, store } from '../../../state/store.ts';
 import { actionLabel, actionOptions, DAYS, MAX_SCHEDULE, pad } from './model.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
 const pendingWrites = new WeakSet<Draft>();
+type EntryInput = components['schemas']['ScheduleEntryInput'];
+const createAttempts = new WeakMap<Draft, { key: string; body: EntryInput }>();
 
 function daysLabel(days: number[], prefix: string): string {
   return markup`<span class="row-days">${DAYS.map(
@@ -141,12 +143,13 @@ const withDraft = (context: ScreenContext): EditorContext | null =>
 
 function updateEditor(context: EditorContext): void {
   const { element, draft } = context;
-  for (const spec of editorFaders)
-    showFader(
-      spec,
-      element.querySelector<HTMLInputElement>(`input[data-field="${spec.field}"]`)!,
-      context,
-    );
+  const pending = pendingWrites.has(draft);
+  const focused = document.activeElement;
+  for (const spec of editorFaders) {
+    const input = element.querySelector<HTMLInputElement>(`input[data-field="${spec.field}"]`)!;
+    input.disabled = pending;
+    showFader(spec, input, context);
+  }
   element
     .querySelectorAll<HTMLElement>('.day-toggle')
     .forEach((day) =>
@@ -156,16 +159,19 @@ function updateEditor(context: EditorContext): void {
   enabled.setAttribute('aria-pressed', String(draft.enabled));
   enabled.innerHTML = pixelText(draft.enabled ? 'ON' : 'OFF');
   for (const button of element.querySelectorAll<HTMLButtonElement>(
-    '[data-action="store"], [data-action="remove"]',
+    '.day-toggle, [data-action="enabled"], [data-action="store"], [data-action="remove"]',
   ))
-    button.disabled = pendingWrites.has(draft);
+    button.disabled = pending;
+  if (focused && element.contains(focused) && focused.matches(':disabled'))
+    element.querySelector<HTMLElement>('[data-action="back"]')?.focus({ preventScroll: true });
 }
 
 // An editor fader moved.
 export function editorInput(context: ScreenContext, field: string, position: number): void {
   const editor = withDraft(context);
   if (!editor) return;
-  editorFaders.find((spec) => spec.field === field)!.input(position, editor);
+  if (!pendingWrites.has(editor.draft))
+    editorFaders.find((spec) => spec.field === field)!.input(position, editor);
   updateEditor(editor);
 }
 
@@ -175,11 +181,6 @@ function openEntry(context: ScreenContext, entryId: string | null): void {
   const [hour, minute] = (entry?.time ?? '07:00').split(':').map(Number);
   card.draft = {
     id: entry?.id ?? null,
-    idempotencyKey: entry
-      ? null
-      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-          byte.toString(16).padStart(2, '0'),
-        ).join(''),
     hour,
     minute,
     days: entry ? [...entry.days] : [0, 1, 2, 3, 4, 5, 6],
@@ -206,26 +207,52 @@ function closeEntry(context: ScreenContext): void {
   )?.focus({ preventScroll: true });
 }
 
-async function writeEntry(
-  context: EditorContext,
-  method: 'POST' | 'PUT' | 'DELETE',
-  body: components['schemas']['ScheduleEntryInput'] | undefined,
-  text: string,
-): Promise<void> {
-  const { id, card, draft } = context;
-  if (pendingWrites.has(draft)) return;
+async function writeEntry(context: EditorContext, write: () => Promise<boolean>): Promise<void> {
+  const { card, draft } = context;
   pendingWrites.add(draft);
   try {
     context.redraw();
-    const path = draft.id ? `/schedule/${draft.id}` : '/schedule';
-    const saved = await request(id, method, path, body, text, {
-      idempotencyKey: draft.idempotencyKey,
-    });
-    if (saved && card.draft === draft) closeEntry(context);
+    if ((await write()) && card.draft === draft) closeEntry(context);
   } finally {
     pendingWrites.delete(draft);
     if (card.draft === draft) context.redraw();
   }
+}
+
+function entryLog(operation: '+' | '=', body: EntryInput): string {
+  return `time${operation} ${body.time}${body.enabled ? '' : ' paused'} ${actionLabel(body.action)}`;
+}
+
+async function saveEntry(context: EditorContext, body: EntryInput): Promise<boolean> {
+  const { id, card, draft } = context;
+  if (!draft.id) {
+    const target = store.mutationTarget;
+    if (!target) return false;
+    const attempt = createAttempts.get(draft) ?? {
+      key: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join(''),
+      body,
+    };
+    createAttempts.set(draft, attempt);
+    // The server compares the original input when a key is replayed.
+    const created = await createScheduleEntry(
+      id,
+      attempt.body,
+      entryLog('+', attempt.body),
+      attempt.key,
+    );
+    if (!created.ok) {
+      if (created.invalidInput) createAttempts.delete(draft);
+      return false;
+    }
+    if (card.draft !== draft || store.mutationTarget !== target) return false;
+    createAttempts.delete(draft);
+    if (JSON.stringify(attempt.body) === JSON.stringify(body)) return true;
+    draft.id = created.value;
+    context.redraw();
+  }
+  return request(id, 'PUT', `/schedule/${draft.id}`, body, entryLog('=', body));
 }
 
 function storeEntry(context: EditorContext): void | Promise<void> {
@@ -234,34 +261,34 @@ function storeEntry(context: EditorContext): void | Promise<void> {
     notify('PICK AT LEAST ONE DAY');
     return;
   }
-  const time = `${pad(draft.hour)}:${pad(draft.minute)}`;
   const body = {
-    time,
-    days: draft.days,
-    action: draft.action,
+    time: `${pad(draft.hour)}:${pad(draft.minute)}`,
+    days: [...draft.days],
+    action: { ...draft.action },
     enabled: draft.enabled,
-  } satisfies components['schemas']['ScheduleEntryInput'];
-  const text = `time${draft.id ? '=' : '+'} ${time}${draft.enabled ? '' : ' paused'} ${actionLabel(draft.action)}`;
-  return writeEntry(context, draft.id ? 'PUT' : 'POST', body, text);
+  } satisfies EntryInput;
+  return writeEntry(context, () => saveEntry(context, body));
 }
 
-// Runs an editor action only while an entry is open.
+// BACK and Esc stay available while the editor's other controls are locked.
 const editing =
   (run: (context: EditorContext, button: HTMLElement) => void | Promise<void>) =>
   (button: HTMLElement, context: ScreenContext) => {
     const editor = withDraft(context);
-    return editor ? run(editor, button) : undefined;
+    if (editor && !pendingWrites.has(editor.draft)) return run(editor, button);
   };
 
 export const time: ScreenModule = {
   render: (context) => {
     const editor = withDraft(context);
     if (!editor) return showMarkup(context, timeListMarkup(context.library, context.id));
-    if (!context.element.querySelector('.time-editor')) {
-      context.element.innerHTML = markup`<div class="time-editor">${timeEditorMarkup(editor.draft, editorSliders(context))}</div>`;
-      observeScales(context.element);
-      context.card.markup = null;
-    }
+    const form = context.element.querySelector('.time-editor');
+    if (!form || Boolean(form.querySelector('[data-action="remove"]')) !== Boolean(editor.draft.id))
+      showMarkup(
+        context,
+        markup`<div class="time-editor">${timeEditorMarkup(editor.draft, editorSliders(context))}</div>`,
+        observeScales,
+      );
     updateEditor(editor);
   },
   actions: {
@@ -281,13 +308,16 @@ export const time: ScreenModule = {
     }),
     store: editing(storeEntry),
     remove: editing((context) => {
-      const { draft } = context;
+      const { id, draft } = context;
       if (!draft.id) return;
-      return writeEntry(
-        context,
-        'DELETE',
-        undefined,
-        `time- ${pad(draft.hour)}:${pad(draft.minute)}`,
+      return writeEntry(context, () =>
+        request(
+          id,
+          'DELETE',
+          `/schedule/${draft.id}`,
+          undefined,
+          `time- ${pad(draft.hour)}:${pad(draft.minute)}`,
+        ),
       );
     }),
     back: (_button, context) => closeEntry(context),

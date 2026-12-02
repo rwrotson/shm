@@ -39,7 +39,7 @@ This guide defines the panel's visual and interaction rules. The panel is implem
   - Fill a loaded preset with the accent. While confirmation is pending (`OVERWRITE?`, `DELETE?`), use the accent for the border and text.
   - Use a 10×10 preset color swatch aligned with the rows of the capitals.
 - In the TIME editor, reuse the CTRL sliders (HOUR, MIN and ACTION, with ticks for zones `OFF, 01–08`). Use 30×20 boxes for days. Silkscreen's even glyph widths center the letter on a whole pixel.
-- While a TIME draft is saving or deleting, disable its SAVE and DEL buttons. BACK, Esc and the tabs still leave the draft.
+- While a TIME draft is saving or deleting, disable its faders, day toggles, enable toggle, SAVE and DEL. BACK, Esc and the tabs still leave the draft.
 - In MASK, show a lamp disabled in CONF in a darker shade (`#1d1c1a`) than an unlit lamp.
 - Keep panel text unselectable with the mouse. Give the selected scene a thin accent outline around the entire card. Keep it when focus moves to KEYS and transfer it when another scene is selected. Show the first outline once a scene is selected.
 - Build numeric scales, including Hue, from **8×8 px** square bars with **3 px** gaps. Give the scale and transparent range control the same width, based on a whole number of segments, so the rightmost square stays complete. The fill boundary moves smoothly and can stop within a segment. Recalculate the segment count when the card's width changes. Keep the 8 and 3 px dimensions in sync between CSS and TypeScript. Align the parameter readout (number or effect name) with the right edge of the last square. Pass the leftover width to CSS as `--track-rest`.

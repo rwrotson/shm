@@ -190,6 +190,10 @@ test('TIME allows one pending write per draft and keeps newer drafts open', asyn
   await expect.poll(() => methods).toEqual(['PUT']);
   await expect(save).toBeDisabled();
   await expect(del).toBeDisabled();
+  await expect(card.locator('.time-editor input:disabled')).toHaveCount(3);
+  await expect(card.locator('.day-toggle:disabled')).toHaveCount(7);
+  await expect(action('enabled')).toBeDisabled();
+  await expect(action('back')).toBeEnabled();
   await click(panel, strip, '[data-action="store"]');
   await click(panel, strip, '[data-action="remove"]');
   await panel.frame();
@@ -198,6 +202,9 @@ test('TIME allows one pending write per draft and keeps newer drafts open', asyn
   failedSave.resolve();
   await expect(save).toBeEnabled();
   await expect(del).toBeEnabled();
+  await expect(card.locator('.time-editor input:enabled')).toHaveCount(3);
+  await expect(card.locator('.day-toggle:enabled')).toHaveCount(7);
+  await expect(action('enabled')).toBeEnabled();
   await expect(hour).toHaveText('08');
   await save.click();
   await expect(action('edit')).toContainText('08:00');

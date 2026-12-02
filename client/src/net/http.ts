@@ -42,6 +42,9 @@ export const errorMessage = (error: unknown): string =>
 export const isInstanceConflict = (error: unknown): boolean =>
   error instanceof RequestError && error.status === 409 && Boolean(error.instance);
 
+export const isValidationError = (error: unknown): boolean =>
+  error instanceof RequestError && error.status === 422;
+
 export function command(
   url: string,
   method: string,
@@ -64,7 +67,7 @@ async function getJson<T>(url: string): Promise<T> {
   return parseJson<T>(text);
 }
 
-function parseJson<T>(text: string): T {
+export function parseJson<T>(text: string): T {
   try {
     return JSON.parse(text) as T;
   } catch {
