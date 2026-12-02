@@ -3,12 +3,13 @@ import json
 from typing import Any
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from shm.core.config import Setup
 from shm.core.env import EnvSettings
 from shm.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
 from shm.devices.adapters import ZigbeeGroupAdapter, build_adapters
-from shm.devices.strip import EFFECTS
 from shm.devices.zones import (
     ZonePatch,
     ZoneState,
@@ -311,8 +312,6 @@ class Controller:
             "effect" in patch.model_fields_set or patch.velocity is not None
         ):
             raise InvalidInputError("Effects are only available for strip scenes")
-        if patch.effect is not None and patch.effect not in EFFECTS:
-            raise InvalidInputError("Unknown effect")
 
     # Presets and schedule
 
@@ -346,14 +345,20 @@ class Controller:
             raise InvalidInputError(str(error)) from error
         if preset is None:
             raise NotFoundError("Empty slot")
-        values = dict(preset["state"])
-        if "active" in values:
-            values["active"] = [
+        try:
+            patch = ZonePatch.model_validate(preset["state"])
+        except ValidationError as error:
+            issue = error.errors(include_url=False, include_context=False, include_input=False)[0]
+            field = ".".join(map(str, issue["loc"]))
+            detail = f"{field}: {issue['msg']}" if field else issue["msg"]
+            raise InvalidInputError(f"Invalid preset {slot}: {detail}") from error
+        if patch.active is not None:
+            patch.active = [
                 device
-                for device in values["active"]
+                for device in patch.active
                 if device in state.devices and device not in state.disabled
             ]
-        await self.patch(zone_id, ZonePatch.model_validate(values))
+        await self.patch(zone_id, patch)
         state.preset = slot
         self.broadcast()
         return state

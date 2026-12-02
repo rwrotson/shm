@@ -5,13 +5,17 @@ import math
 from dataclasses import asdict, dataclass
 from typing import Any, Self
 
+from pydantic import TypeAdapter, ValidationError
+
+from shm.core.effects import Effect
+
 type Pixel = tuple[int, int, int]
 
 PIXEL_IDLE_MA = 1
 CHANNEL_FULL_MA = 20
 # The lit share of the strip in the chase effect.
 CHASE_WIDTH = 0.12
-EFFECTS = {None, "solid", "rainbow", "pulse", "chase"}
+_EFFECT = TypeAdapter(Effect)
 
 
 @dataclass
@@ -22,7 +26,7 @@ class StripCommand:
     hue: float = 30.0
     saturation: float = 100.0
     brightness: float = 60.0
-    effect: str | None = None
+    effect: Effect = None
     velocity: float = 50.0
 
     @classmethod
@@ -52,8 +56,10 @@ class StripCommand:
             ):
                 raise ValueError(f"{name} must be a finite number from 0 to {maximum}")
             validated[name] = float(value)
-        if payload["effect"] not in EFFECTS:
-            raise ValueError("unknown effect")
+        try:
+            validated["effect"] = _EFFECT.validate_python(payload["effect"], strict=True)
+        except ValidationError as error:
+            raise ValueError("unknown effect") from error
         return cls(**validated)
 
     def json(self) -> dict[str, Any]:

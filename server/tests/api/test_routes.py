@@ -73,7 +73,6 @@ def test_patch_errors_keep_their_status_and_detail(app: FastAPI) -> None:
             422,
             "Effects are only available for strip scenes",
         ),
-        ("/api/zones/strip_a", {"effect": "strobe"}, 422, "Unknown effect"),
         ("/api/zones/strip_a", {"active": []}, 422, "Lamps are only selectable for Zigbee scenes"),
         ("/api/zones/zigbee_a", {"active": None}, 422, "active must be a list of lamps"),
         ("/api/zones/zigbee_a", {"disabled": ["x"]}, 422, "Unknown device: x"),
@@ -86,6 +85,20 @@ def test_patch_errors_keep_their_status_and_detail(app: FastAPI) -> None:
 def test_patch_body_is_validated(app: FastAPI) -> None:
     assert request(app, "PATCH", "/api/zones/strip_a", json={}).status_code == 422
     assert request(app, "PATCH", "/api/zones/strip_a", json={"speed": 1}).status_code == 422
+
+
+def test_strip_patch_validates_effect(app: FastAPI) -> None:
+    path = "/api/zones/strip_a"
+    for effect in ("solid", "rainbow", "pulse", "chase", None):
+        response = request(app, "PATCH", path, json={"effect": effect})
+        assert response.status_code == 200
+        assert SceneState.model_validate(response.json()).effect == effect
+
+    before = request(app, "GET", "/api/state").json()
+    rejected = request(app, "PATCH", path, json={"effect": "strobe", "power": True})
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"][0]["loc"] == ["body", "effect"]
+    assert request(app, "GET", "/api/state").json() == before
 
 
 def test_mutations_reject_a_stale_instance(app: FastAPI, runtime: Runtime) -> None:
@@ -153,6 +166,38 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
     assert request(app, "DELETE", "/api/zones/zigbee_a/presets/0").status_code == 422
     assert request(app, "POST", "/api/zones/zigbee_a/presets/0/load").status_code == 422
     assert request(app, "PUT", "/api/zones/nope/presets/1", json={}).status_code == 404
+
+
+def test_load_rejects_legacy_preset_with_unknown_effect(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("SHM_CONFIG", str(FIXTURE))
+    monkeypatch.setenv("SHM_DATA", str(tmp_path))
+    monkeypatch.setenv("SHM_DEMO", "1")
+    preset = {
+        "name": "OLD",
+        "state": {
+            "power": True,
+            "hue": 30,
+            "saturation": 100,
+            "brightness": 80,
+            "effect": "strobe",
+            "velocity": 50,
+        },
+    }
+    library = tmp_path / "library.json"
+    persisted = json.dumps({"presets": {"strip_a": {"1": preset}}}).encode()
+    library.write_bytes(persisted)
+    app = create_app()
+    before = request(app, "GET", "/api/state").json()
+    assert before["library"]["presets"]["strip_a"]["1"] == preset
+
+    rejected = request(app, "POST", "/api/zones/strip_a/presets/1/load")
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"].startswith("Invalid preset 1: effect:")
+    assert request(app, "GET", "/api/state").json() == before
+    assert library.read_bytes() == persisted
 
 
 def test_demo_library_is_isolated_when_switching_modes(
@@ -363,6 +408,28 @@ def test_scene_telemetry_keeps_http_and_websocket_consistent(
             incoming.put_nowait({"type": "websocket.disconnect"})
 
     asyncio.run(scenario())
+
+
+def test_unknown_strip_effect_rejects_whole_report(app: FastAPI, runtime: Runtime) -> None:
+    controller = runtime.controller
+    zone = controller.zone("strip_a")
+    topic = controller.adapters[zone.id].state_topic
+    controller.handle_report(topic, {"effect": "pulse"})
+    assert zone.effect == "pulse"
+    zone.pending = True
+    zone.errors.status = "previous error"
+    zone.online = False
+    before = request(app, "GET", "/api/state").json()
+
+    controller.handle_report(topic, {"power": True, "brightness": 90, "effect": "strobe"})
+    assert request(app, "GET", "/api/state").json() == before
+
+    controller.handle_report(topic, {"power": True, "brightness": 90, "effect": None})
+    after = request(app, "GET", "/api/state").json()
+    assert after["sync"]["sequence"] == before["sync"]["sequence"] + 1
+    state = SceneState.model_validate(after["zones"][zone.id])
+    assert (state.power, state.brightness, state.effect) == (True, 90, None)
+    assert (state.online, state.pending, state.error) == (True, False, None)
 
 
 @pytest.mark.parametrize("blocked", [False, True])

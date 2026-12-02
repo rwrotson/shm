@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 from shm.core.config import Kind, Setup
+from shm.core.effects import Effect
 
 
 class ZonePatch(BaseModel):
@@ -24,7 +25,7 @@ class ZonePatch(BaseModel):
     hue: float | None = Field(default=None, ge=0, le=360, allow_inf_nan=False)
     saturation: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
     brightness: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
-    effect: str | None = None
+    effect: Effect = None
     velocity: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
     active: list[str] | None = None
     disabled: list[str] | None = None
@@ -75,7 +76,7 @@ class ZoneState:
     hue: float = 30.0
     saturation: float = 100.0
     brightness: float = 60.0
-    effect: str | None = None
+    effect: Effect = None
     velocity: float = 50.0
     online: bool = False
     pending: bool = False
@@ -197,7 +198,7 @@ class StripReport(ReportHealth, ReportColor, total=False):
 
     power: bool
     brightness: Percent
-    effect: str | None
+    effect: Effect
     velocity: Percent
 
 

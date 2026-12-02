@@ -156,6 +156,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    Effect: ('solid' | 'rainbow' | 'pulse' | 'chase') | null;
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -283,8 +284,7 @@ export interface components {
       devices: string[];
       /** Disabled */
       disabled: string[];
-      /** Effect */
-      effect: string | null;
+      effect: components['schemas']['Effect'];
       /** Error */
       error: string | null;
       /** Hue */
@@ -413,8 +413,7 @@ export interface components {
       brightness?: number | null;
       /** Disabled */
       disabled?: string[] | null;
-      /** Effect */
-      effect?: string | null;
+      effect?: components['schemas']['Effect'];
       /** Hue */
       hue?: number | null;
       /** Power */

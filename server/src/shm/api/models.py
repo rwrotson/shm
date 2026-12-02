@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from shm.core.config import Kind
+from shm.core.effects import Effect
 from shm.services.library import SCHEDULE_TIME_PATTERN
 
 
@@ -54,7 +55,7 @@ class SceneState(BaseModel):
     hue: float
     saturation: float
     brightness: float
-    effect: str | None
+    effect: Effect
     velocity: float
     online: bool
     pending: bool

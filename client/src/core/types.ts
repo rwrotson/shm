@@ -2,7 +2,6 @@ import type { components } from './generated/schema.js';
 
 // Panel data shapes. Scene IDs, names, kinds and devices come from the setup config (GET /api/config);
 // the code knows only kinds.
-export type Effect = 'solid' | 'rainbow' | 'pulse' | 'chase' | null;
 export type SceneId = string;
 type Schemas = components['schemas'];
 export type SceneKind = Schemas['SceneConfig']['kind'];
@@ -14,8 +13,8 @@ export type Field =
   'power' | 'hue' | 'saturation' | 'brightness' | 'effect' | 'velocity' | 'active' | 'disabled';
 export type ParameterField = Exclude<Field, 'power' | 'active' | 'disabled'>;
 export type NumericField = Exclude<ParameterField, 'effect'>;
-// UI controls use the known effects and send only editable fields.
-export type SceneState = Omit<Schemas['SceneState'], 'effect'> & { effect: Effect };
+export type SceneState = Schemas['SceneState'];
+export type Effect = SceneState['effect'];
 export type ScenePatch = Partial<Pick<SceneState, Field>>;
 type EditAck = { instance: string | null; revision: number; checked: boolean };
 type LocalEdit = {

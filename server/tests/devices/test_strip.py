@@ -83,3 +83,9 @@ def test_old_retained_strip_command_is_rejected() -> None:
     payload["speed"] = payload.pop("velocity")
     with pytest.raises(ValueError, match="velocity"):
         StripCommand.parse(payload)
+
+
+@pytest.mark.parametrize("effect", ["strobe", {"name": "pulse"}])
+def test_strip_command_rejects_unsupported_effects(effect: object) -> None:
+    with pytest.raises(ValueError, match="unknown effect"):
+        StripCommand.parse({**StripCommand().json(), "effect": effect})
