@@ -371,6 +371,31 @@ test('two panels synchronize changes and recover after a WebSocket disconnect', 
   await expect(remotePower).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a focused fader steps from the latest remote value', async ({ page, request, demoUrl }) => {
+  const path = '/api/zones/strip_a';
+  const card = page.locator('.scene-card[data-scene="strip_a"]');
+  const slider = card.locator('input[data-field="brightness"]');
+  const readout = card.locator('[data-value="brightness"]');
+  await page.goto(demoUrl);
+  await expect(page.locator('#connection span:last-child')).toHaveText('CONNECTED');
+  await slider.focus();
+
+  // Remote brightness at 50% is a fractional MIDI position (63.5).
+  const remote = await request.patch(new URL(path, demoUrl).href, { data: { brightness: 50 } });
+  expect(remote.ok()).toBe(true);
+  await expect(readout).toHaveText('64');
+  await expect(slider).toBeFocused();
+
+  const patched = page.waitForResponse(
+    (response) => response.url().endsWith(path) && response.request().method() === 'PATCH',
+  );
+  await page.keyboard.press('Shift+Equal');
+  const response = await patched;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON()).toEqual({ brightness: (64.5 * 100) / 127 });
+  await expect(readout).toHaveText('65');
+});
+
 test('a PATCH whose response is lost releases the next edit while the control GET waits', async ({
   page,
   request,

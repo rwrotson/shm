@@ -18,7 +18,7 @@ Imports go down through `main → input → features → net → state → ui �
 
 ## Scene controls
 
-- Keep slider positions in MIDI units (0–127). Hue maps to degrees by `position * 360 / 128` and reaches 357.1875° at position 127. Saturation, brightness and Velocity map to percentages by `position * 100 / 127`. Dragging stays continuous and the displayed number is rounded. Keyboard adjustment moves one MIDI position.
+- Keep slider positions in MIDI units (0–127). Hue maps to degrees by `position * 360 / 128` and reaches 357.1875° at position 127. Saturation, brightness and Velocity map to percentages by `position * 100 / 127`. Dragging stays continuous and the displayed number is rounded. Keep the range input synchronized with the rendered position even while it has focus, so keyboard adjustment moves one MIDI position from that value. The store protects held and recently edited fields when computing what the panel renders.
 - A parameter or effect edit on an off scene keeps it off. Omit `power` from those PATCH requests. Power actions, presets and the schedule may change it. Preserve the physical defaults.
 - On a Zigbee scene, saturation zero uses white LEDs and hue controls the colour temperature. Match the warm-to-cool HUE scale and the colour shown in the square, hex readout and preset swatches. Use the existing `sceneHex` and `kelvinToRgb` calculations.
 - Define effects in `effectOptions`. Send an effect change when the fader enters a different zone. The gap-tick calculation must keep ticks distinct and ordered.

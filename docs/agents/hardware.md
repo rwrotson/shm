@@ -48,6 +48,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 - Local scheduler tests cover a broker outage followed by recovery during the scheduled minute and an outage that lasts beyond it. The scheduler retries while the scheduled minute is current, then logs skipped executions with the scene and entry IDs.
 - The TIME editor prevents overlapping writes from the same draft. The local browser regression delays writes to verify duplicate clicks, retry after failure and reopening a draft before an earlier delete completes.
 - The TIME create retry tests use a demo fixture to drop a successful response and verify that retrying the draft keeps one entry, including after an API restart. A separate draft can create a second entry with the same settings.
+- A live browser test updates brightness through the API while the panel fader has focus. It verifies that the next keyboard adjustment starts from the new fractional MIDI position.
 
 Disabling a lamp in CONF saves the disabled list and its waiting OFF together before updating the mask or publishing the command. Local MQTT tests cover an API restart after a declined publish. SHM then retries the OFF when the broker and bridge are online, even with incomplete Zigbee2MQTT group membership. Re-enabling the lamp cancels its waiting OFF. SHM matches group members to lamp names by IEEE address. Re-enabling a lamp before it returns to the group leaves the scene unready until that lamp appears in the reported membership. Unknown lamps and lamps from another scene also keep the group unready.
 

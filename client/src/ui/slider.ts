@@ -54,12 +54,11 @@ type SliderView = {
   fill?: boolean;
 };
 
-// Shows a position without moving a fader that is being dragged or keyed.
 function setSliderView(
   input: HTMLInputElement,
   { position, text, valueText, fill = true }: SliderView,
 ): void {
-  if (document.activeElement !== input) input.value = String(position);
+  input.value = String(position);
   if (fill)
     input.parentElement!.style.setProperty('--fill', `${(position / Number(input.max)) * 100}%`);
   if (valueText !== undefined) input.setAttribute('aria-valuetext', valueText);
