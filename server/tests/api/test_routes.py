@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx2 as httpx
@@ -11,9 +12,10 @@ from starlette.websockets import WebSocket
 from shm.api.models import PresetResponse, SceneState, ScheduleEntry, SetupConfig, StateResponse
 from shm.api.ws import routes as ws_routes
 from shm.devices.zones import ZonePatch
+from shm.main import create_app
 from shm.runtime import Runtime
 from tests.support.asgi_client import request
-from tests.support.setup import BRIDGE_DEVICE_LIST, group_report
+from tests.support.setup import BRIDGE_DEVICE_LIST, FIXTURE, group_report
 
 
 def test_config_is_the_public_setup(app: FastAPI, runtime: Runtime) -> None:
@@ -151,6 +153,34 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
     assert request(app, "DELETE", "/api/zones/zigbee_a/presets/0").status_code == 422
     assert request(app, "POST", "/api/zones/zigbee_a/presets/0/load").status_code == 422
     assert request(app, "PUT", "/api/zones/nope/presets/1", json={}).status_code == 404
+
+
+def test_demo_library_is_isolated_when_switching_modes(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("SHM_CONFIG", str(FIXTURE))
+    monkeypatch.setenv("SHM_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("SHM_DATA", "")  # Compose passes an empty string by default.
+    monkeypatch.setenv("SHM_DEMO", "0")
+    preset = "/api/zones/strip_a/presets/1"
+    live = create_app()
+    assert request(live, "PUT", preset, json={"name": "Live"}).is_success
+    live_file = tmp_path / "shm" / "library.json"
+    live_bytes = live_file.read_bytes()
+
+    monkeypatch.setenv("SHM_DEMO", "1")
+    demo = create_app()
+    assert request(demo, "GET", "/api/state").json()["library"]["presets"] == {}
+    assert request(demo, "PUT", preset, json={"name": "Demo"}).is_success
+    assert (tmp_path / "shm-demo" / "library.json").is_file()
+    demo_presets = request(create_app(), "GET", "/api/state").json()["library"]["presets"]
+    assert demo_presets["strip_a"]["1"]["name"] == "DEMO"
+    assert live_file.read_bytes() == live_bytes
+
+    monkeypatch.setenv("SHM_DEMO", "0")
+    live_presets = request(create_app(), "GET", "/api/state").json()["library"]["presets"]
+    assert live_presets["strip_a"]["1"]["name"] == "LIVE"
 
 
 def test_schedule_add_update_and_remove(app: FastAPI) -> None:

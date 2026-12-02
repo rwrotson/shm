@@ -34,7 +34,7 @@ class Runtime:
     def create(cls, env: EnvSettings) -> Runtime:
         """Load the setup and the library named by the environment."""
         setup = load_setup(env.shm_config)
-        return cls(env, setup, Library.open(setup, env.shm_data))
+        return cls(env, setup, Library.open(setup, env.data_directory))
 
     async def start(self) -> None:
         """Connect the controller and start the schedule."""

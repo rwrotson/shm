@@ -1,4 +1,4 @@
-"""Check the Compose port bindings without starting containers."""
+"""Check the Compose port bindings and API storage without starting containers."""
 
 import json
 import os
@@ -9,13 +9,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class ComposePortTests(unittest.TestCase):
-    def render_config(self, bind_ip: str | None) -> subprocess.CompletedProcess[str]:
+class ComposeConfigTests(unittest.TestCase):
+    def render_config(
+        self, bind_ip: str | None, *, demo: str = "1", data: str | None = None
+    ) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
         env.pop("LAN_BIND_IP", None)
         if bind_ip is not None:
             env["LAN_BIND_IP"] = bind_ip
-        env["SHM_DEMO"] = "1"
+        env.pop("SHM_DATA", None)
+        if data is not None:
+            env["SHM_DATA"] = data
+        env["SHM_DEMO"] = demo
         env["ZIGBEE_SERIAL_PORT"] = "/dev/null"
 
         return subprocess.run(
@@ -64,3 +69,30 @@ class ComposePortTests(unittest.TestCase):
                 "web": [("127.0.0.1", "8088", 80)],
             },
         )
+
+    def test_api_uses_separate_live_and_demo_binds(self) -> None:
+        for demo in ("0", "1"):
+            with self.subTest(demo=demo):
+                result = self.render_config("127.0.0.1", demo=demo)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                api = json.loads(result.stdout)["services"]["api"]
+                self.assertEqual(api["environment"]["SHM_DEMO"], demo)
+                self.assertEqual(api["environment"]["SHM_DATA_ROOT"], "/app/data")
+                self.assertEqual(api["environment"]["SHM_DATA"], "")
+                self.assertEqual(
+                    {
+                        volume["target"]: (volume["type"], Path(volume["source"]))
+                        for volume in api["volumes"]
+                        if volume["target"].startswith("/app/data")
+                    },
+                    {
+                        "/app/data/shm": ("bind", ROOT / "data" / "shm"),
+                        "/app/data/shm-demo": ("bind", ROOT / "data" / "shm-demo"),
+                    },
+                )
+
+    def test_api_passes_through_an_explicit_data_directory(self) -> None:
+        result = self.render_config("127.0.0.1", data="/tmp/fixture-library")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        api = json.loads(result.stdout)["services"]["api"]
+        self.assertEqual(api["environment"]["SHM_DATA"], "/tmp/fixture-library")

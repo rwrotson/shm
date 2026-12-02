@@ -3,6 +3,8 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_DATA_ROOT = Path(__file__).resolve().parents[4] / "data"
+
 
 class EnvSettings(BaseModel):
     """Server settings from SHM_*, MQTT_* and TZ environment variables; every one is optional."""
@@ -13,7 +15,11 @@ class EnvSettings(BaseModel):
     )
     shm_data: Path | None = Field(
         default=None,
-        description="Directory of library.json (presets, schedule, disabled devices).",
+        description="Explicit directory of library.json, overriding the mode-specific default.",
+    )
+    shm_data_root: Path | None = Field(
+        default=None,
+        description="Parent of shm (live) and shm-demo (demo); data in the repository by default.",
     )
     shm_demo: bool = Field(
         default=False,
@@ -30,6 +36,12 @@ class EnvSettings(BaseModel):
         default=None,
         description="IANA time zone of the TIME schedule; the server's local time by default.",
     )
+
+    @property
+    def data_directory(self) -> Path:
+        """Resolve the library directory using the effective mode and overrides."""
+        root = self.shm_data_root or DEFAULT_DATA_ROOT
+        return self.shm_data or root / ("shm-demo" if self.shm_demo else "shm")
 
 
 class _EnvironmentSettings(BaseSettings, EnvSettings):

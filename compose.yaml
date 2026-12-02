@@ -34,11 +34,13 @@ services:
       MQTT_PORT: 1883
       SHM_DEMO: ${SHM_DEMO:-0}
       SHM_CONFIG: "${SHM_CONFIG:-/app/config/setup.toml}"
-      SHM_DATA: /app/data/shm
+      SHM_DATA: "${SHM_DATA:-}"
+      SHM_DATA_ROOT: /app/data
       TZ: ${TZ:-UTC}
     volumes:
       - ./config:/app/config:ro
       - ./data/shm:/app/data/shm
+      - ./data/shm-demo:/app/data/shm-demo
 
   web:
     build:

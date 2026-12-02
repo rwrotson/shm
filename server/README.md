@@ -14,6 +14,10 @@ place that reads them. Set `TZ` to an IANA name such as `Europe/Moscow` for the 
 The API resolves it at startup and exits with a configuration error if the name is invalid.
 An unset or empty `TZ` uses the server's local time.
 
+The library defaults to `data/shm/library.json` in live mode and `data/shm-demo/library.json`
+in demo mode. Set `SHM_DATA_ROOT` to change the parent directory or `SHM_DATA` to select an
+explicit library directory in either mode.
+
 ## Modules
 
 Imports go down `main → api → runtime → services → devices → core` (import-linter); FastAPI stays

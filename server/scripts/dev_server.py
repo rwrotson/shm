@@ -6,7 +6,7 @@ Run from server/ after `pnpm build` in client/. Vite's `pnpm dev` proxies /api t
     uv run python scripts/dev_server.py --port 9000 --config tests/fixtures/setup.toml
 
 Demo mode marks every scene online and sends nothing to MQTT; presets and the schedule are stored in
-`data/shm/library.json` (or SHM_DATA) like on the server.
+`data/shm-demo/library.json` by default, with the same overrides as the API server.
 """
 
 import argparse

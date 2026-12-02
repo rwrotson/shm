@@ -12,13 +12,13 @@ from pathlib import Path
 from typing import Any, Self
 
 from shm.core.config import Setup
+from shm.core.env import DEFAULT_DATA_ROOT
 from shm.core.errors import IdempotencyConflictError, LibraryWriteError
 from shm.core.logs import get_logger
 
 log = get_logger(__name__)
 
-# The repository root: server/src/shm/services/library.py.
-DEFAULT_DIR = Path(__file__).resolve().parents[4] / "data" / "shm"
+DEFAULT_DIR = DEFAULT_DATA_ROOT / "shm"
 PRESET_SLOTS = 8
 MAX_SCHEDULE = 6
 NAME_LENGTH = 12

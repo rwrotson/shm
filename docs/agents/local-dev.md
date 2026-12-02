@@ -32,7 +32,7 @@ Start Vite in a separate terminal at the repository root.
 (cd client && mise exec -- pnpm dev)  # http://127.0.0.1:8766/
 ```
 
-Demo mode marks every scene online and sends nothing to MQTT; presets and the schedule are stored in `data/shm/library.json` (`SHM_DATA`).
+Demo mode marks every scene online and sends nothing to MQTT. Its library defaults to `data/shm-demo/library.json`. Live mode uses `data/shm/library.json`. `SHM_DATA_ROOT` changes their parent directory, and `SHM_DATA` takes precedence in either mode.
 
 ```sh
 for endpoint in 8765/ 8765/api/state 8766/ 8766/api/state; do
@@ -43,7 +43,7 @@ done
 ## Checks
 
 - The drag measurement supports brightness only and accepts `--field brightness`. It exits before sending PATCH requests if the scene is off or its MASK has no active lamps. It counts commands on the group topic and the topics of lamps active at the start of the drag. The group name defaults to the scene ID. Pass `--group <name>` when the Zigbee2MQTT group has a different name. `read_back_ok` requires a counted command during the drag or settle window and compares the target with the latest valid brightness reported after each active lamp's own read request. Reports without a numeric brightness level from 0 to 254 are ignored when checking read-back and counting distinct levels. The server check runs the HTTP and MQTT stub tests. Run them separately with `uv run --directory server poe test-measure-drag`.
-- Run `python3 -m unittest discover -s scripts -p 'test_compose.py'` to check the required Compose bind address. The tests render the config for missing, empty and loopback values with `docker compose config` and require only the Compose CLI.
+- Run `python3 -m unittest discover -s scripts -p 'test_compose.py'` to check the required Compose bind address and the API's data mounts and overrides. The tests require only the Compose CLI.
 - `uv sync --directory server --all-groups --locked && uv run --directory server poe check` runs Ruff format and lint checks (including `server/scripts/`), import-linter, strict mypy and pytest with a coverage floor of 90%. To run a single test file, use `uv run --directory server pytest tests/devices/test_zones.py`.
 - `(cd client && mise exec -- pnpm install && mise exec -- pnpm check)` runs Prettier, `tsc -b`, ESLint, Stylelint, knip and Vitest with coverage. From `client/`, `pnpm check:full` adds `pnpm test:e2e` (a `vite build` and all Playwright specs, including the snapshot spec; needs the system Chrome). `pnpm test:snapshot` runs only the snapshot spec; run it for every refactoring that must not change the panel. Other scripts: `dev build preview fmt fmt:check lint lint:css lint:dead typecheck test`.
 - Snapshot hashes are tied to Chrome 157 (skipped on other majors); store new ones after an intended visual change with `SNAPSHOT_UPDATE=1 pnpm test:snapshot`; `SNAPSHOT_DUMP=<dir>` writes full dumps for diffing.
@@ -53,7 +53,9 @@ done
 
 ## Docker
 
-`docker compose up -d --build mosquitto api web` (demo: `SHM_DEMO=1` in `.env`, no Zigbee2MQTT). `deploy/Dockerfile.api` builds `server/` with uv (`uv sync --locked --no-dev`) and runs `uvicorn shm.main:create_app --factory` on 8000; `deploy/Dockerfile.web` builds `client/` with pnpm and serves `dist` with `deploy/nginx.conf`. Both build with the repository root as context. `.dockerignore` excludes `.venv`, `node_modules`, `dist` and `data`. It excludes `.env` and `.env.*` at every directory depth, with an exception for `.env.example`. Compose mounts `./config` read-only and `./data/shm` into the API (`SHM_CONFIG`, `SHM_DATA`, `TZ`). See `README.md` for setup and `.env.example` for the compose variables; server variables are in `server/.env.example`.
+`docker compose up -d --build mosquitto api web` (demo: `SHM_DEMO=1` in `.env`, no Zigbee2MQTT). `deploy/Dockerfile.api` builds `server/` with uv (`uv sync --locked --no-dev`) and runs `uvicorn shm.main:create_app --factory` on 8000; `deploy/Dockerfile.web` builds `client/` with pnpm and serves `dist` with `deploy/nginx.conf`. Both build with the repository root as context. `.dockerignore` excludes `.venv`, `node_modules`, `dist` and `data`. It excludes `.env` and `.env.*` at every directory depth, with an exception for `.env.example`. See `README.md` for setup and `.env.example` for the compose variables; server variables are in `server/.env.example`.
+
+Compose mounts `./config` read-only and binds `./data/shm` and `./data/shm-demo` separately under `/app/data` in the API container. It sets `SHM_DATA_ROOT=/app/data` so the API selects the directory for `SHM_DEMO`. An explicit `SHM_DATA` in the shell or `.env` overrides that selection. Use a container path and mount it if the override should persist across container replacement.
 
 nginx refreshes the API address through Docker's embedded DNS (`127.0.0.11`) every five seconds. The upstream `resolve` parameter requires nginx 1.27.3 or later.
 
@@ -69,7 +71,7 @@ Run from the repository root with a local Docker context, Compose 2.24.4 or late
 (
   set -eu
   smoke_dir=$(mktemp -d)
-  export LAN_BIND_IP=127.0.0.1 ZIGBEE_SERIAL_PORT=/dev/null SHM_DEMO=1
+  export LAN_BIND_IP=127.0.0.1 ZIGBEE_SERIAL_PORT=/dev/null SHM_DEMO=1 SHM_DATA=
   export SMOKE_API_IP=172.30.250.10
 
   compose() {
@@ -86,7 +88,7 @@ services:
     volumes: !override
       - ./server/tests/fixtures/setup.toml:/app/config/setup.toml:ro
     tmpfs:
-      - /app/data/shm
+      - /app/data/shm-demo
     networks:
       default:
         ipv4_address: ${SMOKE_API_IP}
