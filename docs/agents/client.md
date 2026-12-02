@@ -11,6 +11,7 @@ Imports go down through `main → input → features → net → state → ui �
 
 - `core/` holds data shapes and calculations without DOM access. The strip current estimate in `current.ts` follows the Python implementation in [strip.py](../../server/src/shm/devices/strip.py). MASK and LOG share lamp-number helpers in `lamps.ts`.
 - `ui/` holds reusable UI primitives. Use the existing `markup` template for escaped attributes and `text()` or `pixelText` for text content derived from data. Share the `ResizeObserver` in `resize.ts` for whole-pixel layout.
+- Use `showMarkup` for tab screen replacements. It unregisters resize observations on the old children before replacing them and restores focus by control key when possible.
 - `state/` holds server and card state. Use `changeScene` for local edits sent to the server and `touchScene` for UI-only changes. Events are synchronous and listeners run in registration order.
 - `features/scenes/` owns the grid, cards, CTRL faders, MASK and tab screens. Startup and input handlers use its `index.ts` entry point. PSU, LOG, connection status and KEYS live in `features/`.
 - `input/` dispatches pointer and keyboard events. Keep KEYS derived from the binding table in `features/keys.ts` and use the same shortcut descriptors for key matching and underlines.

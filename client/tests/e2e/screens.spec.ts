@@ -155,6 +155,38 @@ eachPanel(
   checkScreens,
 );
 
+test('TIME releases resize observations on closing the editor', async ({ panel }) => {
+  const { page } = panel;
+  const strip = (await panel.setupConfig()).scenes.find((scene) => scene.kind === 'strip')!.id;
+  const card = page.locator(`.scene-card[data-scene="${strip}"]`);
+  const add = card.locator('[data-action="add"]');
+  const back = card.locator('[data-action="back"]');
+  await card.locator('.scene-tab[data-screen="time"]').click();
+
+  const count = await page.evaluateHandle(() => {
+    const targets = new Set<Element>();
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrappers call both methods with the observer instance.
+    const { observe, unobserve } = ResizeObserver.prototype;
+    ResizeObserver.prototype.observe = function (target, options) {
+      observe.call(this, target, options);
+      if (target.closest('.time-editor')) targets.add(target);
+    };
+    ResizeObserver.prototype.unobserve = function (target) {
+      unobserve.call(this, target);
+      targets.delete(target);
+    };
+    return () => targets.size;
+  });
+  const baseline = await count.evaluate((observed) => observed());
+
+  for (let cycle = 0; cycle < 3; cycle++) {
+    await add.click();
+    expect(await count.evaluate((observed) => observed())).toBe(baseline + 3);
+    await back.click();
+    expect(await count.evaluate((observed) => observed())).toBe(baseline);
+  }
+});
+
 test('TIME allows one pending write per draft and keeps newer drafts open', async ({ panel }) => {
   const { page } = panel;
   const strip = (await panel.setupConfig()).scenes.find((scene) => scene.kind === 'strip')!.id;

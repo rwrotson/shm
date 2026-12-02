@@ -207,6 +207,13 @@ it.each([
 
 it('keeps a confirmed DEL behind an earlier PATCH and SAVE to the same slot', async () => {
   const { cardState, changeScene, store, calls, firstPatch, presetCommand } = await setup();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+    },
+  );
   const { save } = await import('../../../src/features/scenes/screens/slots.ts');
   const button = { dataset: { slot: '1' } } as unknown as HTMLElement;
   const context = {

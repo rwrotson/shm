@@ -1,6 +1,7 @@
 // A tab screen of a scene card: it draws itself into its element and handles its buttons (by data-action).
 import type { Library, SceneConfig, SceneId, SceneState } from '../../../core/types.ts';
 import type { CardState } from '../../../state/store.ts';
+import { stopResizeWithin } from '../../../ui/resize.ts';
 
 export type ScreenContext = {
   id: SceneId;
@@ -32,6 +33,7 @@ export function showMarkup(
   const focused = element.contains(document.activeElement)
     ? (document.activeElement as HTMLElement).dataset.key
     : undefined;
+  stopResizeWithin(element);
   element.innerHTML = markup;
   card.markup = markup;
   after?.(element);
