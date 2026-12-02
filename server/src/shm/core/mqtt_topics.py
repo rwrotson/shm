@@ -1,0 +1,27 @@
+"""MQTT topic names shared by setup validation and the transport."""
+
+ZIGBEE_BASE = "zigbee2mqtt"
+BRIDGE_STATE = f"{ZIGBEE_BASE}/bridge/state"
+BRIDGE_GROUPS = f"{ZIGBEE_BASE}/bridge/groups"
+BRIDGE_DEVICES = f"{ZIGBEE_BASE}/bridge/devices"
+BRIDGE_TOPICS = (BRIDGE_STATE, BRIDGE_GROUPS, BRIDGE_DEVICES)
+
+
+def command_topic(prefix: str) -> str:
+    """Return the command topic for a device or scene prefix."""
+    return f"{prefix}/set"
+
+
+def strip_state_topic(prefix: str) -> str:
+    """Return the state topic for a strip scene prefix."""
+    return f"{prefix}/state"
+
+
+def zigbee_state_topic(name: str) -> str:
+    """Return the Zigbee2MQTT state topic for a friendly name."""
+    return f"{ZIGBEE_BASE}/{name}"
+
+
+def zigbee_command_topic(name: str) -> str:
+    """Return the Zigbee2MQTT command topic for a group or lamp."""
+    return command_topic(zigbee_state_topic(name))

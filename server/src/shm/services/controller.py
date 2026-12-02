@@ -6,6 +6,7 @@ from uuid import uuid4
 from shm.core.config import Setup
 from shm.core.env import EnvSettings
 from shm.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError
+from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
 from shm.devices.adapters import ZigbeeGroupAdapter, build_adapters
 from shm.devices.strip import EFFECTS
 from shm.devices.zones import (
@@ -20,9 +21,6 @@ from shm.devices.zones import (
 )
 from shm.services.library import Library
 from shm.services.mqtt_transport import (
-    BRIDGE_DEVICES,
-    BRIDGE_GROUPS,
-    BRIDGE_STATE,
     LampOffErrors,
     MqttCallbacks,
     MqttFactory,

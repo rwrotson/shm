@@ -2,6 +2,12 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from shm.core.config import Scene, Setup
+from shm.core.mqtt_topics import (
+    command_topic,
+    strip_state_topic,
+    zigbee_command_topic,
+    zigbee_state_topic,
+)
 from shm.devices.zones import ZoneState, zigbee_level
 
 # White at saturation 0: hue then sets the white LEDs' colour temperature in mired, warmest at hue 0
@@ -167,12 +173,12 @@ class ZigbeeGroupAdapter:
     @property
     def topic(self) -> str:
         """Topic of the scene's command."""
-        return f"zigbee2mqtt/{self.group}/set"
+        return zigbee_command_topic(self.group)
 
     @property
     def state_topic(self) -> str:
         """Topic where the transport reports the scene's state."""
-        return f"zigbee2mqtt/{self.group}"
+        return zigbee_state_topic(self.group)
 
     def payload(self, state: ZoneState) -> dict[str, Any]:
         """Return the group command."""
@@ -204,7 +210,7 @@ class ZigbeeGroupAdapter:
         lit = self.payload(state)
         return [
             (
-                f"zigbee2mqtt/{device}/set",
+                zigbee_command_topic(device),
                 lit if state.power and device in state.active else {"state": "OFF"},
             )
             for device in state.devices
@@ -225,7 +231,7 @@ class ZigbeeGroupAdapter:
             if topic == self.topic:
                 # A group command reaches every member.
                 for device in state.devices:
-                    sent[f"zigbee2mqtt/{device}/set"] = payload
+                    sent[zigbee_command_topic(device)] = payload
             else:
                 # The members now differ, so the group's last command no longer describes them.
                 sent.pop(self.topic, None)
@@ -294,12 +300,12 @@ class StripAdapter:
     @property
     def topic(self) -> str:
         """Topic of the scene's command."""
-        return f"{self.prefix}/set"
+        return command_topic(self.prefix)
 
     @property
     def state_topic(self) -> str:
         """Topic where the transport reports the scene's state."""
-        return f"{self.prefix}/state"
+        return strip_state_topic(self.prefix)
 
     def payload(self, state: ZoneState) -> dict[str, Any]:
         """Return the strip command (see `StripCommand`)."""

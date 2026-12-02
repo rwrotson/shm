@@ -15,15 +15,13 @@ from paho.mqtt.reasoncodes import ReasonCode
 from shm.core.env import EnvSettings
 from shm.core.errors import LibraryWriteError
 from shm.core.logs import get_logger
+from shm.core.mqtt_topics import BRIDGE_TOPICS, zigbee_command_topic
 from shm.devices.adapters import LightAdapter, Sent, ZigbeeGroupAdapter
 from shm.devices.zones import ZoneState
 from shm.services.pacing import RESERVE, BroadcastWindow, plan_send
 
 log = get_logger(__name__)
 
-BRIDGE_STATE = "zigbee2mqtt/bridge/state"
-BRIDGE_GROUPS = "zigbee2mqtt/bridge/groups"
-BRIDGE_DEVICES = "zigbee2mqtt/bridge/devices"
 OFF_RETRY_S = 1
 WAITING_FOR_BRIDGE = "Waiting for MQTT broker and Zigbee bridge"
 
@@ -169,9 +167,8 @@ class MqttTransport:
     def _subscribe(self, client: mqtt.Client) -> None:
         for adapter in self.adapters.values():
             client.subscribe(adapter.state_topic)
-        client.subscribe(BRIDGE_STATE)
-        client.subscribe(BRIDGE_GROUPS)
-        client.subscribe(BRIDGE_DEVICES)
+        for topic in BRIDGE_TOPICS:
+            client.subscribe(topic)
         self._set_connected(connected=True)
 
     def _on_disconnect(
@@ -279,7 +276,7 @@ class MqttTransport:
         if not self._pending_off[key].accepted:
             if not self._connected or not self.callbacks.bridge_online():
                 return
-            topic = f"zigbee2mqtt/{device}/set"
+            topic = zigbee_command_topic(device)
             payload = {"state": "OFF"}
             error = self._publish_one(zone_id, topic, payload)
             if error is not None:

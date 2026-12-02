@@ -8,6 +8,7 @@ uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`
 - The code knows only the kinds `strip` (effects, Velocity, current estimate) and `zigbee` (MASK). Never hard-code scene IDs, names, topics, lamp counts, LED counts or current limits in code: the user asked for an abstract, declarative app. Effects, parameters and shortcuts are program features and stay in code.
 - Scenes (2026-10-05, `config/setup.toml`): Line (`line`), Garland (`garland`), Main (`main`, living room), Dining (`dining`, kitchen), WC (`wc`, bathroom).
 - Tests use the abstract `server/tests/fixtures/setup.toml` (same shape: 2 strips, Zigbee 5/3/3), never the user's config. `server/tests/core/test_config.py` checks validation and that the Zigbee2MQTT sample groups (`deploy/zigbee2mqtt/configuration.yaml`) match the config.
+- Setup validation uses the same MQTT topic builders as the runtime. Zigbee group command and state topics, individual lamp command topics, strip scene command and state topics, and the bridge subscriptions must each have a unique final topic. Collision errors identify the topic and both owners.
 
 ## API and adapters
 

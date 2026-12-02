@@ -8,6 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from shm.core.mqtt_topics import (
+    BRIDGE_TOPICS,
+    command_topic,
+    strip_state_topic,
+    zigbee_command_topic,
+    zigbee_state_topic,
+)
+
 # The repository root: server/src/shm/core/config.py.
 DEFAULT_PATH = Path(__file__).resolve().parents[4] / "config" / "setup.toml"
 KINDS = ("strip", "zigbee")
@@ -129,10 +137,31 @@ def parse_setup(data: dict[str, Any]) -> Setup:
         raise ConfigError(f"at most {MAX_SCENES} scenes are supported, got {len(raw_scenes)}")
     scenes = tuple(_scene(raw) for raw in raw_scenes)
     _unique([scene.id for scene in scenes], "scene id")
+    _validate_mqtt_topics(scenes)
     _unique([device for scene in scenes for device in scene.devices], "device")
-    _unique([scene.topic for scene in scenes], "scene topic or group")
     psu = _psu(data["psu"], scenes) if "psu" in data else None
     return Setup(scenes, psu)
+
+
+def _validate_mqtt_topics(scenes: tuple[Scene, ...]) -> None:
+    owners = dict.fromkeys(BRIDGE_TOPICS, "Zigbee2MQTT bridge subscription")
+
+    def claim(topic: str, owner: str) -> None:
+        if topic in owners:
+            raise ConfigError(f"MQTT topic {topic!r} is shared by {owners[topic]} and {owner}")
+        owners[topic] = owner
+
+    for scene in scenes:
+        owner = f"scene {scene.id!r}"
+        if scene.kind == "zigbee":
+            group = f"{owner} Zigbee group {scene.topic!r}"
+            claim(zigbee_command_topic(scene.topic), f"{group} command")
+            claim(zigbee_state_topic(scene.topic), f"{group} state")
+            for lamp in scene.devices:
+                claim(zigbee_command_topic(lamp), f"{owner} Zigbee lamp {lamp!r} command")
+        else:
+            claim(command_topic(scene.topic), f"{owner} strip command")
+            claim(strip_state_topic(scene.topic), f"{owner} strip state")
 
 
 def _scene(raw: object) -> Scene:
@@ -160,7 +189,6 @@ def _zigbee_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> 
         or not all(isinstance(lamp, str) and lamp for lamp in lamps)
     ):
         raise ConfigError(f"{where}: lamps must be a non-empty list of names")
-    _unique(lamps, f"{where} lamp")
     group = _text(raw, "group", where) if "group" in raw else scene_id
     return Scene(scene_id, name, "zigbee", tuple(lamps), group)
 

@@ -69,10 +69,6 @@ def test_config_path_comes_from_environment(monkeypatch: pytest.MonkeyPatch) -> 
         (lambda data: data["scenes"][0].update(id="Strip A"), "lowercase letters"),
         (lambda data: data["scenes"][2].update(lamps=[]), "lamps must be a non-empty list"),
         (
-            lambda data: data["scenes"][3].update(lamps=["zigbee_a_1"]),
-            "duplicate device 'zigbee_a_1'",
-        ),
-        (
             lambda data: data["scenes"][0].update(strips=[{"id": "s", "leds": 0}]),
             "leds must be a positive integer",
         ),
@@ -111,3 +107,80 @@ def test_home_setup_loads_and_matches_the_zigbee2mqtt_sample() -> None:
     }
     sample = (ROOT / "deploy" / "zigbee2mqtt" / "configuration.yaml").read_text()
     assert groups == set(re.findall(r"friendly_name:\s*(\S+)", sample))
+
+
+@pytest.mark.parametrize(
+    ("scene_id", "changes", "topic", "first_owner", "second_owner"),
+    [
+        (
+            "strip_a",
+            {"topic": "zigbee2mqtt/group_a"},
+            "zigbee2mqtt/group_a/set",
+            "scene 'strip_a' strip command",
+            "scene 'zigbee_a' Zigbee group 'group_a' command",
+        ),
+        (
+            "zigbee_a",
+            {"group": "zigbee_b/set"},
+            "zigbee2mqtt/zigbee_b/set",
+            "scene 'zigbee_a' Zigbee group 'zigbee_b/set' state",
+            "scene 'zigbee_b' Zigbee group 'zigbee_b' command",
+        ),
+        (
+            "zigbee_b",
+            {"group": "zigbee_a_1"},
+            "zigbee2mqtt/zigbee_a_1/set",
+            "scene 'zigbee_a' Zigbee lamp 'zigbee_a_1' command",
+            "scene 'zigbee_b' Zigbee group 'zigbee_a_1' command",
+        ),
+        (
+            "zigbee_b",
+            {"lamps": ["zigbee_a_1"]},
+            "zigbee2mqtt/zigbee_a_1/set",
+            "scene 'zigbee_a' Zigbee lamp 'zigbee_a_1' command",
+            "scene 'zigbee_b' Zigbee lamp 'zigbee_a_1' command",
+        ),
+        (
+            "zigbee_a",
+            {"group": "group_a", "lamps": ["group_a"]},
+            "zigbee2mqtt/group_a/set",
+            "scene 'zigbee_a' Zigbee group 'group_a' command",
+            "scene 'zigbee_a' Zigbee lamp 'group_a' command",
+        ),
+        (
+            "strip_a",
+            {"topic": "zigbee2mqtt/bridge"},
+            "zigbee2mqtt/bridge/state",
+            "Zigbee2MQTT bridge subscription",
+            "scene 'strip_a' strip state",
+        ),
+        (
+            "zigbee_a",
+            {"group": "bridge/groups"},
+            "zigbee2mqtt/bridge/groups",
+            "Zigbee2MQTT bridge subscription",
+            "scene 'zigbee_a' Zigbee group 'bridge/groups' state",
+        ),
+    ],
+)
+def test_mqtt_topic_collisions_report_both_owners(
+    scene_id: str,
+    changes: dict[str, Any],
+    topic: str,
+    first_owner: str,
+    second_owner: str,
+) -> None:
+    data = fixture_data()
+    scenes = {scene["id"]: scene for scene in data["scenes"]}
+    scenes[scene_id].update(changes)
+    with pytest.raises(ConfigError) as error:
+        parse_setup(data)
+    assert str(error.value) == f"MQTT topic {topic!r} is shared by {first_owner} and {second_owner}"
+
+
+def test_equal_config_names_can_have_distinct_mqtt_topics() -> None:
+    data = fixture_data()
+    data["scenes"][0]["topic"] = data["scenes"][2]["group"]
+    adapters = build_adapters(parse_setup(data))
+    assert adapters["strip_a"].topic == "group_a/set"
+    assert adapters["zigbee_a"].topic == "zigbee2mqtt/group_a/set"

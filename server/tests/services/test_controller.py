@@ -14,6 +14,7 @@ from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.reasoncodes import ReasonCode
 
 from shm.core.errors import ServiceUnavailableError
+from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
 from shm.devices.adapters import StripAdapter, ZigbeeGroupAdapter, level_command
 from shm.devices.zones import ZonePatch
 from shm.main import create_app
@@ -21,7 +22,6 @@ from shm.runtime import Runtime
 from shm.services import mqtt_transport
 from shm.services.controller import Controller
 from shm.services.library import Library
-from shm.services.mqtt_transport import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
 from shm.services.pacing import BroadcastWindow, Plan, plan_send
 from shm.services.scheduler import Scheduler
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
