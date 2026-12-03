@@ -31,8 +31,7 @@ services:
 
   api:
     build:
-      context: .
-      dockerfile: deploy/Dockerfile.api
+      context: server
       network: host  # the build reaches registries through the host's DNS
     restart: unless-stopped
     logging: *logging
@@ -53,8 +52,7 @@ services:
 
   web:
     build:
-      context: .
-      dockerfile: deploy/Dockerfile.web
+      context: client
       network: host  # the build reaches registries through the host's DNS
     restart: unless-stopped
     logging: *logging

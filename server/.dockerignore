@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv
+tests
+scripts
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.import_linter_cache
+.coverage
+Dockerfile
+.dockerignore
