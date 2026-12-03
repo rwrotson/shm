@@ -37,7 +37,7 @@ export type KeyContext = {
   event: KeyboardEvent;
   target: HTMLElement;
   keymap: Keymap;
-  adjust(input: HTMLInputElement, step: number): void;
+  adjust: (input: HTMLInputElement, step: number) => void;
 };
 export type Binding = {
   // A matching binding gets the key; later bindings of its scope do not.
@@ -94,7 +94,6 @@ const isAdjust = (event: KeyboardEvent): boolean =>
 export const cardKeys: Binding[] = [
   {
     match: ({ event, target }) => isRange(target) && noCommand(event) && isAdjust(event),
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- `adjust` is a plain function of the key context, not a method
     run: ({ event, target, adjust }) => {
       event.preventDefault();
       adjust(
@@ -182,7 +181,6 @@ export const cardKeys: Binding[] = [
       isKey(event, 'ArrowLeft', 'ArrowRight') &&
       noCommand(event) &&
       event.shiftKey,
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- `adjust` is a plain function of the key context, not a method
     run: ({ event, target, adjust }) => {
       if (!isRange(target)) return;
       event.preventDefault();
