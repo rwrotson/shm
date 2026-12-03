@@ -75,6 +75,13 @@ def test_patch_errors_keep_their_status_and_detail(app: FastAPI) -> None:
         ),
         ("/api/zones/strip_a", {"active": []}, 422, "Lamps are only selectable for Zigbee scenes"),
         ("/api/zones/zigbee_a", {"disabled": ["x"]}, 422, "Unknown device: x"),
+        ("/api/zones/zigbee_a", {"lamps": {"x": {"hue": 1}}}, 422, "Unknown lamp: x"),
+        (
+            "/api/zones/strip_a",
+            {"lamps": {}},
+            422,
+            "Lamp parameters are only available for Zigbee scenes",
+        ),
     ]
     for path, body, status, detail in cases:
         response = request(app, "PATCH", path, json=body)
@@ -183,6 +190,25 @@ def test_disabling_a_lamp_drops_it_from_the_mask(app: FastAPI, runtime: Runtime)
     assert runtime.library.disabled == {"zigbee_b": ["zigbee_b_2"]}
 
 
+def test_lamp_parameters_patch_and_presets(app: FastAPI, runtime: Runtime) -> None:
+    url = "/api/zones/zigbee_a"
+    lamps = {"zigbee_a_2": {"hue": 90.0}}
+    zone = request(app, "PATCH", url, json={"lamps": lamps}).json()
+    assert SceneState.model_validate(zone).model_dump(exclude_unset=True) == zone
+    assert zone["lamps"] == lamps
+    invalid = {"lamps": {"zigbee_a_2": {"hue": 400}}}
+    assert request(app, "PATCH", url, json=invalid).status_code == 422
+    request(app, "PUT", f"{url}/presets/1", json={})
+    request(app, "PATCH", url, json={"lamps": {}})
+    assert request(app, "POST", f"{url}/presets/1/load").json()["lamps"] == lamps
+    # A preset saved before lamp parameters resets them.
+    runtime.library.store("zigbee_a", 2, zone)
+    legacy = runtime.library.preset("zigbee_a", 2)
+    assert legacy is not None
+    del legacy.state["lamps"]
+    assert request(app, "POST", f"{url}/presets/2/load").json()["lamps"] == {}
+
+
 def test_presets_save_load_and_clear(app: FastAPI) -> None:
     request(app, "PATCH", "/api/zones/zigbee_a", json={"hue": 200, "active": ["zigbee_a_2"]})
     saved = request(app, "PUT", "/api/zones/zigbee_a/presets/2", json={"name": "night"})
@@ -197,6 +223,7 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
             "saturation": 100.0,
             "brightness": 60.0,
             "active": ["zigbee_a_2"],
+            "lamps": {},
         },
     }
     request(app, "PATCH", "/api/zones/zigbee_a", json={"hue": 10, "active": ["zigbee_a_1"]})

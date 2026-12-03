@@ -38,7 +38,7 @@ def test_presets_snapshot_scene_fields_by_kind(tmp_path: Path) -> None:
     apply_patch(zones["zigbee_a"], {"active": ["zigbee_a_2"]})
     lamps = library.store("zigbee_a", PRESET_SLOTS, zones["zigbee_a"].json())
     assert lamps["name"] is None
-    assert set(lamps["state"]) == {"power", "hue", "saturation", "brightness", "active"}
+    assert set(lamps["state"]) == {"power", "hue", "saturation", "brightness", "active", "lamps"}
     assert lamps["state"]["active"] == ["zigbee_a_2"]
 
 

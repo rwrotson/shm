@@ -13,6 +13,7 @@ from shm.devices.zones import (
     initial_zones,
     normalize_active,
     normalize_disabled,
+    normalize_lamps,
     set_disabled,
 )
 from shm.services.library import Library
@@ -163,11 +164,13 @@ class Controller:
         state = self.zones[zone_id]
         adapter = self.adapters[zone_id]
         group = adapter if isinstance(adapter, ZigbeeGroupAdapter) else None
-        # The group may report OFF while lamp-by-lamp commands reach bulbs in different orders.
+        # The group may report OFF while lamp-by-lamp commands reach bulbs in different orders, and
+        # its values describe no single lamp while lamps have their own parameters.
         changed = apply_report(
             state,
             report,
-            values=not self.transport.held(zone_id),
+            values=not self.transport.held(zone_id)
+            and not (group is not None and group.overridden(state)),
             keep_power=group is not None and group.per_lamp(state),
         )
         if changed is None:
@@ -225,6 +228,8 @@ class Controller:
                 disabled = normalize_disabled(state, changes.pop("disabled"))
             if "active" in changes:
                 changes["active"] = normalize_active(state, changes["active"], disabled=disabled)
+            if "lamps" in changes:
+                changes["lamps"] = normalize_lamps(state, changes["lamps"])
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
         return disabled

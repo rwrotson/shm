@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import MISSING, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from shm.core.config import Kind
 from shm.core.effects import Effect
@@ -53,6 +53,14 @@ class SetupConfig(BaseModel):
     psu: PsuConfig | None
 
 
+class LampParameters(BaseModel):
+    """A lamp's own parameters; absent fields follow the scene."""
+
+    hue: float | MISSING = MISSING
+    saturation: float | MISSING = MISSING
+    brightness: float | MISSING = MISSING
+
+
 class SceneState(BaseModel):
     """A full snapshot of one scene."""
 
@@ -62,6 +70,7 @@ class SceneState(BaseModel):
     devices: list[str]
     active: list[str]
     disabled: list[str]
+    lamps: dict[str, LampParameters]
     preset: int | None
     power: bool
     hue: float
@@ -85,6 +94,7 @@ class PresetState(BaseModel):
     effect: str | None = None
     velocity: float | None = None
     active: list[str] | None = None
+    lamps: dict[str, LampParameters] | None = None
 
 
 class PresetResponse(BaseModel):

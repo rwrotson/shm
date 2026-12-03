@@ -15,8 +15,10 @@ from shm.devices.zones import (
     ZoneState,
     apply_patch,
     apply_report,
+    effective,
     normalize_active,
     normalize_disabled,
+    normalize_lamps,
     set_disabled,
 )
 from shm.devices.zones import initial_zones as zones_of
@@ -272,7 +274,7 @@ def test_zigbee_settle_resends_the_last_raw_brightness_through_zigbee2mqtt() -> 
     pending = RawLevels()
     pending.track([(topic, level_command(10)), (topic, level_command(30))])
     pending.track([(topic, {"color_temp": 300, "transition": 0})])
-    assert pending.corrections(30) == [(topic, {"brightness": 30, "transition": 0})]
+    assert pending.corrections({topic: 30}) == [(topic, {"brightness": 30, "transition": 0})]
     assert adapter.settle(state, pending) == [(topic, {"brightness": 30, "transition": 0})]
     apply_patch(state, {"brightness": 20})
     assert adapter.settle(state, pending) == []
@@ -402,3 +404,59 @@ def test_zigbee_xy_report_updates_health_without_changing_color() -> None:
     assert state.online
     assert not state.pending
     assert state.json()["error"] is None
+
+
+def test_lamp_overrides_are_validated_ordered_and_follow_the_scene() -> None:
+    zones = initial_zones()
+    state = zones["zigbee_a"]
+    lamps = {"zigbee_a_3": {"hue": 10.0}, "zigbee_a_1": {}, "zigbee_a_2": {"brightness": 5.0}}
+    assert list(normalize_lamps(state, lamps)) == ["zigbee_a_2", "zigbee_a_3"]
+    with pytest.raises(ValueError, match="Unknown lamp: nope"):
+        normalize_lamps(state, {"nope": {"hue": 1.0}})
+    with pytest.raises(ValueError, match="only available for Zigbee"):
+        normalize_lamps(zones["strip_a"], {})
+    apply_patch(state, {"hue": 200.0, "lamps": {"zigbee_a_2": {"brightness": 5.0}}})
+    assert effective(state, "zigbee_a_2") == (200.0, 100.0, 5.0)
+    assert effective(state, "zigbee_a_1") == effective(state) == (200.0, 100.0, 60.0)
+
+
+def test_lamp_overrides_send_each_lamp_its_own_parameters() -> None:
+    adapter = ADAPTERS["zigbee_a"]
+    assert isinstance(adapter, ZigbeeGroupAdapter)
+    state = initial_zones()["zigbee_a"]
+    lamps = {
+        "zigbee_a_1": {"hue": 120.0, "saturation": 0.0, "brightness": 40.0},
+        "zigbee_a_2": {"brightness": 0.0},
+    }
+    apply_patch(state, {"lamps": lamps})
+    # Off: the group turns everything off, overrides or not.
+    assert not adapter.per_lamp(state)
+    assert adapter.messages(state) == [(adapter.topic, {"state": "OFF"})]
+    apply_patch(state, {"power": True, "brightness": 0.0})
+    assert adapter.per_lamp(state)
+    by_topic = dict(adapter.messages(state))
+    # A lamp with its own brightness lights up while the scene is dark, a dark lamp is OFF.
+    assert by_topic["zigbee2mqtt/zigbee_a_1/set"]["color_temp"] == color_temp(120.0)
+    assert by_topic["zigbee2mqtt/zigbee_a_2/set"] == {"state": "OFF"}
+    assert by_topic["zigbee2mqtt/zigbee_a_3/set"] == {"state": "OFF"}
+    apply_patch(state, {"brightness": 50.0})
+    assert by_topic != dict(adapter.messages(state))
+    assert dict(adapter.messages(state))["zigbee2mqtt/zigbee_a_3/set"]["brightness"] == 127
+    # Overrides of masked lamps do not split the group.
+    apply_patch(state, {"lamps": {}, "active": state.devices})
+    assert not adapter.per_lamp(state)
+
+
+def test_settle_corrects_each_lamp_to_its_own_level() -> None:
+    adapter = ADAPTERS["zigbee_a"]
+    assert isinstance(adapter, ZigbeeGroupAdapter)
+    state = initial_zones()["zigbee_a"]
+    apply_patch(state, {"power": True, "brightness": 50.0})
+    apply_patch(state, {"lamps": {"zigbee_a_1": {"brightness": 20.0}}})
+    lamp_1, lamp_2 = "zigbee2mqtt/zigbee_a_1/set", "zigbee2mqtt/zigbee_a_2/set"
+    pending = RawLevels()
+    pending.track([(lamp_1, level_command(51)), (lamp_2, level_command(127))])
+    assert adapter.settle(state, pending) == [
+        (lamp_1, {"brightness": 51, "transition": 0}),
+        (lamp_2, {"brightness": 127, "transition": 0}),
+    ]

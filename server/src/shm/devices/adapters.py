@@ -9,7 +9,7 @@ from shm.core.mqtt_topics import (
     zigbee_state_topic,
 )
 from shm.devices.raw_levels import RawLevels
-from shm.devices.zones import ZoneState, zigbee_dark, zigbee_level
+from shm.devices.zones import ZoneState, effective, zigbee_dark, zigbee_level
 
 # White at saturation 0: hue then sets the white LEDs' colour temperature in mired, coolest at hue 0
 # and warmest at the top of the hue scale (MIDI position 127, 127 * 360 / 128 degrees). Zigbee2MQTT
@@ -186,38 +186,47 @@ class ZigbeeGroupAdapter:
         """Whether the scene's lamps are on: powered, with a brightness above level 0."""
         return state.power and not zigbee_dark(state.brightness)
 
-    def payload(self, state: ZoneState) -> dict[str, Any]:
-        """Return the group command."""
-        if not self.lit(state):
+    def payload(self, state: ZoneState, device: str | None = None) -> dict[str, Any]:
+        """Return the group command, or a lamp's command with its own parameters."""
+        hue, saturation, brightness = effective(state, device)
+        if not state.power or zigbee_dark(brightness):
             return {"state": "OFF"}
         return {
             "state": "ON",
-            "brightness": zigbee_level(state.brightness),
+            "brightness": zigbee_level(brightness),
             **(
-                {"color_temp": color_temp(state.hue)}
-                if state.saturation == 0
-                else {"color": {"hue": state.hue, "saturation": state.saturation}}
+                {"color_temp": color_temp(hue)}
+                if saturation == 0
+                else {"color": {"hue": hue, "saturation": saturation}}
             ),
             "transition": 0,
         }
 
+    @staticmethod
+    def overridden(state: ZoneState) -> bool:
+        """Whether a powered scene has a lit lamp with its own parameters."""
+        return state.power and any(state.lamps.get(device) for device in state.active)
+
     def per_lamp(self, state: ZoneState) -> bool:
         """Whether the scene is commanded lamp by lamp rather than through its group."""
-        return bool(state.disabled) or (self.lit(state) and state.active != state.devices)
+        return (
+            bool(state.disabled)
+            or (self.lit(state) and state.active != state.devices)
+            or self.overridden(state)
+        )
 
     def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
         """Return the group or per-lamp commands."""
-        # Whole group when no lamp is disabled and the scene is off or every lamp is lit; otherwise
-        # lamp by lamp, so masked lamps never flash on through a group ON and disabled lamps get
-        # nothing.
+        # Whole group when no lamp is disabled or has its own parameters and the scene is off or
+        # every lamp is lit; otherwise lamp by lamp, so masked lamps never flash on through a group
+        # ON, disabled lamps get nothing and each lamp gets its own parameters.
         # Lamps use their config names as Zigbee2MQTT friendly names.
         if not self.per_lamp(state):
             return [(self.topic, self.payload(state))]
-        lit = self.payload(state)
         return [
             (
                 zigbee_command_topic(device),
-                lit if device in state.active else {"state": "OFF"},
+                self.payload(state, device) if device in state.active else {"state": "OFF"},
             )
             for device in state.devices
             if device not in state.disabled
@@ -264,7 +273,13 @@ class ZigbeeGroupAdapter:
         later reports carry) and retries a final value that the network dropped.
         """
         self.retarget(state, levels)
-        return levels.corrections(zigbee_level(state.brightness))
+        return levels.corrections(
+            {
+                topic: payload["brightness"]
+                for topic, payload in self.messages(state)
+                if payload["state"] == "ON"
+            },
+        )
 
 
 @dataclass(frozen=True)

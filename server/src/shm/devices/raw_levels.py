@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any
 
 
@@ -34,10 +35,10 @@ class RawLevels:
         for topic in self._levels.keys() - set(lit_topics):
             del self._levels[topic]
 
-    def corrections(self, desired_level: int) -> list[tuple[str, dict[str, Any]]]:
-        """Return brightness commands for the topics whose raw level matches `desired_level`."""
+    def corrections(self, desired: Mapping[str, int]) -> list[tuple[str, dict[str, Any]]]:
+        """Return brightness commands for the topics whose raw level matches their desired level."""
         return [
             (topic, {"brightness": level, "transition": 0})
             for topic, level in self._levels.items()
-            if level == desired_level
+            if desired.get(topic) == level
         ]

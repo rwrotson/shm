@@ -19,6 +19,20 @@ PatchHue = Annotated[StrictFloat, Field(ge=0, le=360, allow_inf_nan=False)]
 PatchPercent = Annotated[StrictFloat, Field(ge=0, le=100, allow_inf_nan=False)]
 
 
+class LampOverride(BaseModel):
+    """A lamp's own parameters on top of its scene; unset fields follow the scene."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hue: PatchHue | MISSING = MISSING
+    saturation: PatchPercent | MISSING = MISSING
+    brightness: PatchPercent | MISSING = MISSING
+
+
+# Fields a lamp may override, in the order of the scene's parameters.
+LAMP_FIELDS = ("hue", "saturation", "brightness")
+
+
 class ZonePatch(BaseModel):
     """A change to a scene's parameters; unset fields stay as they are."""
 
@@ -32,6 +46,8 @@ class ZonePatch(BaseModel):
     velocity: PatchPercent | MISSING = MISSING
     active: list[str] | MISSING = MISSING
     disabled: list[str] | MISSING = MISSING
+    # Every lamp override of a Zigbee scene: the map replaces the current one, `{}` resets all.
+    lamps: dict[str, LampOverride] | MISSING = MISSING
 
     @model_validator(mode="after")
     def nonempty(self) -> Self:
@@ -64,6 +80,8 @@ class ZoneState:
     active: list[str] = field(default_factory=list)
     # Devices switched off in CONF: they get no commands and cannot be lit by MASK.
     disabled: list[str] = field(default_factory=list)
+    # Per-lamp parameters that replace the scene's (Zigbee); other lamps follow the scene.
+    lamps: dict[str, dict[str, float]] = field(default_factory=dict)
     # The loaded preset slot, cleared on PATCH, a managed telemetry change, or slot deletion.
     preset: int | None = None
     power: bool = False
@@ -136,6 +154,33 @@ def normalize_disabled(state: ZoneState, disabled: list[str]) -> list[str]:
     if unknown:
         raise ValueError(f"Unknown device: {unknown[0]}")
     return [device for device in state.devices if device in disabled]
+
+
+def normalize_lamps(
+    state: ZoneState,
+    lamps: dict[str, dict[str, float]],
+) -> dict[str, dict[str, float]]:
+    """Validate requested lamp overrides; drop empty ones and order them as the scene's devices."""
+    if state.kind != "zigbee":
+        raise ValueError("Lamp parameters are only available for Zigbee scenes")
+    unknown = [device for device in lamps if device not in state.devices]
+    if unknown:
+        raise ValueError(f"Unknown lamp: {unknown[0]}")
+    return {
+        device: {key: lamps[device][key] for key in LAMP_FIELDS if key in lamps[device]}
+        for device in state.devices
+        if lamps.get(device)
+    }
+
+
+def effective(state: ZoneState, device: str | None = None) -> tuple[float, float, float]:
+    """Return the hue, saturation and brightness of a lamp (the scene's without `device`)."""
+    values = state.lamps.get(device, {}) if device is not None else {}
+    return (
+        values.get("hue", state.hue),
+        values.get("saturation", state.saturation),
+        values.get("brightness", state.brightness),
+    )
 
 
 def set_disabled(state: ZoneState, disabled: list[str]) -> None:

@@ -49,6 +49,12 @@ class PresetService:
                 for device in patch.active
                 if device in state.devices and device not in state.disabled
             ]
+        if state.kind == "zigbee":
+            # A preset saved before lamp parameters resets them; unconfigured lamps are dropped.
+            lamps = {} if patch.lamps is MISSING else patch.lamps
+            patch.lamps = {
+                device: values for device, values in lamps.items() if device in state.devices
+            }
         await self.controller.patch(zone_id, patch)
         state.preset = slot
         self.controller.panels.broadcast()

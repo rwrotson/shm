@@ -33,7 +33,7 @@ log = get_logger(__name__)
 
 MAX_SCHEDULE = 6
 STRIP_FIELDS = ("power", "hue", "saturation", "brightness", "effect", "velocity")
-ZIGBEE_FIELDS = ("power", "hue", "saturation", "brightness", "active")
+ZIGBEE_FIELDS = ("power", "hue", "saturation", "brightness", "active", "lamps")
 
 
 def due_entries(

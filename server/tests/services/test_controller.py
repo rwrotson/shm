@@ -436,3 +436,22 @@ def test_lifespan_awaits_schedule_and_transport_and_ignores_late_reports(
         assert controller.zones["strip_a"].brightness == 43
 
     asyncio.run(scenario())
+
+
+def test_group_reports_keep_values_while_lamps_have_their_own_parameters(
+    live: tuple[Controller, FakeMqtt],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controller, client = live
+    monkeypatch.setattr(ZigbeeGroupAdapter, "hold", 0)
+    zone = controller.zones["zigbee_a"]
+
+    async def scenario() -> None:
+        lamps = {zone.devices[0]: {"hue": 90.0}}
+        await controller.patch(zone.id, ZonePatch.model_validate({"power": True, "lamps": lamps}))
+        await idle(controller)
+        client.report("zigbee2mqtt/group_a", {"state": "OFF", "brightness": 203})
+        await asyncio.sleep(0)
+        assert (zone.power, zone.brightness, zone.online) == (True, 60.0, True)
+
+    run_live(live, scenario)
