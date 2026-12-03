@@ -44,8 +44,8 @@ done
 
 - The drag measurement supports brightness only and accepts `--field brightness`. It exits before sending PATCH requests if the scene is off or its MASK has no active lamps. It counts commands on the group topic and the topics of lamps active at the start of the drag. The group name defaults to the scene ID. Pass `--group <name>` when the Zigbee2MQTT group has a different name. `read_back_ok` requires a counted command during the drag or settle window and compares the target with the latest valid brightness reported after each active lamp's own read request. Reports without a numeric brightness level from 0 to 254 are ignored when checking read-back and counting distinct levels. The server check runs the HTTP and MQTT stub tests. Run them separately with `uv run --directory server poe test-measure-drag`.
 - Distinct lamp brightness values count reports from the start of the drag through release, inclusive. Goal arrival uses reports from the start of the drag up to the start of read-back, excluding that endpoint.
-- Run `python3 -m unittest discover -s scripts -p 'test_compose.py'` to check the required Compose bind address and the API's data mounts and overrides. The tests require only the Compose CLI.
-- `uv sync --directory server --all-groups --locked && uv run --directory server poe check` runs Ruff format and lint checks (including `server/scripts/` and the root `scripts/*.py`, the Compose tests), import-linter, strict mypy and pytest with a coverage floor of 90%. To run a single test file, use `uv run --directory server pytest tests/devices/test_zones.py`.
+- `uv run --directory server poe test-deploy` runs the root `tests/` with pytest: `test_compose.py` renders `docker compose config` and checks the required bind address, the LAN-only panel port, the loopback-only MQTT and Zigbee2MQTT ports and the API's data mounts and overrides (needs only the Compose CLI; skipped without `docker`). The [smoke test](#smoke-test-api-address-changes) in the same folder is skipped unless `SHM_SMOKE=1`.
+- `uv sync --directory server --all-groups --locked && uv run --directory server poe check` runs Ruff format and lint checks (including `server/scripts/` and the root `tests/`), import-linter, strict mypy, pytest with a coverage floor of 90%, the drag measurement tests and `test-deploy`. To run a single test file, use `uv run --directory server pytest tests/devices/test_zones.py`.
 - `(cd client && mise exec -- pnpm install && mise exec -- pnpm check)` runs Prettier, `tsc -b`, ESLint, Stylelint, knip and Vitest with coverage. From `client/`, `pnpm check:full` adds `pnpm test:e2e` (a `vite build` and all Playwright specs, including the snapshot spec; needs the system Chrome). `pnpm test:snapshot` runs only the snapshot spec; run it for every refactoring that must not change the panel. Other scripts: `dev build preview fmt fmt:check lint lint:css lint:dead typecheck test`.
 - Snapshot hashes are tied to Chrome 157 (skipped on other majors); store new ones after an intended visual change with `SNAPSHOT_UPDATE=1 pnpm test:snapshot`; `SNAPSHOT_DUMP=<dir>` writes full dumps for diffing.
 - Vitest's `core` cross-check against `strip.py` and the Playwright setup run Python through `uv run --project ../server` (or `server/.venv`), with the abstract `server/tests/fixtures/setup.toml`.
@@ -72,19 +72,19 @@ Compose reads `SHM_CONFIG` from the shell environment or `.env` and defaults to 
 
 ### Smoke test API address changes
 
-Run from the repository root with a local Docker socket, Compose 2.24.4 or later, curl and the client Node version.
+`tests/test_smoke.py` needs a local Docker daemon and Compose 2.24.4 or later; it runs with the server's Python environment (`websockets` is a dev dependency), without Node or curl. `poe test-deploy` also runs the fast Compose tests; add `-k smoke` to run only the smoke test.
 
 ```sh
-(cd client && mise exec -- ../scripts/smoke_api_address_change.sh)
+SHM_SMOKE=1 uv run --directory server poe test-deploy
 ```
 
-The script builds the repository's API and web images and starts a separate Compose project. It uses the demo API with the test fixture, temporary API data, and an assigned loopback port for nginx. It checks the panel and `/api/state` over HTTP and receives a state frame from `/api/ws`. It then recreates only the API at a second IP and checks that both API endpoints report the new instance through the same running nginx container. The script removes its containers, network and volumes on exit.
+The test builds the repository's API and web images and starts a separate Compose project. It uses the demo API with the test fixture, temporary API data, and an assigned loopback port for nginx. It checks the panel and `/api/state` over HTTP and receives a state frame from `/api/ws`. It then recreates only the API at a second IP and checks that both API endpoints report the new instance through the same running nginx container. On failure it prints the last 50 log lines of each service; it always removes its containers, network and volumes. It runs about 15 seconds with cached images and is limited to 15 minutes.
 
 If the default smoke subnet `172.30.250.0/24` overlaps another Docker network, set `SMOKE_SUBNET_PREFIX` to the first three octets of an unused /24.
 
 ## GitHub Actions
 
-The [CI workflow](../../.github/workflows/ci.yml) runs for pull requests and pushes to `main`. It installs locked server and client dependencies, runs `uv run --locked poe check` and `pnpm check`, and runs the Compose config tests and the Docker smoke script. After `pnpm check`, CI installs Chrome and its system dependencies with Playwright, builds the panel once, and runs `live-sync.spec.ts` and `screens.spec.ts`.
+The [CI workflow](../../.github/workflows/ci.yml) runs for pull requests and pushes to `main`. It installs locked server and client dependencies, runs `uv run --locked poe check` and `pnpm check`, and runs `poe test-deploy` with `SHM_SMOKE=1` (the Compose config tests and the Docker smoke test). After `pnpm check`, CI installs Chrome and its system dependencies with Playwright, builds the panel once, and runs `live-sync.spec.ts` and `screens.spec.ts`.
 
 To run the same browser checks locally with Chrome installed, run the following from the repository root. The specs start their own fixture servers.
 

@@ -54,10 +54,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
-          node-version-file: client/mise.toml
-      - name: Test Compose configuration
-        run: python3 -m unittest discover -s scripts -p 'test_compose.py'
-      - name: Verify nginx recovers after the API changes IP
-        run: scripts/smoke_api_address_change.sh
+          version: "0.12.24"
+      - name: Install locked server dependencies
+        working-directory: server
+        run: uv sync --all-groups --locked
+      - name: Test Compose configuration and verify nginx recovers after the API changes IP
+        working-directory: server
+        env:
+          SHM_SMOKE: "1"
+        run: uv run --locked poe test-deploy
