@@ -7,6 +7,7 @@ from shm.core.env import EnvSettings
 from shm.main import create_app
 from shm.runtime import Runtime
 from shm.services.library import Library
+from tests.support.mqtt import live  # noqa: F401  (fixture registration)
 from tests.support.setup import SETUP
 
 
