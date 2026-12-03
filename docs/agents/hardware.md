@@ -30,10 +30,11 @@ This file records the user's hardware, decisions and current progress. Keep it c
 ## Server deployment (2026-11-29)
 
 - The stack runs with Docker Compose in `~/shm` on the home server (`ssh uyehome`, Ubuntu, LAN `192.168.1.15`): panel `http://192.168.1.15:8088`, Zigbee2MQTT UI `:8080`, MQTT `:1883`. The code is copied from the Mac with `rsync` (no Git checkout on the server); the server-only `.env` sets the dongle's `/dev/serial/by-id/usb-Itead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_V2_…` path, `LAN_BIND_IP=192.168.1.15`, `SHM_DEMO=0`, `TZ=Europe/Moscow`.
+- Deployed 2026-12-03 from commit 43fc88e by `rsync --delete` (excluding `.env`, `data/` and `pi/`) and `docker compose up -d --build`. Images are pinned to Zigbee2MQTT 2.14.3 and Mosquitto 2.1.4, the versions already running there.
 - Docker networks on that server have no working outbound DNS (ufw blocks the router's resolver), so `compose.yaml` builds images with `network: host`; running containers need no outside DNS. Leave the server's Docker daemon config alone: it also runs other infrastructure.
-- The repository's nginx config now refreshes the API container address through Docker's embedded DNS. This change has yet to reach the home server. The [Docker smoke script](local-dev.md#smoke-test-api-address-changes) checks HTTP and WebSocket recovery in CI and locally with the demo fixture.
-- The repository's Compose config requires an explicit `LAN_BIND_IP` for the MQTT, Zigbee2MQTT and panel ports. The home server's existing `.env` supplies the value. The updated Compose file has yet to reach the home server.
-- The repository's live API uses the existing `data/shm` library. Demo mode uses a separate `data/shm-demo` library by default, both locally and in Compose. This change has yet to reach the home server.
+- nginx refreshes the API container address through Docker's embedded DNS. The [Docker smoke script](local-dev.md#smoke-test-api-address-changes) checks HTTP and WebSocket recovery in CI and locally with the demo fixture.
+- Compose requires an explicit `LAN_BIND_IP` for the MQTT, Zigbee2MQTT and panel ports; the home server's `.env` supplies it.
+- The live API uses the `data/shm` library; demo mode uses a separate `data/shm-demo` library.
 - Zigbee network: channel 25 since 2026-11-29 (was 11, under the strong Wi-Fi channel 1; changed by Zigbee2MQTT on restart, all 11 bulbs followed; the old config is `data/zigbee2mqtt/configuration.yaml.bak-ch11` on the server), network key and PAN IDs generated on first start (only in `data/zigbee2mqtt/`). The coordinator originates at most 9 broadcasts per ~10.6 s, which limits group commands ([Backend](server.md#sending-to-devices)). Verified on Main: group on/off, colour, brightness, MASK, parameter change while off, preset save and load, schedule in Moscow time. All 11 bulbs are paired and in their groups (`main` 5, `dining` 3, `wc` 3).
 
 ## References
