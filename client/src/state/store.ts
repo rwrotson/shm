@@ -88,8 +88,6 @@ export function releaseFaders(): void {
   emit('release', undefined);
 }
 
-// The scene field a fader edits (MASK edits `active`).
-export const faderField = (field: string): string => (field === 'mask' ? 'active' : field);
 const cards = new Map<SceneId, CardState>();
 
 // Strip scenes take effects and Velocity; Zigbee scenes have MASK.

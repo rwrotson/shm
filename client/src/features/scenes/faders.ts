@@ -2,7 +2,7 @@
 import { effectName, effectOptions } from '../../core/effects.ts';
 import { hasOwnValues, lampList, lampValues, litLamps, withLampField } from '../../core/lamps.ts';
 import { fromMidi, toMidi } from '../../core/midi.ts';
-import type { LampField, NumericField, SceneId, SceneState } from '../../core/types.ts';
+import type { Field, LampField, NumericField, SceneId, SceneState } from '../../core/types.ts';
 import type { FaderSpec } from '../../ui/slider.ts';
 import { zoneFaderPosition, zoneOf } from '../../ui/zone-fader.ts';
 import { cardState, type CardState, changeScene, store, touchScene } from '../../state/store.ts';
@@ -11,6 +11,15 @@ import { cursorLamp, editedLamp, maskPosition, paintMask } from './mask.ts';
 type CardFaderContext = { id: SceneId; state: SceneState; card: CardState };
 
 const isLampField = (field: NumericField): field is LampField => field !== 'velocity';
+
+// The scene field a pressed fader edits, held against remote updates: MASK edits `active`, and in
+// LAMP mode HUE, SATURATION and BRIGHTNESS edit the whole `lamps` map.
+export function heldField(id: SceneId, field: string): Field {
+  if (field === 'mask') return 'active';
+  const state = store.states?.[id];
+  const lamp = field === 'hue' || field === 'saturation' || field === 'brightness';
+  return lamp && state && editedLamp(state, cardState(id)) ? 'lamps' : (field as Field);
+}
 
 // HUE, SATURATION, BRIGHTNESS and VELOCITY: MIDI positions of native values; in LAMP mode the
 // first three show and set the values of the lamp under the MASK cursor.
