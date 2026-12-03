@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
+from shm.core.config import ConfigError
 from shm.core.errors import LibraryWriteError
 from shm.devices.zones import apply_patch, initial_zones
 from shm.services.library import (
@@ -220,3 +221,38 @@ def test_failed_replace_preserves_library(tmp_path: Path, kind: str) -> None:
     change()
     assert library.public() == Library.open(SETUP, tmp_path).public()
     assert path.read_bytes() != before
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "{not json",
+        "[]",
+        json.dumps(
+            {
+                "schedule": {
+                    "strip_a": [
+                        {"id": "a", "time": "99:99", "days": [0], "action": {"power": False}},
+                    ],
+                },
+            },
+        ),
+    ],
+)
+def test_open_rejects_invalid_library_with_config_error(tmp_path: Path, content: str) -> None:
+    (tmp_path / "library.json").write_text(content)
+    with pytest.raises(ConfigError, match=r"library\.json"):
+        Library.open(SETUP, tmp_path)
+
+
+def test_open_rejects_undecodable_library(tmp_path: Path) -> None:
+    (tmp_path / "library.json").write_bytes(b"\xff\xfe")
+    with pytest.raises(ConfigError, match=r"library\.json"):
+        Library.open(SETUP, tmp_path)
+
+
+def test_save_fsyncs_file_and_directory(tmp_path: Path) -> None:
+    library = Library.open(SETUP, tmp_path)
+    with patch("shm.services.library.os.fsync") as fsync:
+        library.save()
+    assert fsync.call_count == 2

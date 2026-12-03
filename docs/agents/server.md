@@ -71,7 +71,7 @@ CONF validates explicit MASK against the final disabled list before writing. A C
 
 Scene commands and brightness corrections run only when the group is ready under the saved disabled list. The final brightness correction uses addressed commands for still-lit lamps when any lamp is disabled.
 
-Library writes replace the on-disk file before applying changes in memory. A failed write returns HTTP 500 and leaves the current library and scene state available.
+Library writes fsync a temporary file, replace the on-disk file and fsync its directory before applying changes in memory. A failed write returns HTTP 500 and leaves the current library and scene state available. An unreadable or malformed library file stops startup with a `ConfigError` naming the file.
 
 TIME POST and PUT use the `ScheduleEntryInput` OpenAPI model. New and edited times must be exactly five ASCII characters in 24-hour `HH:MM` format. The scheduler and panel state use canonical ASCII times for legacy entries accepted by the former validator, including times with a final newline or Unicode decimal digits. Unrelated library writes preserve the original stored times and entry IDs. The server assigns IDs on create and uses the path ID on update.
 

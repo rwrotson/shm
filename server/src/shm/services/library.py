@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Self
 
-from shm.core.config import Setup
+from shm.core.config import ConfigError, Setup
 from shm.core.env import DEFAULT_DATA_ROOT
 from shm.core.errors import IdempotencyConflictError, LibraryWriteError
 from shm.core.logs import get_logger
@@ -150,10 +150,13 @@ class Library:
         path = Path(directory or DEFAULT_DIR) / "library.json"
         library = cls(setup, path)
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
+            library.load(data)
         except FileNotFoundError:
             return library
-        library.load(data)
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            # ValueError covers JSONDecodeError and UnicodeDecodeError.
+            raise ConfigError(f"{path}: invalid scene library: {error!r}") from error
         return library
 
     def load(self, data: dict[str, Any]) -> None:
@@ -207,10 +210,18 @@ class Library:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             try:
-                temporary.write_text(data, encoding="utf-8")
+                with temporary.open("w", encoding="utf-8") as file:
+                    file.write(data)
+                    file.flush()
+                    os.fsync(file.fileno())
                 os.replace(temporary, self.path)
             finally:
                 temporary.unlink(missing_ok=True)
+            directory = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         except OSError as error:
             log.exception("Failed to save scene library")
             raise LibraryWriteError("Could not save the scene library") from error
