@@ -72,7 +72,7 @@ function saveMarkup(library: Library, sceneId: string, armed: Armed): string {
   ).join('');
   return (
     markup`<label class="list-row name-row">${rowCell('row-index', 'NAME')}` +
-    markup`<input class="name-input" data-key="name" maxlength="12" spellcheck="false" autocomplete="off" aria-label="PRESET NAME" placeholder="OPTIONAL"></label>${slots}`
+    markup`<input class="name-input" data-key="name" maxlength="${library.name_length}" spellcheck="false" autocomplete="off" aria-label="PRESET NAME" placeholder="OPTIONAL"></label>${slots}`
   );
 }
 

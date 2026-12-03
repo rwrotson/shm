@@ -43,7 +43,13 @@ def test_state_lists_zones_library_and_connection(app: FastAPI) -> None:
     assert set(body) == {"zones", "library", "mqtt_connected", "sync"}
     assert body["mqtt_connected"] is True
     assert body["sync"] == request(app, "GET", "/api/state").json()["sync"]
-    assert body["library"] == {"slots": 8, "presets": {}, "schedule": {}}
+    assert body["library"] == {
+        "slots": 8,
+        "max_schedule": 6,
+        "name_length": 12,
+        "presets": {},
+        "schedule": {},
+    }
     assert body["zones"]["zigbee_a"]["active"] == body["zones"]["zigbee_a"]["devices"]
 
 

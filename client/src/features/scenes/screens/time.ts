@@ -11,7 +11,7 @@ import { notify } from '../../../ui/toast.ts';
 import { zoneFaderPosition, zoneOf } from '../../../ui/zone-fader.ts';
 import { createScheduleEntry, request } from '../../../net/library.ts';
 import { type Draft, store } from '../../../state/store.ts';
-import { actionLabel, actionOptions, DAYS, MAX_SCHEDULE, pad } from './model.ts';
+import { actionLabel, actionOptions, DAYS, pad } from './model.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
 const pendingWrites = new WeakSet<Draft>();
@@ -42,7 +42,7 @@ function timeListMarkup(library: Library, sceneId: string): string {
     ),
   );
   const add =
-    entries.length < MAX_SCHEDULE
+    entries.length < library.max_schedule
       ? rowLine(
           rowButton({
             className: 'list-row add-row',

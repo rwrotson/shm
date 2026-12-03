@@ -10,7 +10,6 @@ export const SCREENS: readonly { name: ScreenName; label: string }[] = [
   { name: 'time', label: 'TIME' },
 ];
 export const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-export const MAX_SCHEDULE = 6;
 
 export const pad = (value: number): string => String(value).padStart(2, '0');
 export const slotLabel = (slot: number): string => pad(slot);

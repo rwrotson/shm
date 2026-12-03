@@ -216,6 +216,8 @@ describe('library reconciliation', () => {
       method: 'PUT',
       library: {
         slots: 8,
+        max_schedule: 6,
+        name_length: 12,
         presets: { a: { '1': { name: 'NIGHT', state: scene(30) } } },
         schedule: {},
       },
@@ -225,6 +227,8 @@ describe('library reconciliation', () => {
       method: 'POST',
       library: {
         slots: 8,
+        max_schedule: 6,
+        name_length: 12,
         presets: {},
         schedule: {
           a: [{ id: 'one', time: '21:00', days: [0], action: { power: false }, enabled: true }],

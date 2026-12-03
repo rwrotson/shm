@@ -30,7 +30,13 @@ async function setup({ groupIncomplete = false } = {}) {
   const snapshot = (): StateMessage =>
     stateMessage({
       zones: { a: current },
-      library: { slots: 8, presets: { a: saved ? { 1: saved } : {} }, schedule: {} },
+      library: {
+        slots: 8,
+        max_schedule: 6,
+        name_length: 12,
+        presets: { a: saved ? { 1: saved } : {} },
+        schedule: {},
+      },
       instance_id: instance,
       sequence: current.revision,
     });

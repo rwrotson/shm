@@ -145,6 +145,8 @@ class LibraryState(BaseModel):
     """The public presets and schedule."""
 
     slots: int
+    max_schedule: int
+    name_length: int
     presets: dict[str, dict[str, PresetResponse]]
     schedule: dict[str, list[ScheduleEntry]]
 

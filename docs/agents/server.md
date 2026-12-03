@@ -53,7 +53,7 @@ Low latency without losing commands (2026-11-29; measured with `server/scripts/m
 
 ## Library and schedule
 
-The server keeps presets, schedule and disabled devices in `server/src/shm/services/library.py`, sends them as `library` in the state message and checks the schedule every 15 s in the server's `TZ` (`services/scheduler.py`, which loads presets through `PresetService` and reads send outcomes from `controller.transport`). Presets are numbered slots 1–8 with an optional name. The schedule has up to 6 entries per scene with a time, days, a preset or OFF action, and a pause setting. Disabled Zigbee lamps get no commands and are excluded from group commands and MASK. Entries for scenes or devices missing from the config are dropped at start.
+The server keeps presets, schedule and disabled devices in `server/src/shm/services/library.py`, sends them as `library` in the state message and checks the schedule every 15 s in the server's `TZ` (`services/scheduler.py`, which loads presets through `PresetService` and reads send outcomes from `controller.transport`). Presets are numbered slots 1–8 with an optional name. The panel reads the slot count, name length and schedule limit from `library`. The schedule has up to 6 entries per scene with a time, days, a preset or OFF action, and a pause setting. Disabled Zigbee lamps get no commands and are excluded from group commands and MASK. Entries for scenes or devices missing from the config are dropped at start.
 
 Live mode uses `data/shm/library.json`; demo mode uses `data/shm-demo/library.json`. `SHM_DATA_ROOT` overrides the parent `data` directory, and `SHM_DATA` selects an explicit library directory in either mode.
 

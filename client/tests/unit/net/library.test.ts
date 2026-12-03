@@ -10,7 +10,7 @@ async function setup(createReply: () => Response) {
   const { load } = await import('../../../src/net/sync.ts');
   const state = stateMessage({
     zones: { a: sceneState({ brightness: 30 }) },
-    library: { slots: 8, presets: { a: {} }, schedule: {} },
+    library: { slots: 8, max_schedule: 6, name_length: 12, presets: { a: {} }, schedule: {} },
     instance_id: 'demo',
   });
   vi.stubGlobal('fetch', (url: string, init?: RequestInit): Promise<Response> => {

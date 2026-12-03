@@ -39,7 +39,7 @@ export const stateMessage = ({
   zones = { a: sceneState() },
   sequence = 0,
   instance_id = 'first',
-  library = { slots: 8, presets: {}, schedule: {} },
+  library = { slots: 8, max_schedule: 6, name_length: 12, presets: {}, schedule: {} },
   mqtt_connected = true,
 }: StateMessageOptions = {}): StateMessage => ({
   zones,

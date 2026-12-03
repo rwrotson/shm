@@ -191,6 +191,10 @@ export interface components {
      * @description The public presets and schedule.
      */
     LibraryState: {
+      /** Max Schedule */
+      max_schedule: number;
+      /** Name Length */
+      name_length: number;
       /** Presets */
       presets: {
         [key: string]: {

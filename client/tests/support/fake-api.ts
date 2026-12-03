@@ -32,7 +32,7 @@ export function panelState(): Initial {
     "zones = {k: {**v.json(), 'online': True} for k, v in initial_zones(setup).items()}; " +
     "first = next(z for z in zones.values() if z['kind'] == 'zigbee'); " +
     "first['active'] = [first['devices'][i] for i in (0, 2, 3)]; " +
-    "library = {'slots': 8, 'presets': {}, 'schedule': {}}; " +
+    "library = {'slots': 8, 'max_schedule': 6, 'name_length': 12, 'presets': {}, 'schedule': {}}; " +
     "print(json.dumps({'config': setup.public(), 'state': {'zones': zones, 'library': library, 'mqtt_connected': True}}))";
   return JSON.parse(runPython(script)) as Initial;
 }

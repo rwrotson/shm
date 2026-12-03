@@ -20,6 +20,7 @@ from shm.core.errors import (
 from shm.core.files import atomic_write_json
 from shm.core.logs import get_logger
 from shm.services.library_models import (
+    NAME_LENGTH,
     PRESET_SLOTS,
     Creation,
     Preset,
@@ -152,6 +153,8 @@ class Library:
         """Return what the panel needs: slots, presets and schedule."""
         return {
             "slots": PRESET_SLOTS,
+            "max_schedule": MAX_SCHEDULE,
+            "name_length": NAME_LENGTH,
             "presets": {
                 zone: {str(slot): preset.to_json() for slot, preset in sorted(slots.items())}
                 for zone, slots in self.presets.items()

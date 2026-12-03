@@ -39,7 +39,13 @@ export type PresetState = Schemas['PresetState'];
 export type Preset = Schemas['PresetResponse'];
 export type Action = Schemas['ScheduleEntry']['action'];
 export type Library = Schemas['LibraryState'];
-export const EMPTY_LIBRARY: Library = { slots: 8, presets: {}, schedule: {} };
+export const EMPTY_LIBRARY: Library = {
+  slots: 8,
+  max_schedule: 6,
+  name_length: 12,
+  presets: {},
+  schedule: {},
+};
 
 // GET /api/state and WebSocket frames share a snapshot.
 export type StateMessage = Schemas['StateResponse'];
