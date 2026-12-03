@@ -7,7 +7,7 @@ uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`
 - The setup of this home is configuration: `config/setup.toml` (TOML, read by `server/src/shm/core/config.py`; `SHM_CONFIG` overrides the path; compose mounts `./config` into the API) declares the scenes in panel order (at most 9: id, name, kind, Zigbee `lamps`/`group` or strip `strips`/`topic`/`current_limit_ma`) and the `[psu]` (rating, meter max, fed strip scenes).
 - The code knows only the kinds `strip` (effects, Velocity, current estimate) and `zigbee` (MASK). Never hard-code scene IDs, names, topics, lamp counts, LED counts or current limits in code: the user asked for an abstract, declarative app. Effects, parameters and shortcuts are program features and stay in code.
 - Scenes (2026-10-05, `config/setup.toml`): Line (`line`), Garland (`garland`), Main (`main`, living room), Dining (`dining`, kitchen), WC (`wc`, bathroom).
-- Tests use the abstract `server/tests/fixtures/setup.toml` (same shape: 2 strips, Zigbee 5/3/3), never the user's config. `server/tests/core/test_config.py` checks validation and that the Zigbee2MQTT sample groups (`deploy/zigbee2mqtt/configuration.yaml`) match the config.
+- Tests use the abstract `server/tests/fixtures/setup.toml` (same shape: 2 strips, Zigbee 5/3/3), never the user's config. `server/tests/core/test_config.py` checks validation and that the Zigbee2MQTT sample groups (`config/zigbee2mqtt.yaml`) match the config.
 - Setup validation uses the same MQTT topic builders as the runtime. Zigbee group command and state topics, individual lamp command topics, strip scene command and state topics, and the bridge subscriptions must each have a unique final topic. Collision errors identify the topic and both owners.
 - Config loading rejects `+` and `#` anywhere in a scene's final MQTT topics. The error identifies the scene and the resulting topic.
 
@@ -81,7 +81,7 @@ TIME POST accepts an optional opaque `Idempotency-Key` of 1–128 characters, sc
 
 ## Deploy
 
-`compose.yaml` contains Mosquitto, Zigbee2MQTT, API and web services (see [Local development](local-dev.md#docker)). `deploy/zigbee2mqtt/configuration.yaml` sets `serial.adapter: ember` for the SONOFF ZBDongle-E in use and Zigbee channel 25, generates the network key and PAN IDs on first start, and assumes USB serial passthrough. Bulbs will need pairing to the new Zigbee network and assignment to the `main`, `dining` and `wc` groups ([Hardware](hardware.md)).
+`compose.yaml` contains Mosquitto, Zigbee2MQTT, API and web services (see [Local development](local-dev.md#docker)). `config/zigbee2mqtt.yaml` sets `serial.adapter: ember` for the SONOFF ZBDongle-E in use and Zigbee channel 25, generates the network key and PAN IDs on first start, and assumes USB serial passthrough. Bulbs will need pairing to the new Zigbee network and assignment to the `main`, `dining` and `wc` groups ([Hardware](hardware.md)).
 
 ## README
 

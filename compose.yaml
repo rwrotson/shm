@@ -18,7 +18,7 @@ services:
       start_period: 5s
       start_interval: 1s
     volumes:
-      - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt_data:/mosquitto/data
     ports:
       - "127.0.0.1:1883:1883"  # loopback only: anonymous MQTT controls the whole Zigbee network

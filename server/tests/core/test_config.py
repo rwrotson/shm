@@ -105,7 +105,7 @@ def test_home_setup_loads_and_matches_the_zigbee2mqtt_sample() -> None:
     groups = {
         adapter.group for adapter in adapters.values() if isinstance(adapter, ZigbeeGroupAdapter)
     }
-    sample = (ROOT / "deploy" / "zigbee2mqtt" / "configuration.yaml").read_text()
+    sample = (ROOT / "config" / "zigbee2mqtt.yaml").read_text()
     assert groups == set(re.findall(r"friendly_name:\s*(\S+)", sample))
 
 

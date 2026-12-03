@@ -78,7 +78,7 @@ ls -l /dev/serial/by-id/
 
 ```sh
 mkdir -p data/zigbee2mqtt
-cp deploy/zigbee2mqtt/configuration.yaml data/zigbee2mqtt/configuration.yaml
+cp config/zigbee2mqtt.yaml data/zigbee2mqtt/configuration.yaml
 docker compose up -d --build
 docker compose logs -f zigbee2mqtt
 ```
