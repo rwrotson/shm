@@ -1,4 +1,3 @@
-
 x-logging: &logging
   driver: json-file
   options:
@@ -10,6 +9,14 @@ services:
     image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     restart: unless-stopped
     logging: *logging
+    environment:
+      TZ: ${TZ:-UTC}
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      start_interval: 1s
     volumes:
       - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt_data:/mosquitto/data
@@ -21,7 +28,10 @@ services:
     restart: unless-stopped
     logging: *logging
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-UTC}
     volumes:
       - ./data/zigbee2mqtt:/app/data
     devices:
@@ -35,8 +45,10 @@ services:
       network: host  # the build reaches registries through the host's DNS
     restart: unless-stopped
     logging: *logging
+    stop_grace_period: 5s
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     environment:
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883

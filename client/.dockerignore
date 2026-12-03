@@ -8,3 +8,17 @@ test-results
 playwright-report
 Dockerfile
 .dockerignore
+.cache
+*.tsbuildinfo
+tests
+README.md
+mise.toml
+knip.json
+eslint.config.ts
+stylelint.config.mjs
+playwright.config.ts
+vitest.config.ts
+.prettierrc.json
+.prettierignore
+.editorconfig
+.gitignore

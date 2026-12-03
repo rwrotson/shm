@@ -108,6 +108,20 @@ class ComposeConfigTests(unittest.TestCase):
                     },
                 )
 
+    def test_mqtt_clients_wait_for_a_healthy_broker(self) -> None:
+        result = self.render_config("127.0.0.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        services = json.loads(result.stdout)["services"]
+        self.assertIn("mosquitto_sub", services["mosquitto"]["healthcheck"]["test"])
+        for service in ("zigbee2mqtt", "api"):
+            with self.subTest(service=service):
+                self.assertEqual(
+                    services[service]["depends_on"]["mosquitto"]["condition"],
+                    "service_healthy",
+                )
+        # nginx re-resolves the API, so the panel starts without waiting for its health.
+        self.assertEqual(services["web"]["depends_on"]["api"]["condition"], "service_started")
+
     def test_api_passes_through_an_explicit_data_directory(self) -> None:
         result = self.render_config("127.0.0.1", data="/tmp/fixture-library")
         self.assertEqual(result.returncode, 0, result.stderr)
