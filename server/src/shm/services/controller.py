@@ -21,6 +21,7 @@ from shm.devices.zones import (
     set_disabled,
 )
 from shm.services.library import Library
+from shm.services.library_models import ScheduleEntry
 from shm.services.mqtt_transport import (
     LampOffErrors,
     MqttCallbacks,
@@ -264,7 +265,7 @@ class Controller:
         """Return a scene's state revision."""
         return self.zones[zone_id].revision
 
-    def schedule(self) -> dict[str, list[dict[str, Any]]]:
+    def schedule(self) -> dict[str, list[ScheduleEntry]]:
         """Return the schedule entries of every scene."""
         return self.library.schedule
 
@@ -349,7 +350,7 @@ class Controller:
         if preset is None:
             raise NotFoundError("Empty slot")
         try:
-            patch = ZonePatch.model_validate(preset["state"])
+            patch = ZonePatch.model_validate(preset.state)
         except ValidationError as error:
             issue = error.errors(include_url=False, include_context=False, include_input=False)[0]
             field = ".".join(map(str, issue["loc"]))

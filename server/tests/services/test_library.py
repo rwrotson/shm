@@ -9,11 +9,10 @@ import pytest
 from shm.core.config import ConfigError
 from shm.core.errors import InvalidInputError, LibraryWriteError, NotFoundError
 from shm.devices.zones import apply_patch, initial_zones
-from shm.services.library import (
-    MAX_SCHEDULE,
+from shm.services.library import MAX_SCHEDULE, Library, due_entries
+from shm.services.library_models import (
     PRESET_SLOTS,
-    Library,
-    due_entries,
+    ScheduleEntry,
     normalize_entry,
     normalize_name,
 )
@@ -55,12 +54,14 @@ def test_presets_persist_and_unknown_scenes_are_dropped(tmp_path: Path) -> None:
     (tmp_path / "library.json").write_text(json.dumps(data))
 
     reopened = Library.open(SETUP, tmp_path)
-    assert (reopened.preset("strip_b", 3) or {})["name"] == "A"
+    stored = reopened.preset("strip_b", 3)
+    assert stored is not None
+    assert stored.name == "A"
     assert "gone" not in reopened.presets
-    assert reopened.schedule["zigbee_b"][0]["time"] == "07:30"
+    assert reopened.schedule["zigbee_b"][0].fields.time == "07:30"
     assert reopened.disabled == {"zigbee_a": ["zigbee_a_4"]}
     assert reopened.pending_off == {}
-    assert reopened.public()["presets"] == {"strip_b": {"3": reopened.preset("strip_b", 3)}}
+    assert reopened.public()["presets"] == {"strip_b": {"3": stored.to_json()}}
 
     reopened.clear("strip_b", 3)
     assert reopened.preset("strip_b", 3) is None
@@ -126,13 +127,13 @@ def test_schedule_is_sorted_limited_and_editable(tmp_path: Path) -> None:
         "strip_a",
         {"time": "06:00", "days": [0], "action": {"preset": 2}, "enabled": False},
     )
-    assert [entry["id"] for entry in library.schedule["strip_a"]] == [early["id"], late["id"]]
+    assert [entry.id for entry in library.schedule["strip_a"]] == [early["id"], late["id"]]
     library.update_entry(
         "strip_a",
         early["id"],
         {"time": "23:00", "days": [0], "action": {"preset": 2}},
     )
-    assert [entry["time"] for entry in library.schedule["strip_a"]] == ["22:00", "23:00"]
+    assert [entry.fields.time for entry in library.schedule["strip_a"]] == ["22:00", "23:00"]
     for _ in range(MAX_SCHEDULE - 2):
         library.add_entry("strip_a", {"time": "12:00", "days": [1], "action": {"power": False}})
     with pytest.raises(InvalidInputError, match="at most"):
@@ -155,17 +156,18 @@ def test_legacy_schedule_times_survive_loading_and_later_writes(tmp_path: Path) 
     path.write_text(json.dumps({"schedule": {"strip_a": entries}}))
 
     library = Library.open(SETUP, tmp_path)
-    assert library.schedule["strip_a"] == entries
+    assert [entry.to_json() for entry in library.schedule["strip_a"]] == entries
     assert library.public()["schedule"]["strip_a"] == [
         {**entry, "time": "07:30"} for entry in entries
     ]
     library.add_entry("strip_b", {"time": "08:00", "days": [0], "action": {"power": False}})
     assert json.loads(path.read_text())["schedule"]["strip_a"] == entries
-    assert Library.open(SETUP, tmp_path).schedule["strip_a"] == entries
+    reopened = Library.open(SETUP, tmp_path)
+    assert [entry.to_json() for entry in reopened.schedule["strip_a"]] == entries
 
 
 def test_due_entries_match_enabled_time_and_weekday() -> None:
-    schedule = {
+    raw = {
         "strip_a": [
             {"id": "a", "time": "07:30", "days": [0], "action": {"preset": 1}, "enabled": True},
         ],
@@ -180,11 +182,14 @@ def test_due_entries_match_enabled_time_and_weekday() -> None:
             {"id": "c", "time": "07:30", "days": [1], "action": {"power": False}, "enabled": True},
         ],
     }
+    schedule = {
+        zone: [ScheduleEntry.from_json(entry) for entry in rows] for zone, rows in raw.items()
+    }
     monday = datetime(2026, 10, 5, 7, 30, 10)
-    assert [entry["id"] for _, entry in due_entries(schedule, monday)] == ["a"]
+    assert [entry.id for _, entry in due_entries(schedule, monday)] == ["a"]
     assert due_entries(schedule, monday.replace(minute=31)) == []
     tuesday = datetime(2026, 10, 6, 7, 30)
-    assert [(zone, entry["id"]) for zone, entry in due_entries(schedule, tuesday)] == [
+    assert [(zone, entry.id) for zone, entry in due_entries(schedule, tuesday)] == [
         ("zigbee_a", "c"),
     ]
 
@@ -210,7 +215,7 @@ def test_failed_replace_preserves_library(tmp_path: Path, kind: str) -> None:
                 library.set_disabled(zone, ["zigbee_a_2"])
 
     with (
-        patch("shm.services.library.os.replace", side_effect=OSError("disk unavailable")),
+        patch("shm.core.files.os.replace", side_effect=OSError("disk unavailable")),
         pytest.raises(LibraryWriteError, match="Could not save"),
     ):
         change()

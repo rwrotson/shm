@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from shm.core.config import Kind
 from shm.core.effects import Effect
-from shm.services.library import SCHEDULE_TIME_PATTERN
+from shm.services.library_models import SCHEDULE_TIME_PATTERN
 
 
 class StripConfig(BaseModel):

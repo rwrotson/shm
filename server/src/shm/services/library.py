@@ -4,7 +4,6 @@
 
 import json
 import os
-import re
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -18,107 +17,29 @@ from shm.core.errors import (
     LibraryWriteError,
     NotFoundError,
 )
+from shm.core.files import atomic_write_json
 from shm.core.logs import get_logger
+from shm.services.library_models import (
+    PRESET_SLOTS,
+    Creation,
+    Preset,
+    ScheduleEntry,
+    check_slot,
+    normalize_entry,
+    normalize_name,
+)
 
 log = get_logger(__name__)
 
-PRESET_SLOTS = 8
 MAX_SCHEDULE = 6
-NAME_LENGTH = 12
-_NAME = re.compile(r"^[A-Z0-9 .\-]*$")
-SCHEDULE_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
-_TIME = re.compile(SCHEDULE_TIME_PATTERN)
-# Keep entries accepted by the former write validation readable without changing their times.
-_STORED_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 STRIP_FIELDS = ("power", "hue", "saturation", "brightness", "effect", "velocity")
 ZIGBEE_FIELDS = ("power", "hue", "saturation", "brightness", "active")
-# Weekdays as in datetime.weekday(): Monday is 0.
-LAST_DAY = 6
-
-
-def normalize_name(name: object) -> str | None:
-    """Validate a preset name and return it in capitals, or None when empty."""
-    if name is None:
-        return None
-    if not isinstance(name, str):
-        raise InvalidInputError("name must be text")
-    name = " ".join(name.upper().split())
-    if len(name) > NAME_LENGTH or not _NAME.match(name):
-        raise InvalidInputError(f"name: up to {NAME_LENGTH} of A–Z, 0–9, space, . and -")
-    return name or None
-
-
-def check_slot(slot: int) -> int:
-    """Return a valid preset slot number or raise InvalidInputError."""
-    if type(slot) is not int or not 1 <= slot <= PRESET_SLOTS:
-        raise InvalidInputError(f"slot must be 1–{PRESET_SLOTS}")
-    return slot
-
-
-def normalize_entry(raw: object, *, stored: bool = False) -> dict[str, Any]:
-    """Validate a schedule entry (without its id)."""
-    if not isinstance(raw, dict):
-        raise InvalidInputError("entry must be an object")
-    unknown = set(raw) - {"id", "time", "days", "action", "enabled"}
-    if unknown:
-        raise InvalidInputError(f"unknown field {min(unknown)}")
-    time = raw.get("time")
-    if not isinstance(time, str) or not (
-        _STORED_TIME.match(time) if stored else _TIME.fullmatch(time)
-    ):
-        raise InvalidInputError("time must be HH:MM")
-    days = _days(raw.get("days"))
-    action = _action(raw.get("action"))
-    enabled = raw.get("enabled", True)
-    if type(enabled) is not bool:
-        raise InvalidInputError("enabled must be boolean")
-    return {"time": time, "days": sorted(days), "action": action, "enabled": enabled}
-
-
-def _days(days: object) -> list[int]:
-    if (
-        not isinstance(days, list)
-        or not days
-        or any(type(day) is not int or not 0 <= day <= LAST_DAY for day in days)
-    ):
-        raise InvalidInputError("days must be a non-empty list of 0–6 (Monday is 0)")
-    if len(set(days)) != len(days):
-        raise InvalidInputError("duplicate day")
-    return days
-
-
-def _action(action: object) -> dict[str, Any]:
-    if action == {"power": False}:
-        return {"power": False}
-    if isinstance(action, dict) and set(action) == {"preset"}:
-        return {"preset": check_slot(action["preset"])}
-    raise InvalidInputError('action must be {"preset": slot} or {"power": false}')
-
-
-def _canonical_time(time: str) -> str:
-    """Render a validated time, including legacy stored values, as ASCII HH:MM."""
-    return f"{int(time[:2]):02d}:{int(time[3:5]):02d}"
-
-
-def _stored_entry(raw: dict[str, Any]) -> dict[str, Any]:
-    fields = raw.copy()
-    creation = fields.pop("creation", None)
-    entry = {"id": fields["id"], **normalize_entry(fields, stored=True)}
-    if creation is not None:
-        entry["creation"] = creation
-    return entry
-
-
-def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
-    fields = {key: value for key, value in entry.items() if key != "creation"}
-    fields["time"] = _canonical_time(fields["time"])
-    return fields
 
 
 def due_entries(
-    schedule: dict[str, list[dict[str, Any]]],
+    schedule: dict[str, list[ScheduleEntry]],
     now: datetime,
-) -> list[tuple[str, dict[str, Any]]]:
+) -> list[tuple[str, ScheduleEntry]]:
     """Return enabled entries matching `now` (local time)."""
     minute = now.strftime("%H:%M")
     due = []
@@ -126,12 +47,12 @@ def due_entries(
     for zone_id, entries in schedule.items():
         for entry in entries:
             if (
-                entry["enabled"]
-                and _canonical_time(entry["time"]) == minute
-                and now.weekday() in entry["days"]
-                and entry["id"] not in seen
+                entry.fields.enabled
+                and entry.canonical_time == minute
+                and now.weekday() in entry.fields.days
+                and entry.id not in seen
             ):
-                seen.add(entry["id"])
+                seen.add(entry.id)
                 due.append((zone_id, entry))
     return due
 
@@ -142,8 +63,8 @@ class Library:
 
     setup: Setup
     path: Path | None = None
-    presets: dict[str, dict[int, dict[str, Any]]] = field(default_factory=dict)
-    schedule: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    presets: dict[str, dict[int, Preset]] = field(default_factory=dict)
+    schedule: dict[str, list[ScheduleEntry]] = field(default_factory=dict)
     disabled: dict[str, list[str]] = field(default_factory=dict)
     pending_off: dict[str, list[str]] = field(default_factory=dict)
 
@@ -168,13 +89,15 @@ class Library:
         for zone_id, slots in (data.get("presets") or {}).items():
             if zone_id in scenes:
                 self.presets[zone_id] = {
-                    int(slot): preset
+                    int(slot): Preset.from_json(preset)
                     for slot, preset in slots.items()
                     if 1 <= int(slot) <= PRESET_SLOTS
                 }
         for zone_id, entries in (data.get("schedule") or {}).items():
             if zone_id in scenes:
-                self.schedule[zone_id] = [_stored_entry(entry) for entry in entries][:MAX_SCHEDULE]
+                self.schedule[zone_id] = [ScheduleEntry.from_json(entry) for entry in entries][
+                    :MAX_SCHEDULE
+                ]
         self._load_disabled(data.get("disabled") or {}, data.get("pending_off") or {})
 
     def _load_disabled(
@@ -197,44 +120,30 @@ class Library:
         """Write the library atomically; a library without a path stays in memory."""
         if self.path is None:
             return
-        data = json.dumps(
-            {
-                "presets": {
-                    zone: {str(slot): preset for slot, preset in sorted(slots.items())}
-                    for zone, slots in self.presets.items()
-                },
-                "schedule": self.schedule,
-                "disabled": self.disabled,
-                "pending_off": self.pending_off,
+        data = {
+            "presets": {
+                zone: {str(slot): preset.to_json() for slot, preset in sorted(slots.items())}
+                for zone, slots in self.presets.items()
             },
-            indent=2,
-        )
-        temporary = self.path.with_name(f".{self.path.name}.{uuid.uuid4().hex}.tmp")
+            "schedule": {
+                zone: [entry.to_json() for entry in entries]
+                for zone, entries in self.schedule.items()
+            },
+            "disabled": self.disabled,
+            "pending_off": self.pending_off,
+        }
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                with temporary.open("w", encoding="utf-8") as file:
-                    file.write(data)
-                    file.flush()
-                    os.fsync(file.fileno())
-                os.replace(temporary, self.path)
-            finally:
-                temporary.unlink(missing_ok=True)
-            directory = os.open(self.path.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            atomic_write_json(self.path, data)
         except OSError as error:
             log.exception("Failed to save scene library")
             raise LibraryWriteError("Could not save the scene library") from error
 
-    def _save_presets(self, zone_id: str, slots: dict[int, dict[str, Any]]) -> None:
+    def _save_presets(self, zone_id: str, slots: dict[int, Preset]) -> None:
         presets = {**self.presets, zone_id: slots}
         replace(self, presets=presets).save()
         self.presets = presets
 
-    def _save_schedule(self, zone_id: str, entries: list[dict[str, Any]]) -> None:
+    def _save_schedule(self, zone_id: str, entries: list[ScheduleEntry]) -> None:
         schedule = {**self.schedule, zone_id: entries}
         replace(self, schedule=schedule).save()
         self.schedule = schedule
@@ -244,12 +153,12 @@ class Library:
         return {
             "slots": PRESET_SLOTS,
             "presets": {
-                zone: {str(slot): preset for slot, preset in sorted(slots.items())}
+                zone: {str(slot): preset.to_json() for slot, preset in sorted(slots.items())}
                 for zone, slots in self.presets.items()
                 if slots
             },
             "schedule": {
-                zone: [_public_entry(entry) for entry in entries]
+                zone: [entry.public() for entry in entries]
                 for zone, entries in self.schedule.items()
                 if entries
             },
@@ -267,12 +176,12 @@ class Library:
         """Snapshot the scene's parameters into a slot."""
         check_slot(slot)
         fields = STRIP_FIELDS if self.setup.scene(zone_id).kind == "strip" else ZIGBEE_FIELDS
-        preset = {"name": normalize_name(name), "state": {key: state[key] for key in fields}}
+        preset = Preset(normalize_name(name), {key: state[key] for key in fields})
         slots = {**self.presets.get(zone_id, {}), slot: preset}
         self._save_presets(zone_id, slots)
-        return preset
+        return preset.to_json()
 
-    def preset(self, zone_id: str, slot: int) -> dict[str, Any] | None:
+    def preset(self, zone_id: str, slot: int) -> Preset | None:
         """Return the preset in a slot, or None when it is empty."""
         return self.presets.get(zone_id, {}).get(check_slot(slot))
 
@@ -296,42 +205,41 @@ class Library:
         fields = normalize_entry(raw) if key is not None else None
         if key is not None:
             for entry in entries:
-                creation = entry.get("creation")
-                if creation is None or creation["key"] != key:
+                creation = entry.creation
+                if creation is None or creation.key != key:
                     continue
-                if creation["input"] != fields:
+                if creation.input != fields:
                     raise IdempotencyConflictError(
                         "Idempotency-Key already used for a different entry",
                     )
-                return _public_entry(entry), False
+                return entry.public(), False
         if len(entries) >= MAX_SCHEDULE:
             raise InvalidInputError(f"at most {MAX_SCHEDULE} entries per scene")
         if fields is None:
             fields = normalize_entry(raw)
-        entry = {"id": uuid.uuid4().hex[:8], **fields}
-        if key is not None:
-            entry["creation"] = {"key": key, "input": fields}
-        entries.append(entry)
-        entries.sort(key=lambda item: _canonical_time(item["time"]))
+        creation = None if key is None else Creation(key, fields)
+        added = ScheduleEntry(uuid.uuid4().hex[:8], fields, creation)
+        entries.append(added)
+        entries.sort(key=lambda item: item.canonical_time)
         self._save_schedule(zone_id, entries)
-        return _public_entry(entry), True
+        return added.public(), True
 
     def update_entry(self, zone_id: str, entry_id: str, raw: object) -> dict[str, Any]:
         """Replace a schedule entry; NotFoundError when there is none with this id."""
         entries = self.schedule.get(zone_id, []).copy()
         for index, entry in enumerate(entries):
-            if entry["id"] == entry_id:
-                updated = {**entry, **normalize_entry(raw)}
+            if entry.id == entry_id:
+                updated = replace(entry, fields=normalize_entry(raw))
                 entries[index] = updated
-                entries.sort(key=lambda item: _canonical_time(item["time"]))
+                entries.sort(key=lambda item: item.canonical_time)
                 self._save_schedule(zone_id, entries)
-                return _public_entry(updated)
+                return updated.public()
         raise NotFoundError("Unknown entry")
 
     def remove_entry(self, zone_id: str, entry_id: str) -> None:
         """Delete a schedule entry; NotFoundError when there is none with this id."""
         entries = self.schedule.get(zone_id, [])
-        kept = [entry for entry in entries if entry["id"] != entry_id]
+        kept = [entry for entry in entries if entry.id != entry_id]
         if len(kept) == len(entries):
             raise NotFoundError("Unknown entry")
         self._save_schedule(zone_id, kept)

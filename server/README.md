@@ -39,7 +39,8 @@ in `api` and `main`.
 | `runtime.py` | `Runtime`: env, setup, library, controller and scheduler of one app |
 | `services/controller.py` | `Controller`, scene state, library, device reports and panel snapshots |
 | `services/mqtt_transport.py` | `MqttTransport`, Paho callbacks, sending, Zigbee pacing and OFF retries |
-| `services/library.py` | `Library.open(setup, directory)`: presets, schedule and disabled devices in `library.json` (fsynced writes, `ConfigError` for an unreadable file); `due_entries` |
+| `services/library.py` | `Library.open(setup, directory)`: presets, schedule and disabled devices in `library.json` (`ConfigError` for an unreadable file); `due_entries` |
+| `services/library_models.py` | frozen dataclasses `Preset`, `ScheduleEntry`, `EntryFields`, `Creation` and the actions, with `from_json`/`to_json` and the input parsers |
 | `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` through the controller's methods |
 | `services/pacing.py` | Zigbee broadcast window and `plan_send`: when a scene's next command may go out |
 | `devices/zones.py` | `ZoneState`, `ZonePatch`, patch and report rules, MASK and disabled lamps |
@@ -48,6 +49,7 @@ in `api` and `main`.
 | `core/config.py` | `config/setup.toml` parser (`load_setup`) and `ConfigError` |
 | `core/env.py` | `EnvSettings`, `load_env_settings()` |
 | `core/effects.py` | the `Effect` type shared by reports, PATCH and scene state |
+| `core/files.py` | `atomic_write_json`: fsynced temporary file, replace, fsynced directory |
 | `core/errors.py` | `ShmError` and its HTTP-mapped subclasses (`NotFoundError`, `InvalidInputError`, …) |
 | `core/logs.py` | `get_logger` |
 | `core/mqtt_topics.py` | MQTT topic builders shared by setup validation and the transport |

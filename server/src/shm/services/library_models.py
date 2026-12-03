@@ -1,0 +1,200 @@
+# Typed scene library records. Each record reads and writes the library.json shape, and the
+# parsers raise the same InvalidInputError texts the API returns.
+
+import re
+from dataclasses import dataclass
+from typing import Any, Self
+
+from shm.core.errors import InvalidInputError
+
+PRESET_SLOTS = 8
+NAME_LENGTH = 12
+_NAME = re.compile(r"^[A-Z0-9 .\-]*$")
+SCHEDULE_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+_TIME = re.compile(SCHEDULE_TIME_PATTERN)
+# Keep entries accepted by the former write validation readable without changing their times.
+_STORED_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+# Weekdays as in datetime.weekday(): Monday is 0.
+LAST_DAY = 6
+
+
+def normalize_name(name: object) -> str | None:
+    """Validate a preset name and return it in capitals, or None when empty."""
+    if name is None:
+        return None
+    if not isinstance(name, str):
+        raise InvalidInputError("name must be text")
+    name = " ".join(name.upper().split())
+    if len(name) > NAME_LENGTH or not _NAME.match(name):
+        raise InvalidInputError(f"name: up to {NAME_LENGTH} of A–Z, 0–9, space, . and -")
+    return name or None
+
+
+def check_slot(slot: int) -> int:
+    """Return a valid preset slot number or raise InvalidInputError."""
+    if type(slot) is not int or not 1 <= slot <= PRESET_SLOTS:
+        raise InvalidInputError(f"slot must be 1–{PRESET_SLOTS}")
+    return slot
+
+
+@dataclass(frozen=True)
+class Preset:
+    """A named scene snapshot. The state stays a dict: legacy effects are checked on load."""
+
+    name: str | None
+    state: dict[str, Any]
+
+    @classmethod
+    def from_json(cls, raw: dict[str, Any]) -> Self:
+        """Read a stored preset."""
+        return cls(raw.get("name"), raw["state"])
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the stored shape."""
+        return {"name": self.name, "state": self.state}
+
+
+@dataclass(frozen=True)
+class PresetAction:
+    """Load a preset slot."""
+
+    preset: int
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the stored shape."""
+        return {"preset": self.preset}
+
+
+@dataclass(frozen=True)
+class PowerOffAction:
+    """Switch the scene off."""
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the stored shape."""
+        return {"power": False}
+
+
+Action = PresetAction | PowerOffAction
+
+
+def parse_action(action: object) -> Action:
+    """Validate a schedule action."""
+    if action == {"power": False}:
+        return PowerOffAction()
+    if isinstance(action, dict) and set(action) == {"preset"}:
+        return PresetAction(check_slot(action["preset"]))
+    raise InvalidInputError('action must be {"preset": slot} or {"power": false}')
+
+
+def _days(days: object) -> tuple[int, ...]:
+    if (
+        not isinstance(days, list)
+        or not days
+        or any(type(day) is not int or not 0 <= day <= LAST_DAY for day in days)
+    ):
+        raise InvalidInputError("days must be a non-empty list of 0–6 (Monday is 0)")
+    if len(set(days)) != len(days):
+        raise InvalidInputError("duplicate day")
+    return tuple(sorted(days))
+
+
+@dataclass(frozen=True)
+class EntryFields:
+    """What a schedule entry does and when. `time` keeps a legacy stored string as it was."""
+
+    time: str
+    days: tuple[int, ...]
+    action: Action
+    enabled: bool = True
+
+    @classmethod
+    def from_json(cls, raw: object, *, stored: bool = False) -> Self:
+        """Validate a schedule entry (an id may be present and is ignored)."""
+        if not isinstance(raw, dict):
+            raise InvalidInputError("entry must be an object")
+        unknown = set(raw) - {"id", "time", "days", "action", "enabled"}
+        if unknown:
+            raise InvalidInputError(f"unknown field {min(unknown)}")
+        time = raw.get("time")
+        if not isinstance(time, str) or not (
+            _STORED_TIME.match(time) if stored else _TIME.fullmatch(time)
+        ):
+            raise InvalidInputError("time must be HH:MM")
+        days = _days(raw.get("days"))
+        action = parse_action(raw.get("action"))
+        enabled = raw.get("enabled", True)
+        if type(enabled) is not bool:
+            raise InvalidInputError("enabled must be boolean")
+        return cls(time, days, action, enabled)
+
+    @property
+    def canonical_time(self) -> str:
+        """The time as ASCII HH:MM, also for legacy stored values."""
+        return f"{int(self.time[:2]):02d}:{int(self.time[3:5]):02d}"
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the stored shape, with the original time string."""
+        return {
+            "time": self.time,
+            "days": list(self.days),
+            "action": self.action.to_json(),
+            "enabled": self.enabled,
+        }
+
+
+def normalize_entry(raw: object, *, stored: bool = False) -> EntryFields:
+    """Validate a schedule entry (without its id)."""
+    return EntryFields.from_json(raw, stored=stored)
+
+
+@dataclass(frozen=True)
+class Creation:
+    """The idempotency key of an entry and the normalized input that created it."""
+
+    key: str
+    input: EntryFields
+
+    @classmethod
+    def from_json(cls, raw: dict[str, Any]) -> Self:
+        """Read a stored creation record."""
+        return cls(raw["key"], EntryFields.from_json(raw["input"], stored=True))
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the stored shape."""
+        return {"key": self.key, "input": self.input.to_json()}
+
+
+@dataclass(frozen=True)
+class ScheduleEntry:
+    """A schedule entry with its id and optional idempotency record."""
+
+    id: str
+    fields: EntryFields
+    creation: Creation | None = None
+
+    @classmethod
+    def from_json(cls, raw: dict[str, Any]) -> Self:
+        """Read a stored entry, accepting the times the former validator accepted."""
+        creation = raw.get("creation")
+        fields = {key: value for key, value in raw.items() if key != "creation"}
+        return cls(
+            raw["id"],
+            EntryFields.from_json(fields, stored=True),
+            None if creation is None else Creation.from_json(creation),
+        )
+
+    @property
+    def canonical_time(self) -> str:
+        """The time as ASCII HH:MM."""
+        return self.fields.canonical_time
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the stored shape."""
+        data = {"id": self.id, **self.fields.to_json()}
+        if self.creation is not None:
+            data["creation"] = self.creation.to_json()
+        return data
+
+    def public(self) -> dict[str, Any]:
+        """The entry as the panel sees it: canonical time, no idempotency record."""
+        return {"id": self.id, **self.fields.to_json(), "time": self.canonical_time}

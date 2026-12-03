@@ -1252,7 +1252,7 @@ def test_conf_retries_failed_off_cleanup_without_resending(
     async def scenario() -> None:
         controller.handle_report(BRIDGE_GROUPS, [])
         with patch(
-            "shm.services.library.os.replace",
+            "shm.core.files.os.replace",
             wraps=os.replace,
             side_effect=[DEFAULT, OSError("disk unavailable")],
         ):

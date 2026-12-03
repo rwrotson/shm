@@ -208,7 +208,7 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
     assert request(app, "DELETE", "/api/zones/zigbee_a/presets/1").status_code == 204
     before = request(app, "GET", "/api/state").json()
     assert before["zones"]["zigbee_a"]["preset"] == 2
-    with patch("shm.services.library.os.replace", side_effect=OSError("disk unavailable")):
+    with patch("shm.core.files.os.replace", side_effect=OSError("disk unavailable")):
         assert request(app, "DELETE", "/api/zones/zigbee_a/presets/2").status_code == 500
     assert request(app, "GET", "/api/state").json() == before
 
@@ -613,7 +613,7 @@ def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
 
     with (
         patch.object(controller.transport, "disable_lamps") as disable_lamps,
-        patch("shm.services.library.os.replace", side_effect=OSError("disk unavailable")),
+        patch("shm.core.files.os.replace", side_effect=OSError("disk unavailable")),
     ):
         response = request(app, "PATCH", f"/api/zones/{zone_id}", json={"disabled": ["zigbee_a_1"]})
         disable_lamps.assert_not_called()

@@ -1,7 +1,6 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from shm.core.errors import ServiceUnavailableError, ShmError
@@ -9,6 +8,7 @@ from shm.core.logs import get_logger
 from shm.devices.zones import ZonePatch
 from shm.services.controller import Controller
 from shm.services.library import due_entries
+from shm.services.library_models import PresetAction, ScheduleEntry
 
 log = get_logger(__name__)
 
@@ -18,7 +18,7 @@ INTERVAL_S = 15
 @dataclass(frozen=True)
 class _Attempt:
     zone_id: str
-    entry: dict[str, Any]
+    entry: ScheduleEntry
     revision: int
     fold: int
     error: str | None = None
@@ -54,13 +54,14 @@ class Scheduler:
         try:
             self._check_attempts(minute, now.fold)
             for zone_id, entry in due_entries(controller.schedule(), now):
-                key = (minute, entry["id"])
+                key = (minute, entry.id)
                 if key in self._finished or key in self._waiting:
                     continue
                 self._finished.add(key)
                 try:
-                    if "preset" in entry["action"]:
-                        await controller.load_preset(zone_id, entry["action"]["preset"])
+                    action = entry.fields.action
+                    if isinstance(action, PresetAction):
+                        await controller.load_preset(zone_id, action.preset)
                     else:
                         await controller.patch(zone_id, ZonePatch(power=False))
                 except ServiceUnavailableError as error:
