@@ -23,6 +23,11 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
   });
   window.addEventListener('pointerup', releaseFaders);
   window.addEventListener('pointercancel', releaseFaders);
+  // A finger lifted while the page was hidden sends no pointerup; a field held forever would
+  // ignore every remote update.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') releaseFaders();
+  });
 
   root.addEventListener('input', (event) => {
     const input = event.target;

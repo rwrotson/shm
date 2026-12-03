@@ -6,11 +6,20 @@ const RECONNECT_MS = 1500;
 // The server pings a quiet socket every 15 s. Without any frame for this long, the link is
 // presumed dead (power loss or a dropped network sends no close), so the panel reconnects.
 export const SILENCE_LIMIT_MS = 40_000;
+// After a resume, a socket quiet for more than one ping interval (and its grace) missed frames
+// while the page was suspended, so the panel reconnects at once.
+export const RESUME_QUIET_MS = 20_000;
+// While visible and connected, the panel also reads the state over HTTP this often, so it
+// converges even if a frame was lost on a socket that still looks alive (mobile networks).
+export const POLL_MS = 30_000;
+// Returning to the page can fire visibilitychange, pageshow and focus together: one resync.
+const RESUME_DEDUPE_MS = 1000;
 
 let current: WebSocket | undefined;
 let lastFrameAt = 0;
 let watchdog: ReturnType<typeof setTimeout> | undefined;
 let watchingVisibility = false;
+let lastResumeAt = -Infinity;
 
 function closed(socket: WebSocket): void {
   if (current !== socket) return;
@@ -37,17 +46,28 @@ function checkSilence(): void {
   else watchdog = setTimeout(checkSilence, SILENCE_LIMIT_MS - quiet);
 }
 
-function onVisible(): void {
+// Background tabs throttle timers, and mobile browsers suspend pages (iOS restores them from the
+// back-forward cache, often without visibilitychange); either may have missed updates.
+function onResume(): void {
   if (document.visibilityState !== 'visible') return;
-  // Background tabs throttle timers and may have missed updates.
-  checkSilence();
+  const now = Date.now();
+  if (now - lastResumeAt < RESUME_DEDUPE_MS) return;
+  lastResumeAt = now;
+  if (current && now - lastFrameAt >= RESUME_QUIET_MS) abandon(current);
+  else checkSilence();
   void load();
+}
+
+function poll(): void {
+  if (document.visibilityState === 'visible' && current?.readyState === WebSocket.OPEN) void load();
 }
 
 export function connect(): void {
   if (!watchingVisibility) {
     watchingVisibility = true;
-    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('visibilitychange', onResume);
+    for (const type of ['pageshow', 'focus', 'online']) window.addEventListener(type, onResume);
+    setInterval(poll, POLL_MS);
   }
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const socket = new WebSocket(`${scheme}//${location.host}/api/ws`);

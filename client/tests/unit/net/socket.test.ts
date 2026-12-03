@@ -62,6 +62,7 @@ async function setup() {
   vi.resetModules();
   FakeSocket.sockets.length = 0;
   const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const window = new EventTarget();
   const fetch = vi.fn((url: string) =>
     Promise.resolve(
       new Response(JSON.stringify(url === '/api/config' ? config : state(70, 9)), {
@@ -72,6 +73,7 @@ async function setup() {
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('location', { protocol: 'http:', host: 'panel' });
   vi.stubGlobal('document', document);
+  vi.stubGlobal('window', window);
   vi.stubGlobal('fetch', fetch);
   const modules = {
     ...(await import('../../../src/net/socket.ts')),
@@ -92,7 +94,7 @@ async function setup() {
     // vi.waitFor advanced the fake clock; restart the silence count from now.
     socket(0).send(PING);
   };
-  return { ...modules, connection, document, fetch, start };
+  return { ...modules, connection, document, fetch, start, window };
 }
 
 const socket = (index: number): FakeSocket => FakeSocket.sockets[index];
@@ -104,7 +106,7 @@ afterEach(() => {
 
 describe('socket watchdog', () => {
   it('counts pings as activity but never as snapshots', async () => {
-    const { connection, start, store, SILENCE_LIMIT_MS } = await setup();
+    const { connection, document, start, store, SILENCE_LIMIT_MS } = await setup();
     await start();
     expect(socket(0).url).toBe('ws://panel/api/ws');
 
@@ -116,7 +118,8 @@ describe('socket watchdog', () => {
     expect(connection).toEqual(['RECONNECTING']);
     expect(store.states?.a.brightness).toBe(20);
 
-    // Pings keep a quiet socket alive.
+    // Pings keep a quiet socket alive (hidden, so the HTTP poll stays out of the way).
+    document.visibilityState = 'hidden';
     for (let i = 0; i < 4; i += 1) {
       vi.advanceTimersByTime(SILENCE_LIMIT_MS - 1000);
       socket(1).send(PING);
@@ -186,5 +189,34 @@ describe('socket watchdog', () => {
     expect(store.states).toBeNull();
     vi.advanceTimersByTime(1500);
     expect(FakeSocket.sockets).toHaveLength(2);
+  });
+
+  it('resyncs once when returning fires several events, and on pageshow alone', async () => {
+    const { document, fetch, start, window } = await setup();
+    await start();
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pageshow'));
+    window.dispatchEvent(new Event('focus'));
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/state')).toHaveLength(1);
+    expect(socket(0).close).not.toHaveBeenCalled();
+
+    // A restored page whose socket missed more than a ping interval reconnects at once.
+    vi.setSystemTime(Date.now() + 20_000);
+    window.dispatchEvent(new Event('pageshow'));
+    expect(socket(0).close).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/state')).toHaveLength(2);
+  });
+
+  it('polls the state while visible and connected', async () => {
+    const { document, fetch, start, store, POLL_MS } = await setup();
+    await start();
+    vi.advanceTimersByTime(POLL_MS);
+    expect(fetch.mock.calls.map(([url]) => url)).toContain('/api/state');
+    await vi.waitFor(() => expect(store.states?.a.brightness).toBe(70));
+
+    fetch.mockClear();
+    document.visibilityState = 'hidden';
+    vi.advanceTimersByTime(POLL_MS);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

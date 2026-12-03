@@ -485,6 +485,48 @@ test('two panels synchronize changes and recover after a WebSocket disconnect', 
   await expect(remotePower).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a resumed panel drops a stale fader hold and catches up on pageshow', async ({
+  context,
+  page,
+  demoUrl,
+}) => {
+  const second = await context.newPage();
+  let blocked = false;
+  let remoteSocket: WebSocketRoute | undefined;
+  await second.routeWebSocket('**/api/ws', async (route) => {
+    if (blocked) await route.close();
+    else remoteSocket = route.connectToServer();
+  });
+  await Promise.all([page.goto(demoUrl), second.goto(demoUrl)]);
+  const brightness = page.locator('input[data-scene="strip_a"][data-field="brightness"]');
+  const remoteBrightness = second.locator('input[data-scene="strip_a"][data-field="brightness"]');
+  const initialBrightness = await remoteBrightness.inputValue();
+
+  // The finger is lifted while the page is hidden: no pointerup ever arrives.
+  await remoteBrightness.dispatchEvent('pointerdown');
+  await setBrightness(brightness, '102');
+  await expect(second.locator('#log-stats')).toContainText('REV 0001');
+  await expect(remoteBrightness).toHaveValue(initialBrightness);
+  await second.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(remoteBrightness).toHaveValue('102');
+
+  // Suspended with its socket gone, the page misses a change; a back-forward cache restore fires
+  // pageshow without visibilitychange and reads the state.
+  blocked = true;
+  await remoteSocket?.close();
+  await expect(second.locator('#connection')).toContainText('RECONNECTING');
+  await setBrightness(brightness, '40');
+  await expect(remoteBrightness).toHaveValue('102');
+  await second.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await expect(remoteBrightness).toHaveValue('40');
+});
+
 test('the connection indicator waits for a new socket frame while HTTP state updates', async ({
   page,
   request,
