@@ -10,16 +10,32 @@ from shm.runtime import Runtime
 router = APIRouter()
 
 SEND_TIMEOUT_S = 5
+# A quiet socket gets a ping this long after its last frame, so a panel can detect a dead link.
+HEARTBEAT_S = 15
+PING_FRAME = '{"type":"ping"}'
+
+
+async def _next_frame(mailbox: asyncio.Queue[str]) -> str | None:
+    """Return the next state frame, or None once the socket has been quiet for a heartbeat."""
+    try:
+        async with asyncio.timeout(HEARTBEAT_S):
+            return await mailbox.get()
+    except TimeoutError:
+        # A cancelled get() leaves any queued state in the mailbox for the next round.
+        return None
 
 
 async def _send_states(websocket: WebSocket, mailbox: asyncio.Queue[str]) -> None:
+    # Pings bypass the mailbox, so they never replace a pending state; one is sent only when no
+    # state is waiting.
     while True:
-        frame = await mailbox.get()
+        frame = await _next_frame(mailbox)
         try:
             async with asyncio.timeout(SEND_TIMEOUT_S):
-                await websocket.send_text(frame)
+                await websocket.send_text(PING_FRAME if frame is None else frame)
         finally:
-            mailbox.task_done()
+            if frame is not None:
+                mailbox.task_done()
 
 
 async def _receive_until_disconnect(websocket: WebSocket) -> None:

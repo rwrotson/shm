@@ -525,6 +525,79 @@ def test_websocket_cleans_up_after_failed_send(runtime: Runtime, blocked: bool) 
     assert events == expected
 
 
+def test_websocket_pings_a_quiet_panel_between_states(runtime: Runtime) -> None:
+    async def scenario() -> None:
+        incoming: asyncio.Queue[Message] = asyncio.Queue()
+        incoming.put_nowait({"type": "websocket.connect"})
+        outgoing: asyncio.Queue[Message] = asyncio.Queue()
+        websocket = WebSocket({"type": "websocket"}, incoming.get, outgoing.put)
+
+        async def frame() -> dict[str, object]:
+            async with asyncio.timeout(1):
+                message = await outgoing.get()
+            assert message["type"] == "websocket.send"
+            return dict(json.loads(message["text"]))
+
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(ws_routes.websocket_state(websocket, runtime))
+            assert (await outgoing.get())["type"] == "websocket.accept"
+            assert (await frame())["type"] == "state"
+            assert await frame() == {"type": "ping"}
+            await runtime.controller.patch("strip_a", ZonePatch(power=True))
+            changed = await frame()
+            assert changed["type"] == "state"
+            assert changed["sync"] == runtime.controller.message()["sync"]
+            assert await frame() == {"type": "ping"}
+            incoming.put_nowait({"type": "websocket.disconnect"})
+
+    with patch.object(ws_routes, "HEARTBEAT_S", 0.02):
+        asyncio.run(scenario())
+
+
+def test_websocket_ping_never_replaces_a_waiting_state(runtime: Runtime) -> None:
+    controller = runtime.controller
+    sent: list[dict[str, object]] = []
+    ping_started = asyncio.Event()
+    release_ping = asyncio.Event()
+
+    async def receive() -> Message:
+        return {"type": "websocket.connect"}
+
+    async def send(message: Message) -> None:
+        if message["type"] != "websocket.send":
+            return
+        text = str(message["text"])
+        sent.append(json.loads(text))
+        if text == ws_routes.PING_FRAME and not release_ping.is_set():
+            ping_started.set()
+            await release_ping.wait()
+
+    async def scenario() -> None:
+        websocket = WebSocket({"type": "websocket"}, receive, send)
+        await websocket.accept()
+        mailbox = controller.subscribe()
+        sender = asyncio.create_task(ws_routes._send_states(websocket, mailbox))
+        try:
+            async with asyncio.timeout(1):
+                await ping_started.wait()
+            # Updates during a slow ping still keep only the latest snapshot.
+            await controller.patch("strip_a", ZonePatch(power=True))
+            await controller.patch("strip_a", ZonePatch(brightness=40))
+            assert mailbox.qsize() == 1
+            release_ping.set()
+            async with asyncio.timeout(1):
+                await mailbox.join()
+            assert [frame["type"] for frame in sent] == ["state", "ping", "state"]
+            assert sent[2] == {"type": "state", **controller.message()}
+        finally:
+            controller.unsubscribe(mailbox)
+            sender.cancel()
+            await asyncio.gather(sender, return_exceptions=True)
+
+    with patch.object(ws_routes, "HEARTBEAT_S", 0.02):
+        asyncio.run(scenario())
+
+
 def test_failed_lamp_disable_leaves_state_and_mqtt_unchanged(
     app: FastAPI,
     runtime: Runtime,
