@@ -29,6 +29,7 @@ const state = (brightness: number, sequence: number): StateMessage => ({
       revision: 0,
     },
   },
+  library: { slots: 8, presets: {}, schedule: {} },
   mqtt_connected: true,
   sync: { instance_id: 'first', sequence },
 });

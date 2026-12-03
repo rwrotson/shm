@@ -1,7 +1,6 @@
 // HTTP and WebSocket share one stream of accepted snapshots. The panel projects its local edits
 // over the latest snapshot until the server revision and the fader's protection allow reconciliation.
 import type { SceneEdits, SceneId, SetupConfig, StateMessage } from '../core/types.ts';
-import { EMPTY_LIBRARY } from '../core/types.ts';
 import { emit, on, type MutationTarget } from '../state/events.ts';
 import {
   applySetupConfig,
@@ -31,7 +30,7 @@ let configRequest: { generation: number; done: Promise<void> } | undefined;
 let configRetry: ReturnType<typeof setTimeout> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const instance = (): string | null => latest?.sync?.instance_id ?? null;
+const instance = (): string | null => latest?.sync.instance_id ?? null;
 
 export function socketClosed(): void {
   socketHasSnapshot = false;
@@ -59,7 +58,7 @@ export function rejectMutationTarget(target: MutationTarget): void {
 type ReadOrder = { request: number; frames: number; generation: number };
 
 export function applyState(message: StateMessage, read?: ReadOrder): void {
-  const incoming = message.sync?.instance_id ?? null;
+  const incoming = message.sync.instance_id;
   const previous = instance();
   if (incoming && retired.has(incoming)) return;
   if (read) {
@@ -68,24 +67,11 @@ export function applyState(message: StateMessage, read?: ReadOrder): void {
       (socketHasSnapshot || read.request < lastAcceptedRead || read.generation !== generation)
     )
       return;
-    if (
-      !message.sync &&
-      (read.request !== httpRequests ||
-        read.frames !== socketFrames ||
-        read.generation !== generation)
-    )
-      return;
   } else {
     socketHasSnapshot = true;
     socketFrames += 1;
   }
-  if (
-    latest?.sync &&
-    message.sync &&
-    incoming === previous &&
-    message.sync.sequence < latest.sync.sequence
-  )
-    return;
+  if (latest && incoming === previous && message.sync.sequence < latest.sync.sequence) return;
   const instanceChanged = latest !== undefined && incoming !== previous;
   if (instanceChanged) {
     if (previous) retired.add(previous);
@@ -116,7 +102,7 @@ function matchesSnapshot(
   message: StateMessage,
 ): boolean {
   return (
-    (!source || !message.sync || source === message.sync.instance_id) &&
+    (!source || source === message.sync.instance_id) &&
     config.scenes.length === Object.keys(message.zones).length &&
     config.scenes.every(({ id }) => Object.hasOwn(message.zones, id))
   );
@@ -168,25 +154,11 @@ async function fetchConfig(started: number): Promise<void> {
 
 function renderSnapshot(message: StateMessage): void {
   const { zones } = message;
-  // Older servers omit per-lamp fields and the library.
-  store.serverStates = Object.fromEntries(
-    store.ids.map((id) => {
-      const remote = zones[id];
-      return [
-        id,
-        {
-          ...remote,
-          active: remote.active ?? [...remote.devices],
-          disabled: remote.disabled ?? [],
-          preset: remote.preset ?? null,
-        },
-      ];
-    }),
-  );
-  store.library = message.library ?? EMPTY_LIBRARY;
+  store.serverStates = Object.fromEntries(store.ids.map((id) => [id, zones[id]]));
+  store.library = message.library;
   store.brokerOnline = message.mqtt_connected;
   if (!reconnecting) reportBrokerConnection(store.brokerOnline);
-  store.mutationTarget ??= { instance: message.sync?.instance_id ?? null };
+  store.mutationTarget ??= { instance: message.sync.instance_id };
   reconcile();
 }
 

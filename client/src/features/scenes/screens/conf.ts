@@ -6,10 +6,7 @@ import { changeScene } from '../../../state/store.ts';
 import { slotLabel } from './model.ts';
 import { type ScreenModule, showMarkup } from './screen.ts';
 
-function confMarkup(
-  scene: Pick<SceneConfig, 'kind' | 'devices' | 'strips'>,
-  state: Pick<SceneState, 'disabled'>,
-): string {
+function confMarkup(scene: SceneConfig, state: Pick<SceneState, 'disabled'>): string {
   const rows =
     scene.kind === 'zigbee'
       ? scene.devices.map((device, i) => {
@@ -28,10 +25,10 @@ function confMarkup(
             }),
           );
         })
-      : (scene.strips ?? scene.devices.map((id) => ({ id, leds: 0 }))).map((strip, i) =>
+      : scene.strips.map((strip, i) =>
           rowLine(
             markup`<div class="list-row device-row is-static">${rowCell('row-index', slotLabel(i + 1))}` +
-              `${rowCell('row-name', strip.id.toUpperCase())}${rowCell('row-value', strip.leds ? `${strip.leds} LED` : '')}</div>`,
+              `${rowCell('row-name', strip.id.toUpperCase())}${rowCell('row-value', `${strip.leds} LED`)}</div>`,
           ),
         );
   return `${heading('DEVICES')}${rows.join('')}${hint('ADD: SETUP.TOML')}`;

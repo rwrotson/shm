@@ -22,17 +22,14 @@ const scene = (brightness: number): SceneState => ({
   revision: 0,
 });
 
-const message = (brightness: number): StateMessage => ({
-  zones: { a: scene(brightness) },
-  mqtt_connected: true,
-});
-
 const config: SetupConfig = {
   scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
   psu: null,
 };
 const versioned = (brightness: number, sequence: number, instance_id = 'first'): StateMessage => ({
-  ...message(brightness),
+  zones: { a: scene(brightness) },
+  library: { slots: 8, presets: {}, schedule: {} },
+  mqtt_connected: true,
   sync: { instance_id, sequence },
 });
 
@@ -100,7 +97,7 @@ describe('snapshot reconciliation', () => {
     expect(store.states?.a.brightness).toBe(50);
   });
 
-  it('applies only the latest legacy GET unless the socket advances in the meantime', async () => {
+  it('drops an older GET snapshot and a GET overtaken by the socket', async () => {
     const { applySetupConfig, applyState, load, store } = await setup();
     applySetupConfig(config);
     const old = deferred<Response>();
@@ -116,14 +113,14 @@ describe('snapshot reconciliation', () => {
     );
     const firstRead = load();
     const secondRead = load();
-    second.resolve(json(message(20)));
+    second.resolve(json(versioned(20, 2)));
     await secondRead;
-    old.resolve(json(message(10)));
+    old.resolve(json(versioned(10, 1)));
     await firstRead;
     expect(store.states?.a.brightness).toBe(20);
     const thirdRead = load();
-    applyState(message(40));
-    third.resolve(json(message(30)));
+    applyState(versioned(40, 4));
+    third.resolve(json(versioned(30, 3)));
     await thirdRead;
     expect(store.states?.a.brightness).toBe(40);
   });

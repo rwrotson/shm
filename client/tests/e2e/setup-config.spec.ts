@@ -67,7 +67,8 @@ eachPanel('setup config: scenes, PSU and KEYS come from /api/config', [1440], [1
   const pattern = new RegExp(`^${names.map((name) => `${name} \\d+\\.\\d\\d`).join(' · ')}$`);
   assert(pattern.test(drawn.split), `PSU split "${drawn.split}" must name ${names.join(', ')}`);
   const limits = psu.scenes
-    .map((id) => config.scenes.find((scene) => scene.id === id)!.current_limit_ma)
+    .map((id) => config.scenes.find((scene) => scene.id === id))
+    .map((scene) => (scene?.kind === 'strip' ? scene.current_limit_ma : null))
     .filter((ma) => ma && ma < psu.rating_ma);
   assertEquals(
     drawn.boundaries,

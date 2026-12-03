@@ -2,7 +2,7 @@
 // current limits and the supply rating (placed by the scale observer). Hidden without a [psu].
 import { markup } from '../ui/html.ts';
 import { stripCurrentMa } from '../core/current.ts';
-import type { PsuConfig } from '../core/types.ts';
+import type { PsuConfig, SceneId, StripSceneConfig } from '../core/types.ts';
 import { observeScale, relayoutScale } from '../ui/scale-observer.ts';
 import { on } from '../state/events.ts';
 import { names, scenes, store } from '../state/store.ts';
@@ -10,6 +10,9 @@ import { names, scenes, store } from '../state/store.ts';
 const UPDATE_MS = 100;
 
 const ANIMATED_EFFECTS = new Set(['pulse', 'chase', 'rainbow']);
+
+// The server accepts only strip scenes in [psu].
+const fedScene = (id: SceneId): StripSceneConfig => scenes.get(id) as StripSceneConfig;
 
 export function createPsu(psu: HTMLElement): void {
   observeScale(psu.querySelector<HTMLElement>('.psu-well')!);
@@ -39,7 +42,7 @@ function renderPsu(psu: HTMLElement, config: PsuConfig | null): void {
   if (!config) return;
   const meter = psu.querySelector<HTMLElement>('.psu-meter')!;
   const limits = config.scenes
-    .map((id) => scenes.get(id)!.current_limit_ma)
+    .map((id) => fedScene(id).current_limit_ma)
     .filter((ma): ma is number => !!ma && ma < config.rating_ma);
   const ticks = [...new Set([...limits, config.rating_ma])].sort((a, b) => a - b);
   meter.dataset.scaleMax = String(config.meter_max_ma);
@@ -70,8 +73,8 @@ function updatePsu(psu: HTMLElement): void {
   const seconds = performance.now() / 1000;
   // Each fed strip scene, capped by its configured current limit.
   const parts = config.scenes.map((id) => {
-    const scene = scenes.get(id)!;
-    const ma = stripCurrentMa(states[id], scene.leds ?? 0, seconds);
+    const scene = fedScene(id);
+    const ma = stripCurrentMa(states[id], scene.leds, seconds);
     return { id, ma: scene.current_limit_ma ? Math.min(ma, scene.current_limit_ma) : ma };
   });
   const total = parts.reduce((sum, part) => sum + part.ma, 0);

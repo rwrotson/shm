@@ -4,11 +4,11 @@ import type { components } from './generated/schema.js';
 // the code knows only kinds.
 export type SceneId = string;
 type Schemas = components['schemas'];
-export type SceneKind = Schemas['SceneConfig']['kind'];
-// Older servers can include individual strip metadata.
-export type SceneConfig = Schemas['SceneConfig'];
+export type SetupConfig = Schemas['SetupConfig'];
+export type SceneConfig = SetupConfig['scenes'][number];
+export type StripSceneConfig = Schemas['StripSceneConfig'];
+export type SceneKind = SceneConfig['kind'];
 export type PsuConfig = Schemas['PsuConfig'];
-export type SetupConfig = Omit<Schemas['SetupConfig'], 'scenes'> & { scenes: SceneConfig[] };
 export type Field =
   'power' | 'hue' | 'saturation' | 'brightness' | 'effect' | 'velocity' | 'active' | 'disabled';
 export type ParameterField = Exclude<Field, 'power' | 'active' | 'disabled'>;
@@ -30,9 +30,5 @@ export type Action = Schemas['ScheduleEntry']['action'];
 export type Library = Schemas['LibraryState'];
 export const EMPTY_LIBRARY: Library = { slots: 8, presets: {}, schedule: {} };
 
-// GET /api/state and WebSocket frames share a snapshot. Older servers can omit the library.
-export type StateMessage = Pick<Schemas['StateResponse'], 'mqtt_connected'> & {
-  zones: Record<SceneId, SceneState>;
-  library?: Library;
-  sync?: Schemas['StateSync'];
-};
+// GET /api/state and WebSocket frames share a snapshot.
+export type StateMessage = Schemas['StateResponse'];

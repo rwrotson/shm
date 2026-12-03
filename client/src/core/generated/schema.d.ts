@@ -249,29 +249,6 @@ export interface components {
       scenes: string[];
     };
     /**
-     * SceneConfig
-     * @description The public setup of one scene.
-     */
-    SceneConfig: {
-      /** Current Limit Ma */
-      current_limit_ma?: number | null;
-      /** Devices */
-      devices: string[];
-      /** Id */
-      id: string;
-      /**
-       * Kind
-       * @enum {string}
-       */
-      kind: 'strip' | 'zigbee';
-      /** Leds */
-      leds?: number | null;
-      /** Name */
-      name: string;
-      /** Strips */
-      strips?: components['schemas']['StripConfig'][] | null;
-    };
-    /**
      * SceneState
      * @description A full snapshot of one scene.
      */
@@ -353,7 +330,9 @@ export interface components {
     SetupConfig: {
       psu: components['schemas']['PsuConfig'] | null;
       /** Scenes */
-      scenes: components['schemas']['SceneConfig'][];
+      scenes: (
+        components['schemas']['StripSceneConfig'] | components['schemas']['ZigbeeSceneConfig']
+      )[];
     };
     /**
      * StateResponse
@@ -389,6 +368,29 @@ export interface components {
       /** Leds */
       leds: number;
     };
+    /**
+     * StripSceneConfig
+     * @description The public setup of a strip scene: its total LED count, strips and optional current limit.
+     */
+    StripSceneConfig: {
+      /** Current Limit Ma */
+      current_limit_ma: number | null;
+      /** Devices */
+      devices: string[];
+      /** Id */
+      id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'strip';
+      /** Leds */
+      leds: number;
+      /** Name */
+      name: string;
+      /** Strips */
+      strips: components['schemas']['StripConfig'][];
+    };
     /** ValidationError */
     ValidationError: {
       /** Context */
@@ -401,6 +403,23 @@ export interface components {
       msg: string;
       /** Error Type */
       type: string;
+    };
+    /**
+     * ZigbeeSceneConfig
+     * @description The public setup of a Zigbee scene.
+     */
+    ZigbeeSceneConfig: {
+      /** Devices */
+      devices: string[];
+      /** Id */
+      id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'zigbee';
+      /** Name */
+      name: string;
     };
     /**
      * ZonePatch

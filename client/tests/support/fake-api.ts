@@ -121,8 +121,13 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
   const { config, state } = structuredClone(initial);
   const patches: Patch[] = [];
   const requests: LibraryRequest[] = [];
+  // One server instance; every write publishes a new snapshot sequence.
+  const instance = 'fake-api';
+  let sequence = 0;
   const json = (response: ServerResponse, body: unknown) => {
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    response
+      .writeHead(200, { 'content-type': 'application/json', 'x-shm-instance-id': instance })
+      .end(JSON.stringify(body));
   };
   const notFound = (response: ServerResponse) => {
     response.writeHead(404).end('not found');
@@ -132,7 +137,8 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
     const method = request.method ?? 'GET';
     const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
     if (path === '/api/config') return json(response, config);
-    if (path === '/api/state') return json(response, state);
+    if (path === '/api/state')
+      return json(response, { ...state, sync: { instance_id: instance, sequence } });
     const zone = /^\/api\/zones\/(\w+)$/.exec(path)?.[1];
     const scene = zone ? state.zones[zone] : undefined;
     if (zone && scene && method === 'PATCH') {
@@ -140,6 +146,7 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
       patches.push({ zone, patch });
       Object.assign(scene, patch, { preset: null });
       scene.revision += 1;
+      sequence += 1;
       return json(response, scene);
     }
     const libraryPath = /^\/api\/zones\/(\w+)(\/.+)$/.exec(path);
@@ -147,6 +154,7 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
       const body =
         method === 'PUT' || method === 'POST' ? parse(await readBody(request)) : undefined;
       requests.push({ method, path: path.slice('/api/zones'.length), body });
+      sequence += 1;
       const result = library(state, libraryPath[1], method, libraryPath[2], body);
       return result === undefined ? notFound(response) : json(response, result);
     }

@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from shm.core.config import Kind
 from shm.core.effects import Effect
@@ -14,16 +14,28 @@ class StripConfig(BaseModel):
     leds: int
 
 
-class SceneConfig(BaseModel):
-    """The public setup of one scene."""
+class StripSceneConfig(BaseModel):
+    """The public setup of a strip scene: its total LED count, strips and optional current limit."""
 
     id: str
     name: str
-    kind: Kind
+    kind: Literal["strip"]
     devices: list[str]
-    leds: int | None = None
-    strips: list[StripConfig] | None = None
-    current_limit_ma: int | None = None
+    leds: int
+    strips: list[StripConfig]
+    current_limit_ma: int | None
+
+
+class ZigbeeSceneConfig(BaseModel):
+    """The public setup of a Zigbee scene."""
+
+    id: str
+    name: str
+    kind: Literal["zigbee"]
+    devices: list[str]
+
+
+SceneConfig = Annotated[StripSceneConfig | ZigbeeSceneConfig, Field(discriminator="kind")]
 
 
 class PsuConfig(BaseModel):
@@ -107,14 +119,6 @@ class ScheduleEntryInput(BaseModel):
     days: list[StrictInt]
     action: LoadPresetAction | PowerOffAction
     enabled: StrictBool = True
-
-    @model_validator(mode="before")
-    @classmethod
-    def ignore_body_id(cls, values: object) -> object:
-        """Allow older clients to send an entry ID; the server controls its identity."""
-        if isinstance(values, dict) and "id" in values:
-            return {key: value for key, value in values.items() if key != "id"}
-        return values
 
 
 class ScheduleEntry(BaseModel):

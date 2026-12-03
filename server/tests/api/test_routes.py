@@ -288,22 +288,24 @@ def test_demo_library_is_isolated_when_switching_modes(
 
 def test_schedule_add_update_and_remove(app: FastAPI) -> None:
     entry = {"time": "00:00", "days": [1, 0], "action": {"preset": 1}}
-    response = request(app, "POST", "/api/zones/strip_a/schedule", json={**entry, "id": "ignored"})
+    schedule = "/api/zones/strip_a/schedule"
+    assert request(app, "POST", schedule, json={**entry, "id": "x"}).status_code == 422
+    response = request(app, "POST", schedule, json=entry)
     assert response.status_code == 200
     created = response.json()
     assert ScheduleEntry.model_validate(created).model_dump() == created
     assert created == {**entry, "id": created["id"], "days": [0, 1], "enabled": True}
-    assert created["id"] != "ignored"
 
     path = f"/api/zones/strip_a/schedule/{created['id']}"
     off = {"time": "23:59", "days": [6], "action": {"power": False}, "enabled": False}
-    response = request(app, "PUT", path, json={**off, "id": "ignored"})
+    assert request(app, "PUT", path, json={**off, "id": created["id"]}).status_code == 422
+    response = request(app, "PUT", path, json=off)
     assert response.status_code == 200
     updated = response.json()
     assert ScheduleEntry.model_validate(updated).model_dump() == updated
     assert updated == {**off, "id": created["id"]}
     assert request(app, "PUT", path, json={"time": "x"}).status_code == 422
-    assert request(app, "POST", "/api/zones/strip_a/schedule", json={}).status_code == 422
+    assert request(app, "POST", schedule, json={}).status_code == 422
     assert request(app, "DELETE", path).status_code == 204
     gone = request(app, "PUT", path, json=entry)
     assert (gone.status_code, gone.json()) == (404, {"detail": "Unknown entry"})

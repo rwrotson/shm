@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test as base, type Locator, type WebSocketRoute } from '@playwright/test';
 
 import type { components } from '../../src/core/generated/schema.js';
-import type { SetupConfig, StateMessage } from '../../src/core/types.ts';
+import type { StateMessage } from '../../src/core/types.ts';
 
 const serverRoot = fileURLToPath(new URL('../../../server/', import.meta.url));
 const fixture = 'tests/fixtures/setup.toml';
@@ -109,10 +109,7 @@ test('startup retries a failed config request while the original socket stays op
   expect(connections).toBe(1);
 });
 
-test('CONF shows individual LED counts from the live API and supports older servers', async ({
-  page,
-  demoUrl,
-}) => {
+test('CONF shows individual LED counts from the live API', async ({ page, demoUrl }) => {
   const card = page.locator('.scene-card[data-scene="strip_b"]');
   const conf = card.locator('button[data-screen="conf"]');
   const rows = card.locator('.device-row.is-static');
@@ -121,17 +118,6 @@ test('CONF shows individual LED counts from the live API and supports older serv
   await conf.click();
   await expect(rows.locator('.row-name')).toHaveText(['STRIP_B_1', 'STRIP_B_2']);
   await expect(rows.locator('.row-value')).toHaveText(['280 LED', '320 LED']);
-
-  await page.route('**/api/config', async (route) => {
-    const response = await route.fetch();
-    const config = (await response.json()) as SetupConfig;
-    for (const scene of config.scenes) delete scene.strips;
-    await route.fulfill({ response, json: config });
-  });
-  await page.reload();
-  await conf.click();
-  await expect(rows.locator('.row-name')).toHaveText(['STRIP_B_1', 'STRIP_B_2']);
-  await expect(rows.locator('.row-value')).toHaveText(['', '']);
 });
 
 for (const restart of [false, true]) {
@@ -143,7 +129,7 @@ for (const restart of [false, true]) {
     const stateUrl = new URL('/api/state', demo.url).href;
     const entries = async () => {
       const state = (await (await request.get(stateUrl)).json()) as StateMessage;
-      return state.library?.schedule.strip_a ?? [];
+      return state.library.schedule.strip_a ?? [];
     };
     const keys: (string | null)[] = [];
     await page.route('**/api/zones/strip_a/schedule', async (route) => {
@@ -202,7 +188,7 @@ for (const failUpdate of [false, true]) {
     const stateUrl = new URL('/api/state', demoUrl).href;
     const entries = async () => {
       const state = (await (await request.get(stateUrl)).json()) as StateMessage;
-      return state.library?.schedule.strip_a ?? [];
+      return state.library.schedule.strip_a ?? [];
     };
     const writes: {
       method: string;
@@ -383,7 +369,7 @@ for (const method of ['PATCH', 'PUT']) {
   }) => {
     const stateUrl = new URL('/api/state', demo.url).href;
     const original = (await (await request.get(stateUrl)).json()) as StateMessage;
-    const initialInstance = original.sync?.instance_id;
+    const initialInstance = original.sync.instance_id;
     // Keep an old socket snapshot active while HTTP moves to the new API.
     await page.routeWebSocket('**/api/ws', (socket) => socket.send(JSON.stringify(original)));
     await page.goto(demo.url);
@@ -441,9 +427,7 @@ for (const method of ['PATCH', 'PUT']) {
       await submit();
       const fresh = await updated;
       expect(fresh.ok()).toBe(true);
-      expect(await fresh.request().headerValue('X-SHM-Instance-ID')).toBe(
-        current.sync?.instance_id,
-      );
+      expect(await fresh.request().headerValue('X-SHM-Instance-ID')).toBe(current.sync.instance_id);
       expect(attempts).toBe(2);
     } finally {
       releaseMutation.resolve();
