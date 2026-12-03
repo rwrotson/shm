@@ -54,8 +54,8 @@ class ComposeConfigTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Set LAN_BIND_IP", result.stderr)
 
-    def test_publishes_all_three_ports_on_loopback(self) -> None:
-        result = self.render_config("127.0.0.1")
+    def test_publishes_only_the_panel_on_the_lan(self) -> None:
+        result = self.render_config("192.168.1.15")
         self.assertEqual(result.returncode, 0, result.stderr)
         services = json.loads(result.stdout)["services"]
         published_ports = {
@@ -68,7 +68,7 @@ class ComposeConfigTests(unittest.TestCase):
             {
                 "mosquitto": [("127.0.0.1", "1883", 1883)],
                 "zigbee2mqtt": [("127.0.0.1", "8080", 8080)],
-                "web": [("127.0.0.1", "8088", 80)],
+                "web": [("192.168.1.15", "8088", 80)],
             },
         )
 

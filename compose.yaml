@@ -21,7 +21,7 @@ services:
       - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt_data:/mosquitto/data
     ports:
-      - "${LAN_BIND_IP:?Set LAN_BIND_IP to the host LAN IP or 127.0.0.1}:1883:1883"
+      - "127.0.0.1:1883:1883"  # loopback only: anonymous MQTT controls the whole Zigbee network
 
   zigbee2mqtt:
     image: ghcr.io/koenkk/zigbee2mqtt:2.14.3@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a
@@ -37,7 +37,7 @@ services:
     devices:
       - "${ZIGBEE_SERIAL_PORT}:/dev/ttyZigbee"
     ports:
-      - "${LAN_BIND_IP:?Set LAN_BIND_IP to the host LAN IP or 127.0.0.1}:8080:8080"
+      - "127.0.0.1:8080:8080"  # loopback only: the UI has no password; open it through an SSH tunnel
 
   api:
     build:
