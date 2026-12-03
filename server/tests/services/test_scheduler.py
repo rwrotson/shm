@@ -9,6 +9,7 @@ import pytest
 from shm.core.config import ConfigError
 from shm.main import create_app
 from shm.runtime import Runtime
+from shm.services.mqtt_transport import SceneSend
 from tests.support.setup import FIXTURE
 
 
@@ -126,6 +127,105 @@ def test_permanent_error_is_shown_and_is_terminal_for_the_minute(runtime: Runtim
         assert not scene.power
 
     asyncio.run(scenario())
+
+
+def test_finished_entries_expire_at_local_midnight(runtime: Runtime) -> None:
+    entry, _ = runtime.library.add_entry(
+        "strip_a",
+        {"time": "00:01", "days": [0], "action": {"power": False}},
+    )
+    scheduled = datetime(2026, 10, 5, 0, 1, tzinfo=ZoneInfo("Europe/Moscow"))
+    key = (scheduled.replace(tzinfo=None), entry["id"])
+    scheduler = runtime.scheduler
+    midnight = scheduled.replace(minute=0) + timedelta(days=2)
+
+    async def scenario() -> None:
+        await scheduler.run_due(scheduled)
+        await scheduler.run_due(midnight - timedelta(seconds=15))
+        assert scheduler._finished == {key}
+
+        await scheduler.run_due(midnight)
+        assert not scheduler._finished
+
+    asyncio.run(scenario())
+
+
+def test_finished_entries_are_bounded_over_many_days(runtime: Runtime) -> None:
+    entry, _ = runtime.library.add_entry(
+        "strip_a",
+        {"time": "07:30", "days": list(range(7)), "action": {"power": False}},
+    )
+    scheduler = runtime.scheduler
+    start = datetime(2026, 10, 5, 7, 30)
+
+    async def scenario() -> None:
+        for day in range(14):
+            now = start + timedelta(days=day)
+            await scheduler.run_due(now)
+            expected = {(now, entry["id"])}
+            if day:
+                expected.add((now - timedelta(days=1), entry["id"]))
+            assert scheduler._finished == expected
+
+    asyncio.run(scenario())
+    assert runtime.controller.zone("strip_a").revision == 14
+
+
+def test_completed_entry_deduplicates_a_repeated_wall_clock_hour(runtime: Runtime) -> None:
+    runtime.library.add_entry("strip_a", {"time": "02:30", "days": [6], "action": {"power": False}})
+    scheduler = runtime.scheduler
+    scene = runtime.controller.zone("strip_a")
+    now = datetime(2026, 10, 25, 2, 30, tzinfo=ZoneInfo("Europe/Berlin"))
+    repeated = now.replace(fold=1)
+    assert repeated.timestamp() - now.timestamp() == 3600
+
+    async def scenario() -> None:
+        await scheduler.run_due(now)
+        await scheduler.run_due(now.replace(minute=59))
+        await scheduler.run_due(repeated.replace(minute=0))
+        await scheduler.run_due(repeated)
+
+    asyncio.run(scenario())
+    assert scene.revision == 1
+
+
+def test_pending_send_is_tracked_past_finished_entry_retention(
+    runtime: Runtime,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    controller = runtime.controller
+    controller.demo = False
+    controller.mqtt_connected = True
+    entry, _ = runtime.library.add_entry(
+        "strip_a",
+        {"time": "07:30", "days": [0], "action": {"power": False}},
+    )
+    scheduler = runtime.scheduler
+    scheduled = datetime(2026, 10, 5, 7, 30)
+    two_days_later = scheduled + timedelta(days=2)
+    outcome = SceneSend(revision=1)
+
+    async def scenario() -> None:
+        await scheduler.run_due(scheduled)
+        await scheduler.run_due(two_days_later)
+        assert not caplog.records
+
+        outcome.done = True
+        outcome.error = "Publish failed"
+        await scheduler.run_due(two_days_later.replace(second=15))
+        await scheduler.run_due(two_days_later.replace(second=30))
+        assert not scheduler._finished
+
+    with (
+        patch.object(controller.transport, "changed"),
+        patch.object(controller.transport, "scene_send", return_value=outcome),
+    ):
+        asyncio.run(scenario())
+
+    assert caplog.messages == [
+        f"Skipped schedule entry {entry['id']} for scene strip_a at 2026-10-05 07:30: "
+        "Publish failed",
+    ]
 
 
 def test_now_reuses_the_configured_time_zone(runtime: Runtime) -> None:

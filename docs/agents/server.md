@@ -61,6 +61,8 @@ Deleting the loaded slot clears the scene's preset marker after the library writ
 
 A schedule entry can succeed once per local date and wall-clock minute. TIME checks the main send outcome for the scene revision it applied. MQTT publish acceptance for the whole command batch, a deduplicated batch, and demo mode count as success. The scheduler checks outcomes on its ticks while other scenes and HTTP requests continue. Device reports and later Zigbee brightness corrections have their own lifecycle.
 
+After each tick, the scheduler keeps completed and skipped execution keys for the current and previous local dates. Both folds of a repeated wall-clock minute share an execution key. Pending sends and retries follow their own lifecycle across date boundaries.
+
 An unavailable broker or Zigbee group, a cancelled queue entry after a disconnect, or a failed main publish allows another attempt on the next tick of the same scheduled minute and DST fold. A retry requires the same schedule entry and scene revision. Updating or deleting the entry or applying a newer scene edit supersedes the earlier attempt. A batch that is still paced can finish through the sender. If its failure is observed after the minute expires, TIME logs the skipped execution with the scene ID, entry ID and reason. Other `ShmError` failures keep their TIME status on the scene and end attempts for that minute.
 
 The runtime resolves an explicit IANA `TZ` once before starting MQTT or the scheduler. An invalid name raises a configuration error at startup. An unset or empty `TZ` uses the server's local time.

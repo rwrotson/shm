@@ -51,28 +51,40 @@ class Scheduler:
         """Run the schedule entries due at `now` (server local time)."""
         controller = self.controller
         minute = now.replace(tzinfo=None, second=0, microsecond=0, fold=0)
-        self._check_attempts(minute, now.fold)
-        for zone_id, entry in due_entries(controller.library.schedule, now):
-            key = (minute, entry["id"])
-            if key in self._finished or key in self._waiting:
-                continue
-            state = controller.zones[zone_id]
-            self._finished.add(key)
-            try:
-                if "preset" in entry["action"]:
-                    await controller.load_preset(zone_id, entry["action"]["preset"])
-                else:
-                    await controller.patch(zone_id, ZonePatch(power=False))
-            except ServiceUnavailableError as error:
-                self._waiting[key] = _Attempt(zone_id, entry, state.revision, now.fold, str(error))
-                self._finished.remove(key)
-            except ShmError as error:
-                state.errors.time = f"TIME {now:%H:%M}: {error}"
-                controller.broadcast()
-            else:
-                if not controller.demo:
-                    self._waiting[key] = _Attempt(zone_id, entry, state.revision, now.fold)
+        try:
+            self._check_attempts(minute, now.fold)
+            for zone_id, entry in due_entries(controller.library.schedule, now):
+                key = (minute, entry["id"])
+                if key in self._finished or key in self._waiting:
+                    continue
+                state = controller.zones[zone_id]
+                self._finished.add(key)
+                try:
+                    if "preset" in entry["action"]:
+                        await controller.load_preset(zone_id, entry["action"]["preset"])
+                    else:
+                        await controller.patch(zone_id, ZonePatch(power=False))
+                except ServiceUnavailableError as error:
+                    self._waiting[key] = _Attempt(
+                        zone_id,
+                        entry,
+                        state.revision,
+                        now.fold,
+                        str(error),
+                    )
                     self._finished.remove(key)
+                except ShmError as error:
+                    state.errors.time = f"TIME {now:%H:%M}: {error}"
+                    controller.broadcast()
+                else:
+                    if not controller.demo:
+                        self._waiting[key] = _Attempt(zone_id, entry, state.revision, now.fold)
+                        self._finished.remove(key)
+        finally:
+            local_day = minute.toordinal()
+            self._finished = {
+                key for key in self._finished if local_day - 1 <= key[0].toordinal() <= local_day
+            }
 
     def _check_attempts(self, minute: datetime, fold: int) -> None:
         controller = self.controller
