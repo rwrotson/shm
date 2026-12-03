@@ -163,11 +163,11 @@ def test_zigbee_white_at_zero_saturation_uses_colour_temperature() -> None:
     apply_patch(state, {"power": True, "hue": 0, "saturation": 0, "brightness": 50})
     payload = ADAPTERS["zigbee_a"].payload(state)
     assert "color" not in payload
-    assert payload["color_temp"] == WARMEST_MIRED
+    assert payload["color_temp"] == COOLEST_MIRED
     apply_patch(state, {"hue": 127 * 360 / 128})
-    assert ADAPTERS["zigbee_a"].payload(state)["color_temp"] == COOLEST_MIRED
-    assert color_temp(-5) == WARMEST_MIRED
-    assert color_temp(400) == COOLEST_MIRED
+    assert ADAPTERS["zigbee_a"].payload(state)["color_temp"] == WARMEST_MIRED
+    assert color_temp(-5) == COOLEST_MIRED
+    assert color_temp(400) == WARMEST_MIRED
     apply_patch(state, {"saturation": 1})
     assert "color_temp" not in ADAPTERS["zigbee_a"].payload(state)
 

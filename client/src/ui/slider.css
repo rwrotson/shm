@@ -98,10 +98,10 @@ input[type='range'] {
     #d76d64
   );
 }
-/* Zigbee white (saturation 0): HUE is the colour temperature, warmest left, coolest right
-   (sceneHex in core/color.ts at 500, 326 and 153 mired). */
+/* Zigbee white (saturation 0): HUE is the colour temperature, coolest left, warmest right
+   (sceneHex in core/color.ts at 153, 326 and 500 mired). */
 .is-white .slider-hue .scale-track {
-  background: linear-gradient(to right, #ff890e, #ffb373, #fffffb);
+  background: linear-gradient(to right, #fffffb, #ffb373, #ff890e);
 }
 .zone-ticks {
   position: relative;

@@ -49,11 +49,11 @@ describe('colour', () => {
     expect(isWhite(true, 0)).toBe(true);
     expect(isWhite(true, 0.5), 'any saturation is colour').toBe(false);
     expect(isWhite(false, 0), 'strips have no white LEDs').toBe(false);
-    expect(whiteMired(0)).toBe(WARMEST_MIRED);
-    expect(whiteMired(top)).toBe(COOLEST_MIRED);
-    expect(whiteMired(-10)).toBe(WARMEST_MIRED);
-    expect(sceneHex(true, 0, 0)).toBe('#ff890e');
-    expect(sceneHex(true, top, 0)).toBe('#fffffb');
+    expect(whiteMired(0)).toBe(COOLEST_MIRED);
+    expect(whiteMired(top)).toBe(WARMEST_MIRED);
+    expect(whiteMired(-10)).toBe(COOLEST_MIRED);
+    expect(sceneHex(true, 0, 0)).toBe('#fffffb');
+    expect(sceneHex(true, top, 0)).toBe('#ff890e');
     expect(sceneHex(false, 30, 0), 'a strip at saturation 0 is plain white').toBe('#ffffff');
     expect(sceneHex(true, 30, 100)).toBe(hsvToHex(30, 100));
   });
@@ -66,9 +66,9 @@ describe('colour', () => {
     expect(hues.map(whiteMired)).toEqual(expected);
   });
 
-  it('draws the white HUE scale with the warmest, middle and coolest white', () => {
+  it('draws the white HUE scale with the coolest, middle and warmest white', () => {
     const css = readFileSync(new URL('../../../src/ui/slider.css', import.meta.url), 'utf8');
-    const stops = [WARMEST_MIRED, 326, COOLEST_MIRED]
+    const stops = [COOLEST_MIRED, 326, WARMEST_MIRED]
       .map(
         (mired) =>
           `#${kelvinToRgb(1e6 / mired)

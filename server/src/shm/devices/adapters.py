@@ -10,8 +10,8 @@ from shm.core.mqtt_topics import (
 )
 from shm.devices.zones import ZoneState, zigbee_dark, zigbee_level
 
-# White at saturation 0: hue then sets the white LEDs' colour temperature in mired, warmest at hue 0
-# and coolest at the top of the hue scale (MIDI position 127, 127 * 360 / 128 degrees). Zigbee2MQTT
+# White at saturation 0: hue then sets the white LEDs' colour temperature in mired, coolest at hue 0
+# and warmest at the top of the hue scale (MIDI position 127, 127 * 360 / 128 degrees). Zigbee2MQTT
 # clamps the value to each lamp's own range.
 WARMEST_MIRED = 500
 COOLEST_MIRED = 153
@@ -25,7 +25,7 @@ Sent = dict[str, dict[str, Any]]
 def color_temp(hue: float) -> int:
     """Return the colour temperature (mired) that `hue` selects for white."""
     share = min(max(hue / HUE_TOP, 0.0), 1.0)
-    return round(WARMEST_MIRED - (WARMEST_MIRED - COOLEST_MIRED) * share)
+    return round(COOLEST_MIRED + (WARMEST_MIRED - COOLEST_MIRED) * share)
 
 
 def level_command(brightness: int, transition: float = 0.0) -> dict[str, Any]:

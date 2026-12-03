@@ -26,7 +26,7 @@ export function hsvToHex(hue: number, saturation: number): string {
 }
 
 // Zigbee white: at saturation 0 a Zigbee scene lights its lamps' white LEDs and hue sets their
-// colour temperature, warmest at hue 0, coolest at the top of the hue scale (MIDI position 127).
+// colour temperature, coolest at hue 0, warmest at the top of the hue scale (MIDI position 127).
 // The same mapping as color_temp in server/src/shm/devices/adapters.py.
 export const WARMEST_MIRED = 500;
 export const COOLEST_MIRED = 153;
@@ -36,7 +36,7 @@ export const isWhite = (zigbee: boolean, saturation: number): boolean => zigbee 
 
 export function whiteMired(hue: number): number {
   const share = Math.min(Math.max(hue / HUE_TOP, 0), 1);
-  return Math.round(WARMEST_MIRED - (WARMEST_MIRED - COOLEST_MIRED) * share);
+  return Math.round(COOLEST_MIRED + (WARMEST_MIRED - COOLEST_MIRED) * share);
 }
 
 // Approximate sRGB of a colour temperature (Tanner Helland's fit, 1000–40000 K).

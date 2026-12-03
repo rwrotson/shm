@@ -115,7 +115,7 @@ class SceneCardView {
     const zigbee = !isDynamic(this.id);
     const color = sceneHex(zigbee, state.hue, state.saturation);
     element.classList.toggle('is-off', !state.power);
-    // Zigbee white: HUE is the colour temperature, its scale goes from warm to cool.
+    // Zigbee white: HUE is the colour temperature, its scale goes from cool to warm.
     element.classList.toggle('is-white', isWhite(zigbee, state.saturation));
     element.style.setProperty('--scene-color', color);
     this.#hex.textContent = color.toUpperCase();
