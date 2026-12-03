@@ -518,7 +518,14 @@ test('a resumed panel drops a stale fader hold and catches up on pageshow', asyn
   blocked = true;
   await remoteSocket?.close();
   await expect(second.locator('#connection')).toContainText('RECONNECTING');
+  // The change must be committed before the resume reads the state: the blocked socket never
+  // delivers it, so a read that overtakes the PATCH would leave the panel at 102.
+  const patched = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/zones/strip_a') && response.request().method() === 'PATCH',
+  );
   await setBrightness(brightness, '40');
+  expect((await patched).ok()).toBe(true);
   await expect(remoteBrightness).toHaveValue('102');
   await second.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
