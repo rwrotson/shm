@@ -44,7 +44,7 @@ jobs:
         working-directory: client
         run: |
           pnpm exec vite build
-          pnpm exec playwright test tests/e2e/live-sync.spec.ts tests/e2e/screens.spec.ts
+          pnpm exec playwright test tests/e2e/live-sync.spec.ts tests/e2e/screens.spec.ts tests/e2e/power.spec.ts tests/e2e/lamp-mode.spec.ts tests/e2e/setup-config.spec.ts
 
   docker:
     name: Compose tests and nginx smoke
