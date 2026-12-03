@@ -6,7 +6,7 @@ Run the demo and checks below from the repository root. Node and pnpm come from 
 
 - `server/` — uv package `shm` (Python 3.14), see [Backend](server.md).
 - `client/` — Vite + pnpm panel, see [Frontend](client.md).
-- `config/setup.toml` — the home setup (declarative, shared by all packages); `compose.yaml` — Docker Compose; `config/mosquitto.conf` and `config/zigbee2mqtt.yaml` — the Mosquitto config and the Zigbee2MQTT sample; `server/Dockerfile`, `client/Dockerfile` and `client/nginx.conf` — the API and web images; `scripts/probe_gateway.py` — read-only probe of the old ZY-GO2 gateway (`python3 scripts/probe_gateway.py 192.168.1.10`); `scripts/measure_drag.py` — simulates a brightness fader drag on a Zigbee scene and reports the MQTT commands and lamp read-backs (run in the API container: `docker compose exec -T api python - --scene main < scripts/measure_drag.py`; count `BUSY` in the Zigbee2MQTT log over the same window).
+- `config/setup.toml` — the home setup (declarative, shared by all packages); `compose.yaml` — Docker Compose; `config/mosquitto.conf` and `config/zigbee2mqtt.yaml` — the Mosquitto config and the Zigbee2MQTT sample; `server/Dockerfile`, `client/Dockerfile` and `client/nginx.conf` — the API and web images; `scripts/measure_drag.py` — simulates a brightness fader drag on a Zigbee scene and reports the MQTT commands and lamp read-backs (run in the API container: `docker compose exec -T api python - --scene main < scripts/measure_drag.py`; count `BUSY` in the Zigbee2MQTT log over the same window).
 
 ## Ports
 
