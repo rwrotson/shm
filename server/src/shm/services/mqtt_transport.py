@@ -366,7 +366,6 @@ class MqttTransport:
         if main and isinstance(adapter, ZigbeeGroupAdapter):
             adapter.track_raw_brightness(self._pending_levels[zone_id], commands)
         now = time.monotonic()
-        self.window.add(adapter.broadcasts(commands), now)
         self._last_sent[zone_id] = now
         self._held_until[zone_id] = now + adapter.hold
         self.callbacks.send_succeeded(zone_id)
@@ -454,12 +453,16 @@ class MqttTransport:
         return None
 
     def _publish(self, zone_id: str, commands: list[tuple[str, dict[str, Any]]]) -> str | None:
+        adapter = self.adapters[zone_id]
         for topic, payload in commands:
             error = self._publish_one(zone_id, topic, payload)
             if error is not None:
                 # What reached the devices is unknown: the next command is complete.
                 self._sent[zone_id].clear()
                 return error
+            cost = adapter.broadcasts([(topic, payload)])
+            if cost:
+                self.window.add(cost, time.monotonic())
         return None
 
     def _publish_one(self, zone_id: str, topic: str, payload: dict[str, Any]) -> str | None:

@@ -5,6 +5,7 @@ import os
 import threading
 from collections.abc import Awaitable, Callable, Coroutine
 from datetime import datetime
+from time import monotonic
 from typing import Any, cast
 from unittest.mock import DEFAULT, Mock, patch
 
@@ -228,6 +229,55 @@ def test_time_retries_a_failed_queued_command_during_its_minute(
         assert scene.revision == 2
         assert controller.zone("strip_a").revision == 1
         assert client.published[-1] == (topic, {"state": "OFF"})
+
+    run_live(live, scenario)
+
+
+def test_time_retries_a_partial_group_publish_and_keeps_its_broadcast_cost(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    scheduler = Scheduler(controller)
+    now = datetime.fromisoformat("2026-10-05T07:30:00")
+    scene = controller.zone("zigbee_a")
+    adapter = controller.adapters[scene.id]
+    window = controller.transport.window = BroadcastWindow(8, 11)
+    preset = {**scene.json(), "power": True, "hue": 100, "brightness": 20}
+    controller.library.store(scene.id, 1, preset)
+    controller.library.add_entry(scene.id, {"time": "07:30", "days": [0], "action": {"preset": 1}})
+
+    async def scenario() -> None:
+        await controller.patch(scene.id, ZonePatch(power=True))
+        await idle(controller)
+        assert window.free(monotonic()) == 5
+        client.published.clear()
+
+        rejected = mqtt.MQTTMessageInfo(0)
+        rejected.rc = mqtt.MQTT_ERR_NO_CONN
+        with patch.object(
+            client.client,
+            "publish",
+            wraps=client.publish,
+            side_effect=[DEFAULT, rejected],
+        ) as publish:
+            await scheduler.run_due(now)
+            await idle(controller)
+
+        (colour,) = client.published
+        assert colour[0] == adapter.topic
+        assert colour[1]["color"] == {"hue": 100, "saturation": 100}
+        assert publish.call_count == 2
+        assert json.loads(publish.call_args.args[1])["command"]["payload"]["level"] == 51
+        assert scene.error == mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
+        assert window.free(monotonic()) == 4
+
+        await scheduler.run_due(now.replace(second=15))
+        await idle(controller)
+        await scheduler.run_due(now.replace(second=30))
+        assert client.published == [colour, (adapter.topic, adapter.payload(scene))]
+        assert scene.revision == 3
+        assert scene.error is None
+        assert window.free(monotonic()) == 1
 
     run_live(live, scenario)
 
