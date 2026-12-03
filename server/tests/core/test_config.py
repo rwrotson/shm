@@ -178,6 +178,40 @@ def test_mqtt_topic_collisions_report_both_owners(
     assert str(error.value) == f"MQTT topic {topic!r} is shared by {first_owner} and {second_owner}"
 
 
+@pytest.mark.parametrize("wildcard", ["+", "#"])
+@pytest.mark.parametrize(
+    ("fields", "topic"),
+    [
+        (
+            'kind = "zigbee"\ngroup = "group{}a"\nlamps = ["lamp_a"]',
+            "zigbee2mqtt/group{}a/set",
+        ),
+        ('kind = "zigbee"\nlamps = ["lamp{}a"]', "zigbee2mqtt/lamp{}a/set"),
+        (
+            'kind = "strip"\ntopic = "shm/strip{}a"\nstrips = [{{id = "strip_a", leds = 10}}]',
+            "shm/strip{}a/set",
+        ),
+    ],
+    ids=["group", "lamp", "strip-prefix"],
+)
+def test_mqtt_topic_wildcards_report_scene_and_topic(
+    tmp_path: Path,
+    wildcard: str,
+    fields: str,
+    topic: str,
+) -> None:
+    path = tmp_path / "setup.toml"
+    path.write_text(f'[[scenes]]\nid = "test_scene"\nname = "Test"\n{fields.format(wildcard)}\n')
+
+    with pytest.raises(ConfigError) as error:
+        load_setup(path)
+
+    message = str(error.value)
+    assert "scene 'test_scene'" in message
+    assert f"MQTT topic {topic.format(wildcard)!r}" in message
+    assert "must not contain '+' or '#'" in message
+
+
 def test_equal_config_names_can_have_distinct_mqtt_topics() -> None:
     data = fixture_data()
     data["scenes"][0]["topic"] = data["scenes"][2]["group"]

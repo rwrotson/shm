@@ -147,6 +147,8 @@ def _validate_mqtt_topics(scenes: tuple[Scene, ...]) -> None:
     owners = dict.fromkeys(BRIDGE_TOPICS, "Zigbee2MQTT bridge subscription")
 
     def claim(topic: str, owner: str) -> None:
+        if "+" in topic or "#" in topic:
+            raise ConfigError(f"MQTT topic {topic!r} for {owner} must not contain '+' or '#'")
         if topic in owners:
             raise ConfigError(f"MQTT topic {topic!r} is shared by {owners[topic]} and {owner}")
         owners[topic] = owner

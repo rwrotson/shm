@@ -9,6 +9,7 @@ uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`
 - Scenes (2026-10-05, `config/setup.toml`): Line (`line`), Garland (`garland`), Main (`main`, living room), Dining (`dining`, kitchen), WC (`wc`, bathroom).
 - Tests use the abstract `server/tests/fixtures/setup.toml` (same shape: 2 strips, Zigbee 5/3/3), never the user's config. `server/tests/core/test_config.py` checks validation and that the Zigbee2MQTT sample groups (`deploy/zigbee2mqtt/configuration.yaml`) match the config.
 - Setup validation uses the same MQTT topic builders as the runtime. Zigbee group command and state topics, individual lamp command topics, strip scene command and state topics, and the bridge subscriptions must each have a unique final topic. Collision errors identify the topic and both owners.
+- Config loading rejects `+` and `#` anywhere in a scene's final MQTT topics. The error identifies the scene and the resulting topic.
 
 ## API and adapters
 
