@@ -12,7 +12,7 @@ Before editing, read every guide that applies.
 - Work in `client/` (the panel) → [Frontend](docs/agents/client.md) and the visual rules in [Styles](docs/agents/styles.md).
 - Work in `server/`, including tests, `config/setup.toml`, the API, adapters, presets or the schedule → [Backend](docs/agents/server.md).
 - Hardware, wiring, power supply, WT32-ETH01/WLED, Zigbee gateway and bulbs → [Hardware](docs/agents/hardware.md).
-- Work on `scripts/`, `compose.yaml`, `config/mosquitto.conf`, `config/zigbee2mqtt.yaml`, ports or local checks → [Local development](docs/agents/local-dev.md).
+- Work on `scripts/` (Compose tests), `server/scripts/`, `compose.yaml`, `config/mosquitto.conf`, `config/zigbee2mqtt.yaml`, ports or local checks → [Local development](docs/agents/local-dev.md).
 
 ## Local verification
 

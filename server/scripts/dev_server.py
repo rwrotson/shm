@@ -48,7 +48,7 @@ def main() -> None:
     server = uvicorn.Server(config)
     with server.config.bind_socket() as listener:
         # Live tests read this line to discover the port when it is assigned by the OS.
-        print(f"shm panel (demo): http://{args.host}:{listener.getsockname()[1]}/", flush=True)  # noqa: T201
+        print(f"shm panel (demo): http://{args.host}:{listener.getsockname()[1]}/", flush=True)
         server.run(sockets=[listener])
 
 

@@ -2,7 +2,7 @@
 
 Runs where the API and MQTT are reachable, e.g. inside the API container:
 
-    docker compose exec -T api python - --scene main < scripts/measure_drag.py
+    docker compose exec -T api python - --scene main < server/scripts/measure_drag.py
 
 It sends a series of brightness PATCH requests, records commands for the scene's MQTT group and
 its active lamps, then reads each active lamp back and prints a JSON summary.
