@@ -1,6 +1,6 @@
 {
-  // Kept looser than mixtable: the panel predates noUncheckedIndexedAccess, noPropertyAccessFromIndexSignature,
-  // exactOptionalPropertyTypes and erasableSyntaxOnly (constructor parameter properties); no behaviour changes for them.
+  // The panel predates noUncheckedIndexedAccess, noPropertyAccessFromIndexSignature, exactOptionalPropertyTypes and
+  // erasableSyntaxOnly (constructor parameter properties); they stay off, since adopting them is churn with no behaviour change.
   "compilerOptions": {
     "target": "es2024",
     "lib": ["es2024"],
