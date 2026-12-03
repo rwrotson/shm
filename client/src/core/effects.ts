@@ -1,5 +1,5 @@
 // Strip effects: the EFFECT fader is split into one equal zone per option, NULL first.
-// Adding an effect is one entry here (and a glyph).
+// Adding an effect is one entry in `effects` (plus a glyph); the option order follows its key order.
 import type { Effect } from './types.ts';
 
 const effects: Record<Exclude<Effect, null>, string> = {
@@ -8,7 +8,7 @@ const effects: Record<Exclude<Effect, null>, string> = {
   pulse: 'Pulse',
   chase: 'Chase',
 };
-export const effectOptions: Effect[] = [null, 'solid', 'rainbow', 'pulse', 'chase'];
+export const effectOptions: Effect[] = [null, ...(Object.keys(effects) as Exclude<Effect, null>[])];
 export const effectName = (effect: Effect): string =>
   effect === null ? 'NULL' : effects[effect].toUpperCase();
 // 12×12 pixel glyphs drawn over the colour square while an effect runs.

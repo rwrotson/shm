@@ -2,14 +2,18 @@
 // current limits and the supply rating (placed by the scale observer). Hidden without a [psu].
 import { markup } from '../ui/html.ts';
 import { stripCurrentMa } from '../core/current.ts';
-import type { PsuConfig, SceneId, StripSceneConfig } from '../core/types.ts';
+import type { Effect, PsuConfig, SceneId, StripSceneConfig } from '../core/types.ts';
 import { observeScale, relayoutScale } from '../ui/scale-observer.ts';
 import { on } from '../state/events.ts';
 import { names, scenes, store } from '../state/store.ts';
 
 const UPDATE_MS = 100;
 
-const ANIMATED_EFFECTS = new Set(['pulse', 'chase', 'rainbow']);
+const ANIMATED_EFFECTS: ReadonlySet<Exclude<Effect, null>> = new Set<Exclude<Effect, null>>([
+  'pulse',
+  'chase',
+  'rainbow',
+]);
 
 // The server accepts only strip scenes in [psu].
 const fedScene = (id: SceneId): StripSceneConfig => scenes.get(id) as StripSceneConfig;
