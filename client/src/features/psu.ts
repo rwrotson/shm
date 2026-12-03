@@ -9,10 +9,29 @@ import { names, scenes, store } from '../state/store.ts';
 
 const UPDATE_MS = 100;
 
+const ANIMATED_EFFECTS = new Set(['pulse', 'chase', 'rainbow']);
+
 export function createPsu(psu: HTMLElement): void {
   observeScale(psu.querySelector<HTMLElement>('.psu-well')!);
-  on('setup', (config) => renderPsu(psu, config.psu));
-  setInterval(() => updatePsu(psu), UPDATE_MS);
+  const refresh = (): void => updatePsu(psu);
+  on('setup', (config) => {
+    renderPsu(psu, config.psu);
+    refresh();
+  });
+  on('state', refresh);
+  on('scene', refresh);
+}
+
+// The 100 ms timer runs only while a fed scene is on with an effect that varies with time.
+let timer: number | undefined;
+const written = { fill: '', over: false, total: '', split: '' };
+
+function setTimer(psu: HTMLElement, animated: boolean): void {
+  if (animated && timer === undefined) timer = setInterval(() => updatePsu(psu), UPDATE_MS);
+  else if (!animated && timer !== undefined) {
+    clearInterval(timer);
+    timer = undefined;
+  }
 }
 
 function renderPsu(psu: HTMLElement, config: PsuConfig | null): void {
@@ -37,7 +56,17 @@ function renderPsu(psu: HTMLElement, config: PsuConfig | null): void {
 function updatePsu(psu: HTMLElement): void {
   const config = store.setup?.psu;
   const { states } = store;
-  if (!states || !config) return;
+  if (!states || !config) {
+    setTimer(psu, false);
+    return;
+  }
+  setTimer(
+    psu,
+    config.scenes.some((id) => {
+      const { power, effect } = states[id];
+      return power && effect !== null && ANIMATED_EFFECTS.has(effect);
+    }),
+  );
   const seconds = performance.now() / 1000;
   // Each fed strip scene, capped by its configured current limit.
   const parts = config.scenes.map((id) => {
@@ -46,11 +75,16 @@ function updatePsu(psu: HTMLElement): void {
     return { id, ma: scene.current_limit_ma ? Math.min(ma, scene.current_limit_ma) : ma };
   });
   const total = parts.reduce((sum, part) => sum + part.ma, 0);
-  psu.style.setProperty('--fill', `${Math.min(1, total / config.meter_max_ma) * 100}%`);
-  psu.classList.toggle('is-over', total > config.rating_ma);
-  psu.querySelector<HTMLElement>('.psu-total')!.textContent =
-    `${total > config.rating_ma ? 'OVER' : 'EST'} ${(total / 1000).toFixed(2)} A`;
-  psu.querySelector<HTMLElement>('.psu-split')!.textContent = parts
+  const fill = `${Math.min(1, total / config.meter_max_ma) * 100}%`;
+  if (fill !== written.fill) psu.style.setProperty('--fill', (written.fill = fill));
+  const over = total > config.rating_ma;
+  if (over !== written.over) psu.classList.toggle('is-over', (written.over = over));
+  const totalText = `${over ? 'OVER' : 'EST'} ${(total / 1000).toFixed(2)} A`;
+  if (totalText !== written.total)
+    psu.querySelector<HTMLElement>('.psu-total')!.textContent = written.total = totalText;
+  const split = parts
     .map((part) => `${names.get(part.id)} ${(part.ma / 1000).toFixed(2)}`)
     .join(' · ');
+  if (split !== written.split)
+    psu.querySelector<HTMLElement>('.psu-split')!.textContent = written.split = split;
 }

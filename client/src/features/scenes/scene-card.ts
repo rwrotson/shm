@@ -5,7 +5,7 @@ import { markup } from '../../ui/html.ts';
 import { isWhite, sceneHex } from '../../core/color.ts';
 import { effectRate } from '../../core/current.ts';
 import { effectGlyphs, effectOptions } from '../../core/effects.ts';
-import type { ParameterField, SceneId, SceneState } from '../../core/types.ts';
+import type { Effect, ParameterField, SceneId, SceneState } from '../../core/types.ts';
 import { pixelText } from '../../ui/pixel-label.ts';
 import { stopResizeWithin } from '../../ui/resize.ts';
 import { observeScales } from '../../ui/scale-observer.ts';
@@ -78,6 +78,7 @@ class SceneCardView {
   readonly #hex: HTMLElement;
   readonly #orb: HTMLElement;
   readonly #status: HTMLElement;
+  #glyph: Effect | undefined;
 
   constructor(
     readonly id: SceneId,
@@ -124,10 +125,13 @@ class SceneCardView {
       '--flicker-duration',
       `${(1 / effectRate(state.velocity)).toFixed(3)}s`,
     );
-    this.#orb.innerHTML =
-      activeEffect !== null
-        ? markup`<svg class="effect-glyph" viewBox="0 0 12 12" aria-hidden="true"><path d="${effectGlyphs[activeEffect]}"/></svg>`
-        : '';
+    if (activeEffect !== this.#glyph) {
+      this.#glyph = activeEffect;
+      this.#orb.innerHTML =
+        activeEffect !== null
+          ? markup`<svg class="effect-glyph" viewBox="0 0 12 12" aria-hidden="true"><path d="${effectGlyphs[activeEffect]}"/></svg>`
+          : '';
+    }
     this.power.setAttribute('aria-pressed', String(state.power));
     const context = { id: this.id, state, card };
     for (const spec of cardFaders) {
