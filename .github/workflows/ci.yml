@@ -37,6 +37,14 @@ jobs:
       - name: Check client
         working-directory: client
         run: pnpm check
+      - name: Install Chrome for Playwright
+        working-directory: client
+        run: pnpm exec playwright install --with-deps chrome
+      - name: Run browser integration tests
+        working-directory: client
+        run: |
+          pnpm exec vite build
+          pnpm exec playwright test tests/e2e/live-sync.spec.ts tests/e2e/screens.spec.ts
 
   docker:
     name: Compose tests and nginx smoke

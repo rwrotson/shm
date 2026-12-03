@@ -77,4 +77,12 @@ If the default smoke subnet `172.30.250.0/24` overlaps another Docker network, s
 
 ## GitHub Actions
 
-The [CI workflow](../../.github/workflows/ci.yml) runs for pull requests and pushes to `main`. It installs locked server and client dependencies, runs `uv run --locked poe check` and `pnpm check`, and runs the Compose config tests and the Docker smoke script. Run the Chrome 157 visual comparison locally with `pnpm test:snapshot` from `client/`.
+The [CI workflow](../../.github/workflows/ci.yml) runs for pull requests and pushes to `main`. It installs locked server and client dependencies, runs `uv run --locked poe check` and `pnpm check`, and runs the Compose config tests and the Docker smoke script. After `pnpm check`, CI installs Chrome and its system dependencies with Playwright, builds the panel once, and runs `live-sync.spec.ts` and `screens.spec.ts`.
+
+To run the same browser checks locally with Chrome installed, run the following from the repository root. The specs start their own fixture servers.
+
+```sh
+(cd client && mise exec -- pnpm exec vite build && mise exec -- pnpm exec playwright test tests/e2e/live-sync.spec.ts tests/e2e/screens.spec.ts)
+```
+
+The pixel snapshot suite stays local. Run the Chrome 157 visual comparison with `pnpm test:snapshot` from `client/`.
