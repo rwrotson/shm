@@ -35,20 +35,22 @@ in `api` and `main`.
 | `api/zones/` | `PATCH /api/zones/{id}` |
 | `api/presets/` | preset save, load and delete; `PresetSave` |
 | `api/schedule/` | TIME schedule entries |
-| `api/ws/` | `/api/ws` state stream |
+| `api/ws/` | `/api/ws` state stream; pings after 15 s of silence |
 | `runtime.py` | `Runtime`: env, setup, library, controller and scheduler of one app |
 | `services/controller.py` | `Controller`, scene state, library, device reports and panel snapshots |
 | `services/mqtt_transport.py` | `MqttTransport`, Paho callbacks, sending, Zigbee pacing and OFF retries |
-| `services/library.py` | presets, schedule and disabled devices in `library.json`; `due_entries` |
-| `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` |
+| `services/library.py` | `Library.open(setup, directory)`: presets, schedule and disabled devices in `library.json` (fsynced writes, `ConfigError` for an unreadable file); `due_entries` |
+| `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` through the controller's methods |
 | `services/pacing.py` | Zigbee broadcast window and `plan_send`: when a scene's next command may go out |
 | `devices/zones.py` | `ZoneState`, `ZonePatch`, patch and report rules, MASK and disabled lamps |
 | `devices/adapters.py` | Zigbee group and strip MQTT adapters |
 | `devices/strip.py` | strip command, frame rendering and current estimate |
-| `core/config.py` | `config/setup.toml` parser (`load_setup`) |
+| `core/config.py` | `config/setup.toml` parser (`load_setup`) and `ConfigError` |
 | `core/env.py` | `EnvSettings`, `load_env_settings()` |
-| `core/errors.py` | `ShmError` and its HTTP-mapped subclasses |
+| `core/effects.py` | the `Effect` type shared by reports, PATCH and scene state |
+| `core/errors.py` | `ShmError` and its HTTP-mapped subclasses (`NotFoundError`, `InvalidInputError`, …) |
 | `core/logs.py` | `get_logger` |
+| `core/mqtt_topics.py` | MQTT topic builders shared by setup validation and the transport |
 
 Tests live in `tests/{api,services,devices,core}` and use the abstract `tests/fixtures/setup.toml`,
 never the home config.
