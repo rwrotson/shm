@@ -1,17 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import type {
-  Preset,
-  ScenePatch,
-  SceneState,
-  SetupConfig,
-  StateMessage,
-} from '../../../src/core/types.ts';
+import type { Preset, ScenePatch, StateMessage } from '../../../src/core/types.ts';
+import { sceneState, setupConfig, stateMessage } from '../../support/state.ts';
 
-const config: SetupConfig = {
-  scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
-  psu: null,
-};
+const config = setupConfig;
 
 async function setup({ groupIncomplete = false } = {}) {
   vi.resetModules();
@@ -21,26 +13,7 @@ async function setup({ groupIncomplete = false } = {}) {
   const { applyState, load } = await import('../../../src/net/sync.ts');
   const { cardState, changeScene, store } = await import('../../../src/state/store.ts');
   const { on } = await import('../../../src/state/events.ts');
-  const scene: SceneState = {
-    id: 'a',
-    name: 'A',
-    kind: 'zigbee',
-    devices: ['a_1'],
-    active: ['a_1'],
-    disabled: [],
-    lamps: {},
-    preset: null,
-    power: true,
-    hue: 0,
-    saturation: 100,
-    brightness: 30,
-    effect: null,
-    velocity: 50,
-    online: !groupIncomplete,
-    pending: false,
-    error: null,
-    revision: 0,
-  };
+  const scene = sceneState({ brightness: 30, online: !groupIncomplete });
   let saved: Preset | undefined = { name: null, state: { ...scene, brightness: 60 } };
   const sent = vi.fn<(entry: { verb: string; error: string | null }) => void>();
   on('sent', sent);
@@ -54,12 +27,13 @@ async function setup({ groupIncomplete = false } = {}) {
   let current = scene;
   let instance = 'demo';
   let configReply: Promise<Response> | undefined;
-  const snapshot = (): StateMessage => ({
-    zones: { a: current },
-    library: { slots: 8, presets: { a: saved ? { 1: saved } : {} }, schedule: {} },
-    mqtt_connected: true,
-    sync: { instance_id: instance, sequence: current.revision },
-  });
+  const snapshot = (): StateMessage =>
+    stateMessage({
+      zones: { a: current },
+      library: { slots: 8, presets: { a: saved ? { 1: saved } : {} }, schedule: {} },
+      instance_id: instance,
+      sequence: current.revision,
+    });
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit): Promise<Response> => {
     if (url === '/api/config') return configReply ?? Response.json(config);
     if (url === '/api/state') return Response.json(snapshot());

@@ -1,43 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import type { SetupConfig, StateMessage } from '../../../src/core/types.ts';
+import { sceneState, setupConfig, stateMessage } from '../../support/state.ts';
 
-const config: SetupConfig = {
-  scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
-  psu: null,
-};
+const config = setupConfig;
 
 async function setup(createReply: () => Response) {
   vi.resetModules();
   const { createScheduleEntry } = await import('../../../src/net/library.ts');
   const { load } = await import('../../../src/net/sync.ts');
-  const state: StateMessage = {
-    zones: {
-      a: {
-        id: 'a',
-        name: 'A',
-        kind: 'zigbee',
-        devices: ['a_1'],
-        active: ['a_1'],
-        disabled: [],
-        lamps: {},
-        preset: null,
-        power: true,
-        hue: 0,
-        saturation: 100,
-        brightness: 30,
-        effect: null,
-        velocity: 50,
-        online: true,
-        pending: false,
-        error: null,
-        revision: 0,
-      },
-    },
+  const state = stateMessage({
+    zones: { a: sceneState({ brightness: 30 }) },
     library: { slots: 8, presets: { a: {} }, schedule: {} },
-    mqtt_connected: true,
-    sync: { instance_id: 'demo', sequence: 0 },
-  };
+    instance_id: 'demo',
+  });
   vi.stubGlobal('fetch', (url: string, init?: RequestInit): Promise<Response> => {
     if (url === '/api/config') return Promise.resolve(Response.json(config));
     if (url === '/api/state') return Promise.resolve(Response.json(state));

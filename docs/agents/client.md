@@ -48,7 +48,7 @@ Imports go down through `main → input → features → net → state → ui �
 
 ## Tests
 
-- Run `pnpm check` from `client/` for formatting, types, lint and Vitest. Use `pnpm check:full` for the Playwright suite as well. Vitest tests live in `tests/unit/`. Use the Python fixture and `tests/support/python.ts` for cross-checks against server behavior.
+- Run `pnpm check` from `client/` for formatting, types, lint and Vitest. Use `pnpm check:full` for the Playwright suite as well. Vitest tests live in `tests/unit/`; build scene states and snapshots with the factories in `tests/support/state.ts`. Use the Python fixture and `tests/support/python.ts` for cross-checks against server behavior.
 - Playwright specs in `tests/e2e/` cover pixel geometry, real keyboard input, power, scene tabs and setup. Share the panel fixtures in `tests/support/`. Its fake API echoes PATCH requests and uses state computed from the server fixture.
 - The live Playwright sync tests use isolated FastAPI demos with the shared test setup. They check remote changes across two tabs, resynchronization after a disconnect, config retry on the original socket, API restarts with the same or changed scene setup and stale PATCH and SAVE requests reaching a restarted API before the panel sees it.
 - CI runs the live sync and scene screen specs in Chrome. See [Local development](local-dev.md#github-actions) for the matching local command.

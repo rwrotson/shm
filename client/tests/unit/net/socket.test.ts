@@ -1,39 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { SetupConfig, StateMessage } from '../../../src/core/types.ts';
+import type { StateMessage } from '../../../src/core/types.ts';
+import { sceneState, setupConfig, stateMessage } from '../../support/state.ts';
 
-const config: SetupConfig = {
-  scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
-  psu: null,
-};
+const config = setupConfig;
 
-const state = (brightness: number, sequence: number): StateMessage => ({
-  zones: {
-    a: {
-      id: 'a',
-      name: 'A',
-      kind: 'zigbee',
-      devices: ['a_1'],
-      active: ['a_1'],
-      disabled: [],
-      lamps: {},
-      preset: null,
-      power: true,
-      hue: 0,
-      saturation: 100,
-      brightness,
-      effect: null,
-      velocity: 50,
-      online: true,
-      pending: false,
-      error: null,
-      revision: 0,
-    },
-  },
-  library: { slots: 8, presets: {}, schedule: {} },
-  mqtt_connected: true,
-  sync: { instance_id: 'first', sequence },
-});
+const state = (brightness: number, sequence: number): StateMessage =>
+  stateMessage({ zones: { a: sceneState({ brightness }) }, sequence });
 
 class FakeSocket {
   static readonly OPEN = 1;

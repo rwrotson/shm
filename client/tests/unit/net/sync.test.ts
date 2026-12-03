@@ -1,38 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { Library, SceneState, SetupConfig, StateMessage } from '../../../src/core/types.ts';
+import type { Library, SceneState, StateMessage } from '../../../src/core/types.ts';
+import { sceneState, setupConfig, stateMessage } from '../../support/state.ts';
 
-const scene = (brightness: number): SceneState => ({
-  id: 'a',
-  name: 'A',
-  kind: 'zigbee',
-  devices: ['a_1'],
-  active: ['a_1'],
-  disabled: [],
-  lamps: {},
-  preset: null,
-  power: true,
-  hue: 0,
-  saturation: 100,
-  brightness,
-  effect: null,
-  velocity: 50,
-  online: true,
-  pending: false,
-  error: null,
-  revision: 0,
-});
+const scene = (brightness: number): SceneState => sceneState({ brightness });
 
-const config: SetupConfig = {
-  scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
-  psu: null,
-};
-const versioned = (brightness: number, sequence: number, instance_id = 'first'): StateMessage => ({
-  zones: { a: scene(brightness) },
-  library: { slots: 8, presets: {}, schedule: {} },
-  mqtt_connected: true,
-  sync: { instance_id, sequence },
-});
+const config = setupConfig;
+const versioned = (brightness: number, sequence: number, instance_id = 'first'): StateMessage =>
+  stateMessage({ zones: { a: scene(brightness) }, sequence, instance_id });
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
