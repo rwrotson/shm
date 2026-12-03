@@ -501,6 +501,50 @@ test('two panels synchronize changes and recover after a WebSocket disconnect', 
   await expect(remotePower).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('the connection indicator waits for a new socket frame while HTTP state updates', async ({
+  page,
+  request,
+  demoUrl,
+}) => {
+  const stateUrl = new URL('/api/state', demoUrl).href;
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket('**/api/ws', (route) => {
+    sockets.push(route);
+  });
+  const status = page.locator('#connection span:last-child');
+  const strip = page.locator('button.power[data-scene="strip_a"]');
+  const otherStrip = page.locator('button.power[data-scene="strip_b"]');
+  await page.goto(demoUrl);
+  await expect(status).toHaveText('CONNECTED');
+  await expect(strip).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => sockets.length).toBe(1);
+  const initial = (await (await request.get(stateUrl)).json()) as StateMessage;
+  sockets[0].send(JSON.stringify({ ...initial, mqtt_connected: false }));
+  await expect(status).toHaveText('DISCONNECTED');
+  await sockets[0].close();
+  await expect(status).toHaveText('RECONNECTING');
+
+  const patch = await request.patch(new URL('/api/zones/strip_a', demoUrl).href, {
+    data: { power: true },
+  });
+  expect(patch.ok()).toBe(true);
+  // A failed edit makes the panel reload state over HTTP.
+  await page.route('**/api/zones/strip_b', (route) => route.fulfill({ status: 503 }));
+  const reloaded = page.waitForResponse(stateUrl);
+  await otherStrip.click();
+  expect((await reloaded).ok()).toBe(true);
+  await expect(strip).toHaveAttribute('aria-pressed', 'true');
+  await expect(status).toHaveText('RECONNECTING');
+
+  await expect.poll(() => sockets.length).toBe(2);
+  await expect(status).toHaveText('RECONNECTING');
+  const current = (await (await request.get(stateUrl)).json()) as StateMessage;
+  sockets[1].send(JSON.stringify({ ...current, mqtt_connected: false }));
+  await expect(status).toHaveText('DISCONNECTED');
+  sockets[1].send(JSON.stringify(current));
+  await expect(status).toHaveText('CONNECTED');
+});
+
 test('a focused fader steps from the latest remote value', async ({ page, request, demoUrl }) => {
   const path = '/api/zones/strip_a';
   const card = page.locator('.scene-card[data-scene="strip_a"]');

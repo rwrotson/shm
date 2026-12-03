@@ -1,6 +1,5 @@
 // State updates over the WebSocket; on close the panel reconnects.
 import type { StateMessage } from '../core/types.ts';
-import { emit } from '../state/events.ts';
 import { applyState, socketClosed } from './sync.ts';
 
 const RECONNECT_MS = 1500;
@@ -13,7 +12,8 @@ export function connect(): void {
   socket.onmessage = (event) => {
     if (current !== socket || socket.readyState !== WebSocket.OPEN) return;
     try {
-      applyState(JSON.parse(event.data as string) as StateMessage);
+      const message = JSON.parse(event.data as string) as StateMessage;
+      if (typeof message?.mqtt_connected === 'boolean' && message.zones) applyState(message);
     } catch {
       /* ignore malformed update */
     }
@@ -22,7 +22,6 @@ export function connect(): void {
     if (current !== socket) return;
     current = undefined;
     socketClosed();
-    emit('connection', { text: 'RECONNECTING', connected: false });
     setTimeout(connect, RECONNECT_MS);
   };
 }

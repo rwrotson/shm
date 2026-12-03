@@ -24,6 +24,7 @@ let httpRequests = 0;
 let lastAcceptedRead = 0;
 let socketFrames = 0;
 let socketHasSnapshot = false;
+let reconnecting = false;
 let configGeneration = 0;
 let configInstance: string | null = null;
 let configRequest: { generation: number; done: Promise<void> } | undefined;
@@ -34,6 +35,8 @@ const instance = (): string | null => latest?.sync?.instance_id ?? null;
 
 export function socketClosed(): void {
   socketHasSnapshot = false;
+  reconnecting = true;
+  emit('connection', { text: 'RECONNECTING', connected: false });
 }
 
 function invalidateMutationTarget(): void {
@@ -97,9 +100,14 @@ export function applyState(message: StateMessage, read?: ReadOrder): void {
     configRetry = undefined;
   }
   if (read) lastAcceptedRead = Math.max(lastAcceptedRead, read.request);
+  const recovered = reconnecting && !read;
+  if (recovered) reconnecting = false;
   latest = message;
   if (store.setup && configGeneration === generation) renderSnapshot(message);
-  else void refreshConfig();
+  else {
+    if (recovered) reportBrokerConnection(message.mqtt_connected);
+    void refreshConfig();
+  }
 }
 
 function matchesSnapshot(
@@ -177,12 +185,16 @@ function renderSnapshot(message: StateMessage): void {
   );
   store.library = message.library ?? EMPTY_LIBRARY;
   store.brokerOnline = message.mqtt_connected;
-  emit('connection', {
-    text: store.brokerOnline ? 'CONNECTED' : 'DISCONNECTED',
-    connected: store.brokerOnline,
-  });
+  if (!reconnecting) reportBrokerConnection(store.brokerOnline);
   store.mutationTarget ??= { instance: message.sync?.instance_id ?? null };
   reconcile();
+}
+
+function reportBrokerConnection(online: boolean): void {
+  emit('connection', {
+    text: online ? 'CONNECTED' : 'DISCONNECTED',
+    connected: online,
+  });
 }
 
 function reconcile(): void {
