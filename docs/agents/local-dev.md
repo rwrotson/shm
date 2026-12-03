@@ -58,7 +58,7 @@ done
 
 Compose mounts `./config` read-only and binds `./data/shm` and `./data/shm-demo` separately under `/app/data` in the API container. It sets `SHM_DATA_ROOT=/app/data` so the API selects the directory for `SHM_DEMO`. An explicit `SHM_DATA` in the shell or `.env` overrides that selection. Use a container path and mount it if the override should persist across container replacement.
 
-nginx refreshes the API address through Docker's embedded DNS (`127.0.0.11`) every five seconds. The upstream `resolve` parameter requires nginx 1.27.3 or later.
+nginx refreshes the API address through Docker's embedded DNS (`127.0.0.11`) every five seconds. The upstream `resolve` parameter requires nginx 1.27.3 or later. It serves `index.html` (including the SPA fallback) with `Cache-Control: no-cache` and the hashed `/assets/` files as immutable for a year; a missing asset returns 404 instead of the panel's HTML.
 
 Image tags are pinned to the versions running on the home server (Zigbee2MQTT and Mosquitto also by digest). To upgrade, bump the tag (and digest), rebuild, and after a Zigbee2MQTT upgrade re-run `scripts/measure_drag.py`, because the Zigbee pacing and the raw `moveToLevelWithOnOff` command were measured against that converter version.
 
