@@ -37,6 +37,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
+    "websockets>=17.4",
 ]
 
 [tool.pytest.ini_options]
@@ -120,7 +121,7 @@ allowed-confusables = ["–"]
     "D102",
     "D103",
 ]
-# Script tests here and in the root scripts/: unittest style, run by plain unittest.
+# Script tests here: unittest style, run by plain unittest.
 "scripts/test_*.py" = [
     "PLR2004",
     "ANN401",
@@ -134,22 +135,10 @@ allowed-confusables = ["–"]
     "D102",
     "D103",
 ]
-"../scripts/test_*.py" = [
-    "PLR2004",
-    "ANN401",
-    "ARG",
-    "S101",
-    "S108",
-    "S607",
-    "PT009",
-    "PT027",
-    "D101",
-    "D102",
-    "D103",
-]
-# CLI scripts here and in the root scripts/ print their output.
+# Compose and deployment tests: pytest style; they run docker with fixed arguments.
+"../tests/test_*.py" = ["S101", "S108", "S603", "S607", "D103"]
+# CLI scripts print their output.
 "scripts/*.py" = ["T201"]
-"../scripts/*.py" = ["T201"]
 # Package __init__ files re-export from sibling modules.
 "src/**/__init__.py" = ["TID252"]
 
@@ -173,7 +162,7 @@ docstring-code-line-length = "dynamic"
 [tool.mypy]
 python_version = "3.14"
 mypy_path = "src"
-files = ["src/shm", "tests", "scripts", "../scripts"]
+files = ["src/shm", "tests", "scripts", "../tests"]
 strict = true
 
 [[tool.mypy.overrides]]
@@ -183,16 +172,18 @@ disallow_incomplete_defs = false
 check_untyped_defs = true
 
 [tool.poe.tasks]
-fmt = "ruff format src tests scripts ../scripts"
-fmt-check = "ruff format --check src tests scripts ../scripts"
-lint = "ruff check src tests scripts ../scripts"
+fmt = "ruff format src tests scripts ../tests"
+fmt-check = "ruff format --check src tests scripts ../tests"
+lint = "ruff check src tests scripts ../tests"
 lint-imports = "lint-imports"
 typecheck = "mypy"
 test = "pytest"
 test-measure-drag = "python -m unittest discover -s scripts -p test_measure_drag.py"
+# Compose and deployment tests in the root tests/; the smoke test runs only with SHM_SMOKE=1.
+test-deploy = "pytest -c pyproject.toml --rootdir .. -p no:randomly -n 0 ../tests"
 cov = "pytest --cov=shm --cov-report=term-missing --cov-fail-under=90"
 dev = "python scripts/dev_server.py"
-check = ["fmt-check", "lint", "lint-imports", "typecheck", "cov", "test-measure-drag"]
+check = ["fmt-check", "lint", "lint-imports", "typecheck", "cov", "test-measure-drag", "test-deploy"]
 
 [tool.importlinter]
 root_package = "shm"
