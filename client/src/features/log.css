@@ -10,12 +10,13 @@
   white-space: nowrap;
 }
 .log {
+  --log-row: 19px;
   position: relative;
   display: grid;
   flex: 1;
   contain: size;
   align-content: start;
-  min-height: calc(6 * 19px + 16px);
+  min-height: calc(6 * var(--log-row) + 16px);
   margin: 0;
   padding: 8px 11px;
   overflow: hidden;
@@ -25,7 +26,7 @@
   display: grid;
   grid-template-columns: 1ch 9ch 6ch 3ch minmax(0, 1fr) auto;
   gap: 10px;
-  height: 19px;
+  height: var(--log-row);
   align-items: center;
   color: var(--muted);
 }

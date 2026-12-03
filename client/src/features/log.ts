@@ -9,7 +9,6 @@ import { lampList, litLamps } from '../core/lamps.ts';
 import { logKeys } from './parameters.ts';
 
 const LOG_BUFFER = 200;
-const LOG_ROW_HEIGHT = 19;
 const RTT_WINDOW = 20;
 
 const roundTrips: number[] = [];
@@ -92,7 +91,8 @@ function fitLog(): void {
   const style = getComputedStyle(logList);
   // A row may extend into the bottom padding as long as it stays inside the frame.
   const height = logList.clientHeight - parseFloat(style.paddingTop);
-  const capacity = Math.max(1, Math.floor(height / LOG_ROW_HEIGHT));
+  const rowHeight = parseFloat(style.getPropertyValue('--log-row'));
+  const capacity = Math.max(1, Math.floor(height / rowHeight));
   const rows = [...logList.children] as HTMLElement[];
   rows.forEach((row, index) => {
     row.hidden = index < rows.length - capacity;
