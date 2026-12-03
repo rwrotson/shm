@@ -161,3 +161,28 @@ h2 .pixel-label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* LAMP mode toggle under MASK: a label-like button (muted, accent while on) with the edited lamp's
+   number on the right; in LAMP mode the HUE, SATURATION and BRIGHTNESS readouts take the accent too. */
+.lamp-row {
+  cursor: default;
+}
+.lamp-mode {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.lamp-mode:hover,
+.lamp-mode[aria-pressed='true'] {
+  color: var(--accent);
+}
+.lamp-mode:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 5px;
+}
+.lamp-target,
+.is-lamp-mode :is(.slider-hue, .slider-saturation, .slider-brightness) .slider-value {
+  color: var(--accent);
+}

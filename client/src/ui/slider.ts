@@ -42,10 +42,6 @@ export function zoneTicks(count: number, max = MIDI_MAX): string {
     .join('')}</span>`;
 }
 
-// An empty row that keeps the rows of a scene aligned: the bar pattern as a 1px line.
-export const sliderPlaceholder = (): string =>
-  markup`<div class="slider-row control-placeholder" aria-hidden="true"></div>`;
-
 type SliderView = {
   position: number;
   text: string;

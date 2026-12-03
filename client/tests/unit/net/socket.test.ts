@@ -16,6 +16,7 @@ const state = (brightness: number, sequence: number): StateMessage => ({
       devices: ['a_1'],
       active: ['a_1'],
       disabled: [],
+      lamps: {},
       preset: null,
       power: true,
       hue: 0,

@@ -20,6 +20,7 @@ async function setup(createReply: () => Response) {
         devices: ['a_1'],
         active: ['a_1'],
         disabled: [],
+        lamps: {},
         preset: null,
         power: true,
         hue: 0,

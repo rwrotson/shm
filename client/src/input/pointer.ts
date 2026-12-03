@@ -1,6 +1,6 @@
 // Pointer and form events of the scene grid: faders, tabs, screen buttons, power and scene selection.
 import type { Keymap } from '../features/keymap.ts';
-import { screenAction, setScreen } from '../features/scenes/index.ts';
+import { screenAction, setScreen, toggleLampMode } from '../features/scenes/index.ts';
 import {
   cardState,
   changeScene,
@@ -50,6 +50,11 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
         tab.closest<HTMLElement>('.scene-card')!.dataset.scene!,
         tab.dataset.screen as ScreenName,
       );
+      return;
+    }
+    const lampMode = target.closest<HTMLButtonElement>('button.lamp-mode');
+    if (lampMode) {
+      toggleLampMode(lampMode.dataset.scene!);
       return;
     }
     const action = target.closest<HTMLElement>('.screen [data-action]');

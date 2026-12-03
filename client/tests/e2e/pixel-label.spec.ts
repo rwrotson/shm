@@ -127,10 +127,10 @@ function render(rows: boolean[][]): string {
 
 async function checkLabels(page: Panel, screen = 'ctrl'): Promise<void> {
   const labels = await page.call(measureLabels);
-  // KEYS and its K keycap + per scene: number, title, 5 tabs, status + parameter labels (5 on strip scenes, MASK + 3 on
-  // Zigbee scenes) + PSU and LOG. Other screens: at least the tabs and some rows on every card.
+  // KEYS and its K keycap + per scene: number, title, 5 tabs, status + parameter labels (5 on strip scenes, MASK, LAMP +
+  // 3 on Zigbee scenes) + PSU and LOG. Other screens: at least the tabs and some rows on every card.
   if (screen === 'ctrl')
-    assertEquals(labels.length, 2 + 5 * 2 + 5 * 5 + 5 + 2 * 5 + 3 * 4 + 2, 'pixel label count');
+    assertEquals(labels.length, 2 + 5 * 2 + 5 * 5 + 5 + 2 * 5 + 3 * 5 + 2, 'pixel label count');
   else assert(labels.length > 2 + 5 * 8 + 2, `${screen}: screen labels are missing`);
   const height = await page.scrollHeight();
   const page_ = { top: 0, left: 0, right: page.width, bottom: height };

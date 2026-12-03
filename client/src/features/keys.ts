@@ -4,10 +4,18 @@
 // the keys that work.
 import type { SceneId } from '../core/types.ts';
 import { shortcutCharacter, shortcutCode } from '../ui/shortcut.ts';
-import { changeScene, firstOfKind, isDynamic, sceneNumbers, store } from '../state/store.ts';
+import {
+  cardState,
+  changeScene,
+  firstOfKind,
+  isDynamic,
+  sceneNumbers,
+  store,
+} from '../state/store.ts';
 import type { Keymap } from './keymap.ts';
 import {
   keymapShortcut,
+  lampShortcut,
   maskShortcut,
   parameterByCode,
   parameterOrder,
@@ -18,8 +26,11 @@ import {
   sceneFader,
   scenePowerButton,
   screenAction,
+  leaveLampMode,
+  resetLamp,
   screenEscape,
   toggleLamp,
+  toggleLampMode,
 } from './scenes/index.ts';
 
 export type KeyContext = {
@@ -104,6 +115,31 @@ export const cardKeys: Binding[] = [
       toggleLamp(target.dataset.scene!, (target as HTMLInputElement).valueAsNumber);
     },
     help: { rank: 9, key: () => 'ENTER', label: 'LAMP IN MASK' },
+  },
+  // In LAMP mode Esc on CTRL leaves it and Delete or Backspace resets the lamp under the cursor.
+  {
+    match: ({ event, target }) =>
+      !!sceneOf(target) &&
+      !!target.closest('.screen.controls') &&
+      event.key === 'Escape' &&
+      cardState(sceneOf(target)!).lampMode,
+    run: ({ event, target }) => {
+      event.preventDefault();
+      leaveLampMode(sceneOf(target)!);
+    },
+  },
+  {
+    match: ({ event, target }) =>
+      !!sceneOf(target) &&
+      plain(event) &&
+      isKey(event, 'Delete', 'Backspace') &&
+      !target.closest('.screen:not(.controls)') &&
+      cardState(sceneOf(target)!).lampMode,
+    run: ({ event, target }) => {
+      event.preventDefault();
+      resetLamp(sceneOf(target)!);
+    },
+    help: { rank: 9.6, key: () => 'DEL', label: 'LAMP RESET' },
   },
   // Esc leaves the TIME editor, then any screen for CTRL.
   {
@@ -248,6 +284,18 @@ export const globalKeys: Binding[] = [
       );
     },
     help: { rank: 8, key: () => shortcutCharacter(maskShortcut), label: maskShortcut.label },
+  },
+  // LAMP mode on the selected Zigbee scene, else the first one; MASK takes focus to pick the lamp.
+  {
+    match: ({ event }) => event.code === shortcutCode(lampShortcut),
+    run: (context) => {
+      const selected = store.selectedSceneId;
+      const id = selected && !isDynamic(selected) ? selected : firstOfKind('zigbee');
+      if (!id) return;
+      toggleLampMode(id);
+      focusControl(fader(id, 'mask'), context);
+    },
+    help: { rank: 8.5, key: () => shortcutCharacter(lampShortcut), label: 'LAMP MODE' },
   },
   // Parameters: in the selected scene; EFFECT and VELOCITY exist only in strip scenes.
   ...parameterOrder.map((field, i): Binding => ({

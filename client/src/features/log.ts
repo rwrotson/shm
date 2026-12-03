@@ -1,7 +1,7 @@
 // LOG: the last commands like a terminal, newest at the bottom, as many whole rows as fit, and the RTT stats.
 import { effectName } from '../core/effects.ts';
 import { toMidi } from '../core/midi.ts';
-import type { Field, SceneId, ScenePatch } from '../core/types.ts';
+import type { Field, SceneId, SceneLamps, ScenePatch } from '../core/types.ts';
 import { onResize } from '../ui/resize.ts';
 import { on } from '../state/events.ts';
 import { sceneNumbers, store } from '../state/store.ts';
@@ -26,6 +26,18 @@ export function createLog(list: HTMLOListElement, stats: HTMLElement): void {
   on('state', updateStats);
 }
 
+// Lamps with their own values: `3:hue=64,bri=80 5:sat=0`, or NONE.
+function formatLamps(devices: string[], lamps: SceneLamps): string {
+  const own = devices.flatMap((device, i) => {
+    const values = (['hue', 'saturation', 'brightness'] as const).flatMap((field) => {
+      const value = lamps[device]?.[field];
+      return value === undefined ? [] : [`${logKeys[field]}=${Math.round(toMidi(field, value))}`];
+    });
+    return values.length ? [`${i + 1}:${values.join(',')}`] : [];
+  });
+  return own.length ? own.join(' ') : 'NONE';
+}
+
 // Fields in MIDI positions, lamps by number.
 function formatPatch(id: SceneId, patch: ScenePatch): string {
   const state = store.states![id];
@@ -37,6 +49,7 @@ function formatPatch(id: SceneId, patch: ScenePatch): string {
       if (key === 'disabled')
         return `dis=${lampList(state.devices.flatMap((device, i) => (patch.disabled!.includes(device) ? [i + 1] : [])))}`;
       if (key === 'effect') return `eff=${effectName(patch.effect ?? null)}`;
+      if (key === 'lamps') return `lamps=${formatLamps(state.devices, patch.lamps!)}`;
       return `${logKeys[key]}=${Math.round(toMidi(key, patch[key]!))}`;
     })
     .join(' ');

@@ -1,10 +1,19 @@
 // MASK: a fader over the lamps of a Zigbee scene, its scale split into one zone per lamp at the gap
 // ticks; lit lamps' bars in the scene's fill colour. Enter toggles the lamp under the fader.
+import { sceneHex } from '../../core/color.ts';
+import { hasOwnValues, lampValues, withoutLamp } from '../../core/lamps.ts';
 import { MIDI_MAX } from '../../core/midi.ts';
-import { zoneIndexAt, zoneSegments } from '../../core/scale.ts';
+import { zoneCenter, zoneIndexAt, zoneSegments } from '../../core/scale.ts';
 import type { SceneId, SceneState } from '../../core/types.ts';
 import { notify } from '../../ui/toast.ts';
-import { changeScene, store } from '../../state/store.ts';
+import {
+  type CardState,
+  cardState,
+  changeScene,
+  isDynamic,
+  store,
+  touchScene,
+} from '../../state/store.ts';
 
 // Unlit and disabled lamps: the bar colours of styles/tokens.css, read once.
 let barColors: { off: string; disabled: string } | null = null;
@@ -20,7 +29,17 @@ function maskColors(): { off: string; disabled: string } {
   return colors;
 }
 
-// The scene's fill colour (accent on, white off) on the bars of lit lamps, --bar-off on the others; zones split at the gap ticks.
+// The MASK cursor's position (the first lamp's zone until moved) and the lamp under it.
+export const maskPosition = (state: SceneState, card: CardState): number =>
+  card.positions.mask ?? zoneCenter(0, state.devices.length, MIDI_MAX);
+export const cursorLamp = (state: SceneState, card: CardState): string =>
+  state.devices[zoneIndexAt(maskPosition(state, card), state.devices.length, MIDI_MAX)];
+// The lamp whose own values HUE, SATURATION and BRIGHTNESS edit, or null for the whole scene.
+export const editedLamp = (state: SceneState, card: CardState): string | null =>
+  card.lampMode ? cursorLamp(state, card) : null;
+
+// The scene's fill colour (accent on, white off) on the bars of lit lamps, a lit lamp with its own
+// values in its colour, --bar-off on the others; zones split at the gap ticks.
 export function paintMask(row: HTMLElement, state: SceneState): void {
   const bars = Number(row.dataset.bars);
   if (!bars) return;
@@ -31,7 +50,9 @@ export function paintMask(row: HTMLElement, state: SceneState): void {
     const color = state.disabled.includes(device)
       ? disabled
       : state.active.includes(device)
-        ? 'var(--scale-on)'
+        ? hasOwnValues(state.lamps, device)
+          ? sceneHex(true, lampValues(state, device).hue, lampValues(state, device).saturation)
+          : 'var(--scale-on)'
         : off;
     return `${color} ${start}px ${end}px`;
   });
@@ -57,4 +78,29 @@ export function toggleLamp(id: SceneId, position: number): void {
     ? state.active.filter((lit) => lit !== device)
     : [...state.active, device];
   changeScene(id, { active: state.devices.filter((lit) => active.includes(lit)) });
+}
+
+// L: LAMP mode on and off. Strip scenes have no lamps.
+export function toggleLampMode(id: SceneId): void {
+  if (isDynamic(id)) return;
+  const card = cardState(id);
+  card.lampMode = !card.lampMode;
+  touchScene(id);
+}
+
+export function leaveLampMode(id: SceneId): boolean {
+  const card = cardState(id);
+  if (!card.lampMode) return false;
+  card.lampMode = false;
+  touchScene(id);
+  return true;
+}
+
+// Delete in LAMP mode: the lamp under the cursor follows the scene again.
+export function resetLamp(id: SceneId): void {
+  if (!store.states) return;
+  const state = store.states[id];
+  const device = cursorLamp(state, cardState(id));
+  if (hasOwnValues(state.lamps, device))
+    changeScene(id, { lamps: withoutLamp(state.lamps, device) });
 }

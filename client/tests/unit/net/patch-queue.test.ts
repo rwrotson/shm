@@ -28,6 +28,7 @@ async function setup({ groupIncomplete = false } = {}) {
     devices: ['a_1'],
     active: ['a_1'],
     disabled: [],
+    lamps: {},
     preset: null,
     power: true,
     hue: 0,

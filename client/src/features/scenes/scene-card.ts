@@ -5,12 +5,13 @@ import { markup } from '../../ui/html.ts';
 import { isWhite, sceneHex } from '../../core/color.ts';
 import { effectRate } from '../../core/current.ts';
 import { effectGlyphs, effectOptions } from '../../core/effects.ts';
+import { hasOwnValues, lampValues } from '../../core/lamps.ts';
 import type { Effect, ParameterField, SceneId, SceneState } from '../../core/types.ts';
 import { pixelText } from '../../ui/pixel-label.ts';
 import { stopResizeWithin } from '../../ui/resize.ts';
 import { observeScales } from '../../ui/scale-observer.ts';
 import { sceneNumberLabel, shortcutLabel } from '../../ui/shortcut.ts';
-import { showFader, sliderPlaceholder, sliderRow, zoneTicks } from '../../ui/slider.ts';
+import { showFader, sliderRow, zoneTicks } from '../../ui/slider.ts';
 import { observeTabs, tabs } from '../../ui/tabs.ts';
 import { observeTitle } from '../../ui/whole-pixel.ts';
 import {
@@ -21,7 +22,8 @@ import {
   type ScreenName,
 } from '../../state/store.ts';
 import { cardFaders } from './faders.ts';
-import { maskShortcut, parameterShortcuts } from '../parameters.ts';
+import { lampShortcut, maskShortcut, parameterShortcuts } from '../parameters.ts';
+import { cursorLamp, editedLamp } from './mask.ts';
 import { SCREENS } from './screens/model.ts';
 
 function parameterSlider(id: SceneId, field: ParameterField): string {
@@ -45,6 +47,13 @@ function maskSlider(id: SceneId, lamps: number): string {
   });
 }
 
+// Under MASK, in the empty VELOCITY slot: the LAMP mode toggle and the lamp it edits.
+function lampRow(id: SceneId): string {
+  return markup`<div class="slider-row control-placeholder lamp-row"><button type="button" class="slider-label lamp-mode" data-scene="${id}" data-key="lamp-mode" aria-pressed="false" aria-label="${names.get(
+    id,
+  )!} ${lampShortcut.label} mode">${shortcutLabel(lampShortcut)}</button><span class="slider-readout"><span class="slider-value lamp-target"></span></span></div>`;
+}
+
 function cardMarkup(id: SceneId, lamps: number): string {
   return markup`<div class="card-top"><div class="scene-heading"><button type="button" class="power scene-number" data-scene="${id}" data-key="power" aria-label="Toggle ${names.get(
     id,
@@ -52,7 +61,7 @@ function cardMarkup(id: SceneId, lamps: number): string {
     <div class="color-preview"><span class="preview-head"><span class="preview-caption">COLOR</span></span><span class="preview-hex"></span><span class="color-orb" aria-hidden="true"></span></div>
     <div class="screens">
       <div class="screen controls is-active" data-screen="ctrl">
-        ${isDynamic(id) ? `${parameterSlider(id, 'effect')}${parameterSlider(id, 'velocity')}` : `${maskSlider(id, lamps)}${sliderPlaceholder()}`}
+        ${isDynamic(id) ? `${parameterSlider(id, 'effect')}${parameterSlider(id, 'velocity')}` : `${maskSlider(id, lamps)}${lampRow(id)}`}
         ${parameterSlider(id, 'hue')}
         ${parameterSlider(id, 'saturation')}
         ${parameterSlider(id, 'brightness')}
@@ -78,6 +87,8 @@ class SceneCardView {
   readonly #hex: HTMLElement;
   readonly #orb: HTMLElement;
   readonly #status: HTMLElement;
+  readonly #lampMode: HTMLButtonElement | null;
+  readonly #lampTarget: HTMLElement | null;
   #glyph: Effect | undefined;
 
   constructor(
@@ -93,6 +104,8 @@ class SceneCardView {
     this.#hex = element.querySelector<HTMLElement>('.preview-hex')!;
     this.#orb = element.querySelector<HTMLElement>('.color-orb')!;
     this.#status = element.querySelector<HTMLElement>('.device-status')!;
+    this.#lampMode = element.querySelector<HTMLButtonElement>('button.lamp-mode');
+    this.#lampTarget = element.querySelector<HTMLElement>('.lamp-target');
     element
       .querySelectorAll<HTMLInputElement>('.controls input[type=range]')
       .forEach((input) => this.faders.set(input.dataset.field!, input));
@@ -113,10 +126,21 @@ class SceneCardView {
   update(state: SceneState, card: CardState): void {
     const { element } = this;
     const zigbee = !isDynamic(this.id);
-    const color = sceneHex(zigbee, state.hue, state.saturation);
+    // In LAMP mode the square shows the edited lamp's colour.
+    const lamp = zigbee ? editedLamp(state, card) : null;
+    const { hue, saturation } = lamp ? lampValues(state, lamp) : state;
+    const color = sceneHex(zigbee, hue, saturation);
+    element.classList.toggle('is-lamp-mode', lamp !== null);
+    if (this.#lampMode && this.#lampTarget) {
+      this.#lampMode.setAttribute('aria-pressed', String(lamp !== null));
+      const device = cursorLamp(state, card);
+      this.#lampTarget.textContent = lamp
+        ? `${state.devices.indexOf(device) + 1}${hasOwnValues(state.lamps, device) ? ' OWN' : ''}`
+        : '';
+    }
     element.classList.toggle('is-off', !state.power);
     // Zigbee white: HUE is the colour temperature, its scale goes from cool to warm.
-    element.classList.toggle('is-white', isWhite(zigbee, state.saturation));
+    element.classList.toggle('is-white', isWhite(zigbee, saturation));
     element.style.setProperty('--scene-color', color);
     this.#hex.textContent = color.toUpperCase();
     const activeEffect = isDynamic(this.id) && state.power ? state.effect : null;

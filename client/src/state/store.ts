@@ -34,6 +34,8 @@ export type CardState = {
   screen: ScreenName;
   // Fader positions that are not the scene's value: EFFECT and ACTION within their zone, the MASK cursor.
   positions: { effect?: number; mask?: number; action?: number };
+  // LAMP mode (Zigbee): HUE, SATURATION and BRIGHTNESS edit the lamp under the MASK cursor.
+  lampMode: boolean;
   // The slot waiting for a second press, and its expiry.
   armed: Armed;
   armTimer: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +74,7 @@ export const fields: Field[] = [
   'velocity',
   'active',
   'disabled',
+  'lamps',
 ];
 export const localEdits = new Map<SceneId, SceneEdits>();
 let version = 0;
@@ -100,6 +103,7 @@ export function cardState(id: SceneId): CardState {
     card = {
       screen: 'ctrl',
       positions: {},
+      lampMode: false,
       armed: null,
       armTimer: undefined,
       draft: null,

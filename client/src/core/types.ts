@@ -10,8 +10,19 @@ export type StripSceneConfig = Schemas['StripSceneConfig'];
 export type SceneKind = SceneConfig['kind'];
 export type PsuConfig = Schemas['PsuConfig'];
 export type Field =
-  'power' | 'hue' | 'saturation' | 'brightness' | 'effect' | 'velocity' | 'active' | 'disabled';
-export type ParameterField = Exclude<Field, 'power' | 'active' | 'disabled'>;
+  | 'power'
+  | 'hue'
+  | 'saturation'
+  | 'brightness'
+  | 'effect'
+  | 'velocity'
+  | 'active'
+  | 'disabled'
+  | 'lamps';
+export type ParameterField = Exclude<Field, 'power' | 'active' | 'disabled' | 'lamps'>;
+// The fields a lamp of a Zigbee scene may set for itself.
+export type LampField = 'hue' | 'saturation' | 'brightness';
+export type SceneLamps = SceneState['lamps'];
 export type NumericField = Exclude<ParameterField, 'effect'>;
 export type SceneState = Schemas['SceneState'];
 export type Effect = SceneState['effect'];

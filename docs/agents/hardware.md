@@ -5,7 +5,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 ## Goal context
 
 - Avoid Tuya cloud, TinyTuya, proprietary application dependencies and vendor-only local APIs.
-- Keep room for future control of individual bulbs and strips; the first UI controls zones. Future inputs such as MIDI controllers and a Telegram bot should go through the same application API.
+- Keep room for future control of individual strips. Individual Zigbee bulbs can be set within a scene (LAMP mode, 2026-12-03); not yet tried on the real bulbs: check for flashes when the scene switches between group and per-lamp commands. Future inputs such as MIDI controllers and a Telegram bot should go through the same application API.
 
 ## Hardware and zones
 

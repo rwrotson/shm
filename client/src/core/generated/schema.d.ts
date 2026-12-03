@@ -163,6 +163,30 @@ export interface components {
       detail?: components['schemas']['ValidationError'][];
     };
     /**
+     * LampOverride
+     * @description A lamp's own parameters on top of its scene; unset fields follow the scene.
+     */
+    LampOverride: {
+      /** Brightness */
+      brightness?: number;
+      /** Hue */
+      hue?: number;
+      /** Saturation */
+      saturation?: number;
+    };
+    /**
+     * LampParameters
+     * @description A lamp's own parameters; absent fields follow the scene.
+     */
+    LampParameters: {
+      /** Brightness */
+      brightness?: number;
+      /** Hue */
+      hue?: number;
+      /** Saturation */
+      saturation?: number;
+    };
+    /**
      * LibraryState
      * @description The public presets and schedule.
      */
@@ -229,6 +253,10 @@ export interface components {
       effect?: string | null;
       /** Hue */
       hue: number;
+      /** Lamps */
+      lamps?: {
+        [key: string]: components['schemas']['LampParameters'];
+      } | null;
       /** Power */
       power: boolean;
       /** Saturation */
@@ -273,6 +301,10 @@ export interface components {
        * @enum {string}
        */
       kind: 'strip' | 'zigbee';
+      /** Lamps */
+      lamps: {
+        [key: string]: components['schemas']['LampParameters'];
+      };
       /** Name */
       name: string;
       /** Online */
@@ -435,6 +467,10 @@ export interface components {
       effect?: components['schemas']['Effect'];
       /** Hue */
       hue?: number;
+      /** Lamps */
+      lamps?: {
+        [key: string]: components['schemas']['LampOverride'];
+      };
       /** Power */
       power?: boolean;
       /** Saturation */

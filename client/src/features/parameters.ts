@@ -12,6 +12,8 @@ export const parameterShortcuts: Record<ParameterField, ShortcutSpec> = {
 export const keymapShortcut: ShortcutSpec = { label: 'KEYS', underlineIndex: 0 };
 // MASK: a fader over the lamps of a Zigbee scene; Enter toggles the lamp whose zone the fader is in.
 export const maskShortcut: ShortcutSpec = { label: 'MASK', underlineIndex: 0 };
+// LAMP mode: HUE, SATURATION and BRIGHTNESS edit the lamp under the MASK cursor.
+export const lampShortcut: ShortcutSpec = { label: 'LAMP', underlineIndex: 0 };
 export const parameterOrder: ParameterField[] = [
   'hue',
   'saturation',
@@ -28,7 +30,12 @@ export const logKeys: Record<ParameterField, string> = {
 };
 
 requireUniqueShortcuts(
-  [...parameterOrder.map((field) => parameterShortcuts[field]), maskShortcut, keymapShortcut],
+  [
+    ...parameterOrder.map((field) => parameterShortcuts[field]),
+    maskShortcut,
+    lampShortcut,
+    keymapShortcut,
+  ],
   'Parameter',
 );
 export const parameterByCode = new Map(
