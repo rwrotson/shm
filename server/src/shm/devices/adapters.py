@@ -8,6 +8,7 @@ from shm.core.mqtt_topics import (
     zigbee_command_topic,
     zigbee_state_topic,
 )
+from shm.devices.raw_levels import RawLevels
 from shm.devices.zones import ZoneState, zigbee_dark, zigbee_level
 
 # White at saturation 0: hue then sets the white LEDs' colour temperature in mired, coolest at hue 0
@@ -247,45 +248,23 @@ class ZigbeeGroupAdapter:
         """Return the broadcasts of the group commands; lamp commands are unicast."""
         return sum(zigbee_broadcasts(payload) for topic, payload in commands if topic == self.topic)
 
-    @staticmethod
-    def track_raw_brightness(
-        pending: dict[str, int],
-        commands: list[tuple[str, dict[str, Any]]],
-    ) -> None:
-        """Remember the last raw level until a regular brightness or OFF supersedes it."""
-        for topic, payload in commands:
-            if "command" in payload:
-                pending[topic] = payload["command"]["payload"]["level"]
-            elif "brightness" in payload or payload.get("state") == "OFF":
-                pending.pop(topic, None)
+    def lit_topics(self, state: ZoneState) -> list[str]:
+        """Return the topics that the scene's current commands switch on."""
+        return [topic for topic, payload in self.messages(state) if payload["state"] == "ON"]
 
-    def retarget_pending_brightness(self, state: ZoneState, pending: dict[str, int]) -> None:
+    def retarget(self, state: ZoneState, levels: RawLevels) -> None:
         """Carry a pending group level to the still-lit lamps when control becomes individual."""
-        if pending:
-            lit_topics = [
-                topic for topic, payload in self.messages(state) if payload["state"] == "ON"
-            ]
-            if self.topic not in lit_topics:
-                group_level = pending.pop(self.topic, None)
-                if group_level is not None:
-                    for topic in lit_topics:
-                        pending.setdefault(topic, group_level)
-            for topic in pending.keys() - lit_topics:
-                del pending[topic]
+        if levels:
+            levels.retarget(self.topic, self.lit_topics(state))
 
-    def settle(self, state: ZoneState, pending: dict[str, int]) -> list[tuple[str, dict[str, Any]]]:
+    def settle(self, state: ZoneState, levels: RawLevels) -> list[tuple[str, dict[str, Any]]]:
         """Correct the cached brightness for topics whose raw level still matches the scene.
 
         Zigbee2MQTT does not see raw commands, so this updates its cached brightness (which its
         later reports carry) and retries a final value that the network dropped.
         """
-        self.retarget_pending_brightness(state, pending)
-        desired = zigbee_level(state.brightness)
-        return [
-            (topic, {"brightness": level, "transition": 0})
-            for topic, level in pending.items()
-            if level == desired
-        ]
+        self.retarget(state, levels)
+        return levels.corrections(zigbee_level(state.brightness))
 
 
 @dataclass(frozen=True)

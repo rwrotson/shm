@@ -17,6 +17,7 @@ from shm.core.errors import LibraryWriteError
 from shm.core.logs import get_logger
 from shm.core.mqtt_topics import BRIDGE_TOPICS, zigbee_command_topic
 from shm.devices.adapters import LightAdapter, Sent, ZigbeeGroupAdapter
+from shm.devices.raw_levels import RawLevels
 from shm.devices.zones import ZoneState
 from shm.services.pacing import RESERVE, BroadcastWindow, plan_send
 
@@ -87,7 +88,7 @@ class MqttTransport:
         self._scene_sends: dict[str, SceneSend] = {}
         self._wake = {zone_id: asyncio.Event() for zone_id in adapters}
         self._sent: dict[str, Sent] = {zone_id: {} for zone_id in adapters}
-        self._pending_levels: dict[str, dict[str, int]] = {}
+        self._pending_levels: dict[str, RawLevels] = {}
         self._held_until: dict[str, float] = {}
         self._last_sent: dict[str, float] = {}
         self._changed_at: dict[str, float] = {}
@@ -245,7 +246,7 @@ class MqttTransport:
         self._scene_sends[zone_id] = SceneSend(state.revision)
         pending = self._pending_levels.get(zone_id)
         if pending and isinstance(adapter, ZigbeeGroupAdapter):
-            adapter.retarget_pending_brightness(state, pending)
+            adapter.retarget(state, pending)
         self._changed_at[zone_id] = time.monotonic()
         self._wake[zone_id].set()
         if zone_id not in self._senders:
@@ -330,7 +331,7 @@ class MqttTransport:
         """
         adapter = self.adapters[zone_id]
         wake = self._wake[zone_id]
-        pending = self._pending_levels.setdefault(zone_id, {})
+        pending = self._pending_levels.setdefault(zone_id, RawLevels())
         sent_any = False
         commands: list[tuple[str, dict[str, Any]]] | None
         while True:
@@ -364,7 +365,7 @@ class MqttTransport:
     ) -> None:
         adapter = self.adapters[zone_id]
         if main and isinstance(adapter, ZigbeeGroupAdapter):
-            adapter.track_raw_brightness(self._pending_levels[zone_id], commands)
+            self._pending_levels[zone_id].track(commands)
         now = time.monotonic()
         self._last_sent[zone_id] = now
         self._held_until[zone_id] = now + adapter.hold
@@ -373,7 +374,7 @@ class MqttTransport:
     async def _settle(
         self,
         zone_id: str,
-        pending: dict[str, int],
+        pending: RawLevels,
     ) -> list[tuple[str, dict[str, Any]]] | None:
         """Return the corrections, an empty list if woken, or None if the sender is done."""
         adapter = self.adapters[zone_id]

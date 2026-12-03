@@ -45,6 +45,7 @@ in `api` and `main`.
 | `services/pacing.py` | Zigbee broadcast window and `plan_send`: when a scene's next command may go out |
 | `devices/zones.py` | `ZoneState`, `ZonePatch`, patch and report rules, MASK and disabled lamps |
 | `devices/adapters.py` | Zigbee group and strip MQTT adapters |
+| `devices/raw_levels.py` | pending raw brightness level per topic (`RawLevels`) |
 | `devices/strip.py` | strip command, frame rendering and current estimate |
 | `core/config.py` | `config/setup.toml` parser (`load_setup`) and `ConfigError` |
 | `core/env.py` | `EnvSettings`, `load_env_settings()` |

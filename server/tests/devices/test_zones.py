@@ -10,6 +10,7 @@ from shm.devices.adapters import (
     zigbee_broadcasts,
     zigbee_changes,
 )
+from shm.devices.raw_levels import RawLevels
 from shm.devices.zones import (
     ZoneState,
     apply_patch,
@@ -268,15 +269,15 @@ def test_zigbee_settle_resends_the_last_raw_brightness_through_zigbee2mqtt() -> 
     state = initial_zones()["zigbee_a"]
     apply_patch(state, {"power": True, "brightness": 12})
     topic = "zigbee2mqtt/group_a/set"
-    pending: dict[str, int] = {}
-    adapter.track_raw_brightness(pending, [(topic, level_command(10)), (topic, level_command(30))])
-    adapter.track_raw_brightness(pending, [(topic, {"color_temp": 300, "transition": 0})])
-    assert pending == {topic: 30}
+    pending = RawLevels()
+    pending.track([(topic, level_command(10)), (topic, level_command(30))])
+    pending.track([(topic, {"color_temp": 300, "transition": 0})])
+    assert pending.corrections(30) == [(topic, {"brightness": 30, "transition": 0})]
     assert adapter.settle(state, pending) == [(topic, {"brightness": 30, "transition": 0})]
     apply_patch(state, {"brightness": 20})
     assert adapter.settle(state, pending) == []
-    adapter.track_raw_brightness(pending, adapter.messages(state))
-    assert pending == {}
+    pending.track(adapter.messages(state))
+    assert not pending
 
 
 def test_strip_commands_skip_unchanged_states() -> None:
