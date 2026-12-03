@@ -27,7 +27,7 @@ in `api` and `main`.
 | --- | --- |
 | `main.py` | `create_app()`: the FastAPI app around a `Runtime`, lifespan, error handlers |
 | `api/router.py` | `/api` router of the domain routers below |
-| `api/deps.py` | `RuntimeDep`, `ControllerDep`, `SetupDep` |
+| `api/deps.py` | `RuntimeDep`, `ControllerDep`, `PanelsDep`, `PresetsDep`, `ScheduleDep`; the `Mutation…Dep` variants run the shared `X-SHM-Instance-ID` check |
 | `api/exception_handlers.py` | domain errors → status and `{"detail": message}` |
 | `api/models.py` | Public OpenAPI response schemas and the shared state snapshot |
 | `api/config/` | `GET /api/config` |
@@ -36,8 +36,12 @@ in `api` and `main`.
 | `api/presets/` | preset save, load and delete; `PresetSave` |
 | `api/schedule/` | TIME schedule entries |
 | `api/ws/` | `/api/ws` state stream; pings after 15 s of silence |
-| `runtime.py` | `Runtime`: env, setup, library, controller and scheduler of one app |
-| `services/controller.py` | `Controller`, scene state, library, device reports and panel snapshots |
+| `runtime.py` | `Runtime`: env, setup, library, controller, `panels`, `presets`, `schedule` and scheduler of one app |
+| `services/controller.py` | `Controller`: scene state, device reports and scene PATCH; owns `panels` and `bridge` |
+| `services/panels.py` | `PanelHub`: instance ID, state sequence, state message and coalescing WebSocket mailboxes |
+| `services/zigbee_bridge.py` | `ZigbeeBridge`: bridge online flag, group and device lists, Zigbee group readiness |
+| `services/presets.py` | `PresetService`: save, clear and load preset slots |
+| `services/schedule.py` | `ScheduleService`: add, replace and delete TIME entries |
 | `services/mqtt/transport.py` | `MqttTransport`: facade the controller uses; owns the shared broadcast window |
 | `services/mqtt/connection.py` | `MqttConnection`: Paho client, subscriptions, events handed to asyncio, `publish`; `paho_client` |
 | `services/mqtt/scene_sender.py` | `SceneSender`: one scene's command cache, pacing, settle and sender task; `SceneSend` |
@@ -45,7 +49,7 @@ in `api` and `main`.
 | `services/mqtt/callbacks.py` | `MqttCallbacks` and `LampOffErrors` exchanged with the controller |
 | `services/library.py` | `Library.open(setup, directory)`: presets, schedule and disabled devices in `library.json` (`ConfigError` for an unreadable file); `due_entries` |
 | `services/library_models.py` | frozen dataclasses `Preset`, `ScheduleEntry`, `EntryFields`, `Creation` and the actions, with `from_json`/`to_json` and the input parsers |
-| `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` through the controller's methods |
+| `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` through `PresetService` and the controller |
 | `services/pacing.py` | Zigbee broadcast window and `plan_send`: when a scene's next command may go out |
 | `devices/zones.py` | `ZoneState`, `ZonePatch`, patch and report rules, MASK and disabled lamps |
 | `devices/adapters.py` | Zigbee group and strip MQTT adapters |

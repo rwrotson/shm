@@ -24,6 +24,8 @@ from shm.services.controller import Controller
 from shm.services.library import Library
 from shm.services.mqtt import lamp_off, scene_sender
 from shm.services.pacing import BroadcastWindow, Plan, plan_send
+from shm.services.presets import PresetService
+from shm.services.schedule import ScheduleService
 from shm.services.scheduler import Scheduler
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
 
@@ -175,6 +177,11 @@ def run_live(
     asyncio.run(run())
 
 
+def scheduler_for(controller: Controller) -> Scheduler:
+    """A scheduler for a controller built outside the runtime."""
+    return Scheduler(PresetService(controller, controller.library), controller, controller.library)
+
+
 async def idle(controller: Controller) -> None:
     """Wait until every scene's sender is done."""
     await controller.transport.drain()
@@ -192,7 +199,7 @@ def test_time_error_survives_reports_and_clears_on_accepted_patch(
     error = "TIME 07:30: Empty slot"
 
     async def scenario() -> None:
-        await Scheduler(controller).run_due(datetime.fromisoformat("2026-10-05T07:30:00"))
+        await scheduler_for(controller).run_due(datetime.fromisoformat("2026-10-05T07:30:00"))
         assert controller.snapshot()[scene.id]["error"] == error
 
         client.report("zigbee2mqtt/group_a", {"error": "Device error"})
@@ -228,7 +235,7 @@ def test_time_retries_a_failed_queued_command_during_its_minute(
     failure: str,
 ) -> None:
     controller, client = live
-    scheduler = Scheduler(controller)
+    scheduler = scheduler_for(controller)
     now = datetime.fromisoformat("2026-10-05T07:30:00")
     scene = controller.zone("zigbee_a")
     topic = controller.adapters[scene.id].topic
@@ -284,7 +291,7 @@ def test_time_retries_a_partial_group_publish_and_keeps_its_broadcast_cost(
     live: tuple[Controller, FakeMqtt],
 ) -> None:
     controller, client = live
-    scheduler = Scheduler(controller)
+    scheduler = scheduler_for(controller)
     now = datetime.fromisoformat("2026-10-05T07:30:00")
     scene = controller.zone("zigbee_a")
     adapter = controller.adapters[scene.id]
@@ -336,11 +343,12 @@ def test_time_drops_failed_publish_on_expiry_or_superseding_edit(
     supersede: str | None,
 ) -> None:
     controller, client = live
-    scheduler = Scheduler(controller)
+    scheduler = scheduler_for(controller)
     now = datetime.fromisoformat("2026-10-05T07:30:00")
     scene = controller.zone("strip_a")
     fields = {"time": "07:30", "days": [0], "action": {"power": False}}
     entry, _ = controller.library.add_entry(scene.id, fields)
+    schedule = ScheduleService(controller, controller.library)
 
     async def scenario() -> None:
         client.rc = mqtt.MQTT_ERR_NO_CONN
@@ -354,9 +362,9 @@ def test_time_drops_failed_publish_on_expiry_or_superseding_edit(
             await controller.patch(scene.id, ZonePatch(power=True))
             await idle(controller)
         elif supersede == "entry":
-            await controller.update_entry(scene.id, entry["id"], fields)
+            await schedule.update(scene.id, entry["id"], fields)
         elif supersede == "delete":
-            await controller.remove_entry(scene.id, entry["id"])
+            await schedule.remove(scene.id, entry["id"])
         revision, publishes = scene.revision, client.published.copy()
         if supersede:
             await scheduler.run_due(now.replace(second=59))
@@ -379,7 +387,7 @@ def test_time_treats_a_deduplicated_command_as_success(
     live: tuple[Controller, FakeMqtt],
 ) -> None:
     controller, client = live
-    scheduler = Scheduler(controller)
+    scheduler = scheduler_for(controller)
     now = datetime.fromisoformat("2026-10-05T07:30:00")
     scene = controller.zone("strip_a")
     controller.library.add_entry(
@@ -878,8 +886,9 @@ def test_report_clears_preset_and_invalidates_commands_only_when_managed_values_
     async def scenario() -> None:
         active = zone.devices[:1] if masked else zone.devices
         await controller.patch(zone.id, ZonePatch(power=True, brightness=80, active=active))
-        await controller.save_preset(zone.id, 1, None)
-        await controller.load_preset(zone.id, 1)
+        presets = PresetService(controller, controller.library)
+        await presets.save(zone.id, 1, None)
+        await presets.load(zone.id, 1)
         await idle(controller)
         initial = client.published.copy()
         assert initial[0][1]["state"] == "ON"
@@ -1046,8 +1055,8 @@ def test_patch_coalesces_updates_for_a_blocked_subscriber(runtime: Runtime) -> N
     controller = runtime.controller
 
     async def scenario() -> None:
-        slow = controller.subscribe()
-        healthy = controller.subscribe()
+        slow = controller.panels.subscribe()
+        healthy = controller.panels.subscribe()
         in_flight = slow.get_nowait()
         healthy.get_nowait()
         assert json.loads(in_flight)["zones"]["strip_a"]["power"] is False

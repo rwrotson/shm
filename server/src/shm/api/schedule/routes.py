@@ -2,7 +2,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header
 
-from shm.api.deps import MUTATION_RESPONSES, MutationControllerDep
+from shm.api.deps import MUTATION_RESPONSES, MutationScheduleDep
 from shm.api.models import ScheduleEntry, ScheduleEntryInput
 
 router = APIRouter(prefix="/zones/{zone_id}/schedule", responses=MUTATION_RESPONSES)
@@ -22,14 +22,14 @@ router = APIRouter(prefix="/zones/{zone_id}/schedule", responses=MUTATION_RESPON
 async def add_entry(
     zone_id: str,
     entry: ScheduleEntryInput,
-    controller: MutationControllerDep,
+    schedule: MutationScheduleDep,
     idempotency_key: Annotated[
         str | None,
         Header(alias="Idempotency-Key", min_length=1, max_length=128),
     ] = None,
 ) -> dict[str, Any]:
     """Add a schedule entry, or return the existing entry for a matching create retry."""
-    return await controller.add_entry(zone_id, entry.model_dump(), idempotency_key)
+    return await schedule.add(zone_id, entry.model_dump(), idempotency_key)
 
 
 @router.put("/{entry_id}", response_model=None, responses={200: {"model": ScheduleEntry}})
@@ -37,13 +37,13 @@ async def update_entry(
     zone_id: str,
     entry_id: str,
     entry: ScheduleEntryInput,
-    controller: MutationControllerDep,
+    schedule: MutationScheduleDep,
 ) -> dict[str, Any]:
     """Replace a schedule entry."""
-    return await controller.update_entry(zone_id, entry_id, entry.model_dump())
+    return await schedule.update(zone_id, entry_id, entry.model_dump())
 
 
 @router.delete("/{entry_id}", status_code=204)
-async def remove_entry(zone_id: str, entry_id: str, controller: MutationControllerDep) -> None:
+async def remove_entry(zone_id: str, entry_id: str, schedule: MutationScheduleDep) -> None:
     """Delete a schedule entry."""
-    await controller.remove_entry(zone_id, entry_id)
+    await schedule.remove(zone_id, entry_id)

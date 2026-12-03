@@ -5,6 +5,8 @@ from shm.core.env import EnvSettings
 from shm.services.controller import Controller
 from shm.services.library import Library
 from shm.services.mqtt import MqttFactory, paho_client
+from shm.services.presets import PresetService
+from shm.services.schedule import ScheduleService
 from shm.services.scheduler import Scheduler
 
 
@@ -28,7 +30,10 @@ class Runtime:
         self.setup = setup
         self.library = library
         self.controller = Controller(setup, library, env, mqtt_factory=mqtt_factory)
-        self.scheduler = Scheduler(self.controller, schedule_tz)
+        self.panels = self.controller.panels
+        self.presets = PresetService(self.controller, library)
+        self.schedule = ScheduleService(self.controller, library)
+        self.scheduler = Scheduler(self.presets, self.controller, library, schedule_tz)
 
     @classmethod
     def create(cls, env: EnvSettings) -> Runtime:

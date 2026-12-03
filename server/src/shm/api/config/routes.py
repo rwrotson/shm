@@ -20,5 +20,5 @@ router = APIRouter()
 )
 async def get_config(runtime: RuntimeDep, response: Response) -> dict[str, Any]:
     """Return the scenes and power supply the panel draws."""
-    response.headers[INSTANCE_HEADER] = runtime.controller.instance_id
+    response.headers[INSTANCE_HEADER] = runtime.panels.instance_id
     return runtime.setup.public()

@@ -27,5 +27,5 @@ async def patch_zone(
 ) -> dict[str, Any]:
     """Change a scene's parameters and return its state."""
     state = await controller.patch(zone_id, patch)
-    response.headers[INSTANCE_HEADER] = controller.instance_id
+    response.headers[INSTANCE_HEADER] = controller.panels.instance_id
     return state.json()

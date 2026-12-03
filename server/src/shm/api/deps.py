@@ -4,6 +4,9 @@ from fastapi import Depends, Header, HTTPException, Request, WebSocket
 
 from shm.runtime import Runtime
 from shm.services.controller import Controller
+from shm.services.panels import PanelHub
+from shm.services.presets import PresetService
+from shm.services.schedule import ScheduleService
 
 
 def get_runtime(request: Request) -> Runtime:
@@ -26,6 +29,30 @@ def get_controller(runtime: RuntimeDep) -> Controller:
 
 ControllerDep = Annotated[Controller, Depends(get_controller)]
 
+
+def get_panels(runtime: RuntimeDep) -> PanelHub:
+    """Provide the panel hub (state messages and WebSocket mailboxes)."""
+    return runtime.panels
+
+
+PanelsDep = Annotated[PanelHub, Depends(get_panels)]
+
+
+def get_presets(runtime: RuntimeDep) -> PresetService:
+    """Provide the preset service."""
+    return runtime.presets
+
+
+PresetsDep = Annotated[PresetService, Depends(get_presets)]
+
+
+def get_schedule(runtime: RuntimeDep) -> ScheduleService:
+    """Provide the schedule service."""
+    return runtime.schedule
+
+
+ScheduleDep = Annotated[ScheduleService, Depends(get_schedule)]
+
 INSTANCE_HEADER = "X-SHM-Instance-ID"
 MUTATION_RESPONSES: dict[int | str, dict[str, Any]] = {
     409: {
@@ -44,18 +71,37 @@ MUTATION_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
-async def get_mutation_controller(
-    controller: ControllerDep,
+async def check_instance(
+    panels: PanelsDep,
     instance_id: Annotated[str | None, Header(alias=INSTANCE_HEADER)] = None,
-) -> Controller:
+) -> None:
     """Reject writes addressed to a different API instance."""
-    if instance_id is not None and instance_id != controller.instance_id:
+    if instance_id is not None and instance_id != panels.instance_id:
         raise HTTPException(
             status_code=409,
             detail="The light server restarted. Try again after the panel resyncs.",
-            headers={INSTANCE_HEADER: controller.instance_id},
+            headers={INSTANCE_HEADER: panels.instance_id},
         )
+
+
+InstanceCheckDep = Annotated[None, Depends(check_instance)]
+
+
+async def get_mutation_controller(controller: ControllerDep, _: InstanceCheckDep) -> Controller:
+    """Provide the scene controller after the instance check."""
     return controller
 
 
+async def get_mutation_presets(presets: PresetsDep, _: InstanceCheckDep) -> PresetService:
+    """Provide the preset service after the instance check."""
+    return presets
+
+
+async def get_mutation_schedule(schedule: ScheduleDep, _: InstanceCheckDep) -> ScheduleService:
+    """Provide the schedule service after the instance check."""
+    return schedule
+
+
 MutationControllerDep = Annotated[Controller, Depends(get_mutation_controller)]
+MutationPresetsDep = Annotated[PresetService, Depends(get_mutation_presets)]
+MutationScheduleDep = Annotated[ScheduleService, Depends(get_mutation_schedule)]

@@ -49,9 +49,9 @@ async def websocket_state(
     runtime: Annotated[Runtime, Depends(get_socket_runtime)],
 ) -> None:
     """Send the current state and subsequent updates until the panel disconnects."""
-    controller = runtime.controller
+    panels = runtime.panels
     await websocket.accept()
-    mailbox = controller.subscribe()
+    mailbox = panels.subscribe()
     sender = asyncio.create_task(_send_states(websocket, mailbox))
     receiver = asyncio.create_task(_receive_until_disconnect(websocket))
     timed_out = False
@@ -64,7 +64,7 @@ async def websocket_state(
     except TimeoutError:
         timed_out = True
     finally:
-        controller.unsubscribe(mailbox)
+        panels.unsubscribe(mailbox)
         sender.cancel()
         receiver.cancel()
         await asyncio.gather(sender, receiver, return_exceptions=True)

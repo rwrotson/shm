@@ -7,8 +7,9 @@ from shm.core.errors import ServiceUnavailableError, ShmError
 from shm.core.logs import get_logger
 from shm.devices.zones import ZonePatch
 from shm.services.controller import Controller
-from shm.services.library import due_entries
+from shm.services.library import Library, due_entries
 from shm.services.library_models import PresetAction, ScheduleEntry
+from shm.services.presets import PresetService
 
 log = get_logger(__name__)
 
@@ -27,8 +28,16 @@ class _Attempt:
 class Scheduler:
     """Run the TIME schedule entries of every scene in the server's time zone."""
 
-    def __init__(self, controller: Controller, tz: ZoneInfo | None = None) -> None:
+    def __init__(
+        self,
+        presets: PresetService,
+        controller: Controller,
+        library: Library,
+        tz: ZoneInfo | None = None,
+    ) -> None:
+        self.presets = presets
         self.controller = controller
+        self.library = library
         self._tz = tz
 
         # Completed and skipped entries share a key across a repeated wall-clock minute.
@@ -53,7 +62,7 @@ class Scheduler:
         minute = now.replace(tzinfo=None, second=0, microsecond=0, fold=0)
         try:
             self._check_attempts(minute, now.fold)
-            for zone_id, entry in due_entries(controller.schedule(), now):
+            for zone_id, entry in due_entries(self.library.schedule, now):
                 key = (minute, entry.id)
                 if key in self._finished or key in self._waiting:
                     continue
@@ -61,7 +70,7 @@ class Scheduler:
                 try:
                     action = entry.fields.action
                     if isinstance(action, PresetAction):
-                        await controller.load_preset(zone_id, action.preset)
+                        await self.presets.load(zone_id, action.preset)
                     else:
                         await controller.patch(zone_id, ZonePatch(power=False))
                 except ServiceUnavailableError as error:
@@ -94,7 +103,7 @@ class Scheduler:
         controller = self.controller
         for key, attempt in tuple(self._waiting.items()):
             zone_id = attempt.zone_id
-            entries = controller.schedule().get(zone_id, [])
+            entries = self.library.schedule.get(zone_id, [])
             if controller.revision(zone_id) != attempt.revision or not any(
                 entry is attempt.entry for entry in entries
             ):
@@ -103,7 +112,7 @@ class Scheduler:
                 continue
             reason = attempt.error
             if reason is None:
-                outcome = controller.scene_send(zone_id)
+                outcome = controller.transport.scene_send(zone_id)
                 if outcome is None or outcome.revision != attempt.revision or not outcome.done:
                     continue
                 reason = outcome.error

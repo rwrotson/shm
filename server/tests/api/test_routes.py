@@ -21,7 +21,7 @@ from tests.support.setup import BRIDGE_DEVICE_LIST, FIXTURE, group_report
 def test_config_is_the_public_setup(app: FastAPI, runtime: Runtime) -> None:
     response = request(app, "GET", "/api/config")
     assert response.status_code == 200
-    assert response.headers["X-SHM-Instance-ID"] == runtime.controller.instance_id
+    assert response.headers["X-SHM-Instance-ID"] == runtime.panels.instance_id
     assert response.json() == runtime.setup.public()
     assert (
         SetupConfig.model_validate(response.json()).model_dump(exclude_unset=True)
@@ -149,7 +149,7 @@ def test_strip_patch_validates_effect(app: FastAPI) -> None:
 
 def test_mutations_reject_a_stale_instance(app: FastAPI, runtime: Runtime) -> None:
     scene = "/api/zones/zigbee_a"
-    instance = runtime.controller.instance_id
+    instance = runtime.panels.instance_id
     header = "X-SHM-Instance-ID"
     entry = {"time": "00:00", "days": [0], "action": {"power": False}}
     assert request(app, "PUT", f"{scene}/presets/1", json={}, headers={header: instance}).is_success
@@ -405,13 +405,13 @@ def test_websocket_sends_state_now_and_after_changes(app: FastAPI, runtime: Runt
             changed = json.loads((await outgoing.get())["text"])
             assert changed["zones"]["strip_a"]["power"] is True
             assert changed["sync"]["sequence"] == first["sync"]["sequence"] + 1
-            assert changed["sync"] == runtime.controller.message()["sync"]
+            assert changed["sync"] == runtime.panels.message()["sync"]
             incoming.put_nowait({"type": "websocket.disconnect"})
 
     with patch.object(
-        runtime.controller,
+        runtime.panels,
         "unsubscribe",
-        wraps=runtime.controller.unsubscribe,
+        wraps=runtime.panels.unsubscribe,
     ) as unsubscribe:
         asyncio.run(scenario())
         unsubscribe.assert_called_once()
@@ -514,9 +514,9 @@ def test_websocket_cleans_up_after_failed_send(runtime: Runtime, blocked: bool) 
     with (
         patch.object(ws_routes, "SEND_TIMEOUT_S", 0.01),
         patch.object(
-            runtime.controller,
+            runtime.panels,
             "unsubscribe",
-            wraps=runtime.controller.unsubscribe,
+            wraps=runtime.panels.unsubscribe,
         ) as unsubscribe,
     ):
         asyncio.run(ws_routes.websocket_state(websocket, runtime))
@@ -548,7 +548,7 @@ def test_websocket_pings_a_quiet_panel_between_states(runtime: Runtime) -> None:
             await runtime.controller.patch("strip_a", ZonePatch(power=True))
             changed = await frame()
             assert changed["type"] == "state"
-            assert changed["sync"] == runtime.controller.message()["sync"]
+            assert changed["sync"] == runtime.panels.message()["sync"]
             assert await frame() == {"type": "ping"}
             incoming.put_nowait({"type": "websocket.disconnect"})
 
@@ -577,7 +577,7 @@ def test_websocket_ping_never_replaces_a_waiting_state(runtime: Runtime) -> None
     async def scenario() -> None:
         websocket = WebSocket({"type": "websocket"}, receive, send)
         await websocket.accept()
-        mailbox = controller.subscribe()
+        mailbox = controller.panels.subscribe()
         sender = asyncio.create_task(ws_routes._send_states(websocket, mailbox))
         try:
             async with asyncio.timeout(1):
@@ -590,9 +590,9 @@ def test_websocket_ping_never_replaces_a_waiting_state(runtime: Runtime) -> None
             async with asyncio.timeout(1):
                 await mailbox.join()
             assert [frame["type"] for frame in sent] == ["state", "ping", "state"]
-            assert sent[2] == {"type": "state", **controller.message()}
+            assert sent[2] == {"type": "state", **controller.panels.message()}
         finally:
-            controller.unsubscribe(mailbox)
+            controller.panels.unsubscribe(mailbox)
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
 

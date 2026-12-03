@@ -1,0 +1,55 @@
+from typing import Any
+
+from pydantic import MISSING, ValidationError
+
+from shm.core.errors import InvalidInputError, NotFoundError
+from shm.devices.zones import ZonePatch, ZoneState
+from shm.services.controller import Controller
+from shm.services.library import Library
+
+
+class PresetService:
+    """Save, clear and load the preset slots of each scene."""
+
+    def __init__(self, controller: Controller, library: Library) -> None:
+        self.controller = controller
+        self.library = library
+
+    async def save(self, zone_id: str, slot: int, name: str | None) -> dict[str, Any]:
+        """Store the scene's parameters in a preset slot."""
+        state = self.controller.zone(zone_id)
+        preset = self.library.store(zone_id, slot, state.json(), name)
+        self.controller.panels.broadcast()
+        return preset
+
+    async def clear(self, zone_id: str, slot: int) -> None:
+        """Delete a preset."""
+        state = self.controller.zone(zone_id)
+        self.library.clear(zone_id, slot)
+        if state.preset == slot:
+            state.preset = None
+        self.controller.panels.broadcast()
+
+    async def load(self, zone_id: str, slot: int) -> ZoneState:
+        """Apply a preset and mark its slot on the scene."""
+        state = self.controller.zone(zone_id)
+        preset = self.library.preset(zone_id, slot)
+        if preset is None:
+            raise NotFoundError("Empty slot")
+        try:
+            patch = ZonePatch.model_validate(preset.state)
+        except ValidationError as error:
+            issue = error.errors(include_url=False, include_context=False, include_input=False)[0]
+            field = ".".join(map(str, issue["loc"]))
+            detail = f"{field}: {issue['msg']}" if field else issue["msg"]
+            raise InvalidInputError(f"Invalid preset {slot}: {detail}") from error
+        if patch.active is not MISSING:
+            patch.active = [
+                device
+                for device in patch.active
+                if device in state.devices and device not in state.disabled
+            ]
+        await self.controller.patch(zone_id, patch)
+        state.preset = slot
+        self.controller.panels.broadcast()
+        return state
