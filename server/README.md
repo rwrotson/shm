@@ -38,7 +38,11 @@ in `api` and `main`.
 | `api/ws/` | `/api/ws` state stream; pings after 15 s of silence |
 | `runtime.py` | `Runtime`: env, setup, library, controller and scheduler of one app |
 | `services/controller.py` | `Controller`, scene state, library, device reports and panel snapshots |
-| `services/mqtt_transport.py` | `MqttTransport`, Paho callbacks, sending, Zigbee pacing and OFF retries |
+| `services/mqtt/transport.py` | `MqttTransport`: facade the controller uses; owns the shared broadcast window |
+| `services/mqtt/connection.py` | `MqttConnection`: Paho client, subscriptions, events handed to asyncio, `publish`; `paho_client` |
+| `services/mqtt/scene_sender.py` | `SceneSender`: one scene's command cache, pacing, settle and sender task; `SceneSend` |
+| `services/mqtt/lamp_off.py` | `LampOffQueue`: CONF OFF publishing and retries |
+| `services/mqtt/callbacks.py` | `MqttCallbacks` and `LampOffErrors` exchanged with the controller |
 | `services/library.py` | `Library.open(setup, directory)`: presets, schedule and disabled devices in `library.json` (`ConfigError` for an unreadable file); `due_entries` |
 | `services/library_models.py` | frozen dataclasses `Preset`, `ScheduleEntry`, `EntryFields`, `Creation` and the actions, with `from_json`/`to_json` and the input parsers |
 | `services/scheduler.py` | runs due schedule entries every 15 s in `TZ` through the controller's methods |

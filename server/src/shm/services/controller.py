@@ -22,7 +22,7 @@ from shm.devices.zones import (
 )
 from shm.services.library import Library
 from shm.services.library_models import ScheduleEntry
-from shm.services.mqtt_transport import (
+from shm.services.mqtt import (
     LampOffErrors,
     MqttCallbacks,
     MqttFactory,

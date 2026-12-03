@@ -9,7 +9,7 @@ import pytest
 from shm.core.config import ConfigError
 from shm.main import create_app
 from shm.runtime import Runtime
-from shm.services.mqtt_transport import SceneSend
+from shm.services.mqtt import SceneSend
 from tests.support.setup import FIXTURE
 
 

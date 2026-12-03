@@ -4,7 +4,7 @@ from shm.core.config import ConfigError, Setup, load_setup
 from shm.core.env import EnvSettings
 from shm.services.controller import Controller
 from shm.services.library import Library
-from shm.services.mqtt_transport import MqttFactory, paho_client
+from shm.services.mqtt import MqttFactory, paho_client
 from shm.services.scheduler import Scheduler
 
 

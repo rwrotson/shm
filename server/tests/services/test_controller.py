@@ -20,9 +20,9 @@ from shm.devices.adapters import StripAdapter, ZigbeeGroupAdapter, level_command
 from shm.devices.zones import ZonePatch
 from shm.main import create_app
 from shm.runtime import Runtime
-from shm.services import mqtt_transport
 from shm.services.controller import Controller
 from shm.services.library import Library
+from shm.services.mqtt import lamp_off, scene_sender
 from shm.services.pacing import BroadcastWindow, Plan, plan_send
 from shm.services.scheduler import Scheduler
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
@@ -177,8 +177,7 @@ def run_live(
 
 async def idle(controller: Controller) -> None:
     """Wait until every scene's sender is done."""
-    while controller.transport._senders:
-        await asyncio.gather(*controller.transport._senders.values())
+    await controller.transport.drain()
 
 
 def test_time_error_survives_reports_and_clears_on_accepted_patch(
@@ -519,7 +518,7 @@ def test_per_lamp_settle_keeps_idle_delay_with_a_full_broadcast_window(
     lamp = zone.devices[0]
     topic = f"zigbee2mqtt/{lamp}/set"
     clock = Mock(return_value=0.0)
-    monkeypatch.setattr(mqtt_transport, "time", Mock(monotonic=clock))
+    monkeypatch.setattr(scene_sender, "time", Mock(monotonic=clock))
     waiting_for_idle = asyncio.Event()
     idle_elapsed = asyncio.Event()
 
@@ -539,7 +538,7 @@ def test_per_lamp_settle_keeps_idle_delay_with_a_full_broadcast_window(
         clock.return_value = adapter.interval
         window = controller.transport.window
         window.add(window.limit, clock.return_value)
-        monkeypatch.setattr(mqtt_transport, "asyncio", Mock(wraps=asyncio, wait_for=wait_for_idle))
+        monkeypatch.setattr(scene_sender, "asyncio", Mock(wraps=asyncio, wait_for=wait_for_idle))
         await controller.patch(zone.id, ZonePatch(brightness=20))
         async with asyncio.timeout(1):
             await waiting_for_idle.wait()
@@ -590,7 +589,7 @@ def test_mask_replans_a_waiting_group_send_with_a_full_window(
     controller, client = live
     controller.transport.window = BroadcastWindow(3, 10)
     clock = Mock(return_value=0.0)
-    monkeypatch.setattr(mqtt_transport, "time", Mock(monotonic=clock))
+    monkeypatch.setattr(scene_sender, "time", Mock(monotonic=clock))
     plans: asyncio.Queue[tuple[int, Plan]] = asyncio.Queue()
 
     def record_plan(*args: Any, **kwargs: Any) -> Plan:
@@ -598,7 +597,7 @@ def test_mask_replans_a_waiting_group_send_with_a_full_window(
         plans.put_nowait((kwargs["cost"], plan))
         return plan
 
-    monkeypatch.setattr(mqtt_transport, "plan_send", record_plan)
+    monkeypatch.setattr(scene_sender, "plan_send", record_plan)
 
     async def scenario() -> None:
         zone = controller.zone("zigbee_a")
@@ -783,7 +782,7 @@ def test_fast_broker_reconnect_discards_waiting_zigbee_command(
     adapter = controller.adapters[zone.id]
     window = controller.transport.window
     clock = Mock(return_value=0.0)
-    monkeypatch.setattr(mqtt_transport, "time", Mock(monotonic=clock))
+    monkeypatch.setattr(scene_sender, "time", Mock(monotonic=clock))
 
     async def scenario() -> None:
         await controller.patch(zone.id, ZonePatch(power=False))
@@ -796,7 +795,8 @@ def test_fast_broker_reconnect_discards_waiting_zigbee_command(
         await asyncio.sleep(0)
         assert zone.pending
         assert client.published == initial
-        sender = controller.transport._senders[zone.id]
+        sender = controller.transport.sender_task(zone.id)
+        assert sender is not None
 
         client.disconnect_event()
         client.connect()
@@ -1066,7 +1066,7 @@ def test_conf_off_retries_and_can_be_cancelled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     controller, client = live
-    monkeypatch.setattr("shm.services.mqtt_transport.OFF_RETRY_S", 0.02)
+    monkeypatch.setattr("shm.services.mqtt.lamp_off.OFF_RETRY_S", 0.02)
     zone = controller.zones["zigbee_b"]
     lamp = zone.devices[0]
     off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
@@ -1192,7 +1192,7 @@ def test_pending_off_after_api_restart(
     zone = controller.zones["zigbee_b"]
     lamp = zone.devices[0]
     off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
-    monkeypatch.setattr(mqtt_transport, "OFF_RETRY_S", 0.02)
+    monkeypatch.setattr(lamp_off, "OFF_RETRY_S", 0.02)
 
     async def disable() -> None:
         controller.handle_report(BRIDGE_GROUPS, [])
@@ -1247,7 +1247,7 @@ def test_conf_retries_failed_off_cleanup_without_resending(
     zone = controller.zones["zigbee_b"]
     lamp = zone.devices[0]
     off = (f"zigbee2mqtt/{lamp}/set", {"state": "OFF"})
-    monkeypatch.setattr(mqtt_transport, "OFF_RETRY_S", 0.02)
+    monkeypatch.setattr(lamp_off, "OFF_RETRY_S", 0.02)
 
     async def scenario() -> None:
         controller.handle_report(BRIDGE_GROUPS, [])
@@ -1288,13 +1288,14 @@ async def start_commands_waiting_for_shutdown(
     await asyncio.sleep(0)
     await controller.patch("zigbee_a", ZonePatch(brightness=10))
     await asyncio.sleep(0)
-    sender = controller.transport._senders["zigbee_a"]
+    sender = controller.transport.sender_task("zigbee_a")
+    assert sender is not None
     assert not sender.done()
     assert len(client.published) == 1
 
     client.rc = mqtt.MQTT_ERR_NO_CONN
     await controller.patch("zigbee_a", ZonePatch(disabled=["zigbee_a_1"]))
-    retry = controller.transport._off_retry
+    retry = controller.transport.lamp_off.retry_task
     assert retry is not None
     return [sender, retry]
 
