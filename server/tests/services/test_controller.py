@@ -140,6 +140,12 @@ def live(runtime: Runtime, monkeypatch: pytest.MonkeyPatch) -> tuple[Controller,
     return controller, client
 
 
+def open_library(runtime: Runtime) -> Library:
+    """Reopen the library file of the runtime's temporary data directory."""
+    assert runtime.env.shm_data is not None
+    return Library.open(runtime.setup, runtime.env.shm_data)
+
+
 def bridge_group_list(controller: Controller) -> list[dict[str, object]]:
     return [
         group_report(adapter.group, controller.zone(zone_id).devices)
@@ -1194,7 +1200,7 @@ def test_pending_off_after_api_restart(
         await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
         assert client.published == [off]
         assert zone.errors.conf_off == f"CONF OFF {lamp}: {mqtt.error_string(client.rc)}"
-        assert Library.open(runtime.setup, runtime.env.shm_data).pending_off == {zone.id: [lamp]}
+        assert open_library(runtime).pending_off == {zone.id: [lamp]}
         if cancel:
             await controller.patch(zone.id, ZonePatch(disabled=[]))
             assert zone.errors.conf_off is None
@@ -1203,7 +1209,7 @@ def test_pending_off_after_api_restart(
     run_live(live, disable)
 
     async def restart() -> None:
-        reopened = Library.open(runtime.setup, runtime.env.shm_data)
+        reopened = open_library(runtime)
         broker = FakeMqtt()
         env = runtime.env.model_copy(update={"shm_demo": False})
         restarted = Runtime(env, runtime.setup, reopened, mqtt_factory=broker.factory)
@@ -1225,7 +1231,7 @@ def test_pending_off_after_api_restart(
             assert not restored_zone.online
             assert restored_zone.error == "Zigbee group is missing"
             assert broker.published == ([] if cancel else [off])
-            assert Library.open(runtime.setup, runtime.env.shm_data).pending_off == {}
+            assert open_library(runtime).pending_off == {}
             await asyncio.sleep(0.06)
             assert broker.published == ([] if cancel else [off])
 
@@ -1253,12 +1259,12 @@ def test_conf_retries_failed_off_cleanup_without_resending(
             await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
         assert client.published == [off]
         assert zone.errors.conf_off == f"CONF OFF {lamp}: Could not save the scene library"
-        assert Library.open(runtime.setup, runtime.env.shm_data).pending_off == {zone.id: [lamp]}
+        assert open_library(runtime).pending_off == {zone.id: [lamp]}
 
         await asyncio.sleep(0.06)
         assert client.published == [off]
         assert zone.errors.conf_off is None
-        reopened = Library.open(runtime.setup, runtime.env.shm_data)
+        reopened = open_library(runtime)
         assert reopened.disabled == {zone.id: [lamp]}
         assert reopened.pending_off == {}
 

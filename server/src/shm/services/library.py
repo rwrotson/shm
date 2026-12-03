@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, Self
 
 from shm.core.config import ConfigError, Setup
-from shm.core.env import DEFAULT_DATA_ROOT
 from shm.core.errors import (
     IdempotencyConflictError,
     InvalidInputError,
@@ -23,7 +22,6 @@ from shm.core.logs import get_logger
 
 log = get_logger(__name__)
 
-DEFAULT_DIR = DEFAULT_DATA_ROOT / "shm"
 PRESET_SLOTS = 8
 MAX_SCHEDULE = 6
 NAME_LENGTH = 12
@@ -150,9 +148,9 @@ class Library:
     pending_off: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
-    def open(cls, setup: Setup, directory: str | os.PathLike[str] | None = None) -> Self:
+    def open(cls, setup: Setup, directory: str | os.PathLike[str]) -> Self:
         """Load the library, dropping scenes and devices that are no longer in the setup."""
-        path = Path(directory or DEFAULT_DIR) / "library.json"
+        path = Path(directory) / "library.json"
         library = cls(setup, path)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
