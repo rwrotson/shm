@@ -53,11 +53,10 @@ class Scheduler:
         minute = now.replace(tzinfo=None, second=0, microsecond=0, fold=0)
         try:
             self._check_attempts(minute, now.fold)
-            for zone_id, entry in due_entries(controller.library.schedule, now):
+            for zone_id, entry in due_entries(controller.schedule(), now):
                 key = (minute, entry["id"])
                 if key in self._finished or key in self._waiting:
                     continue
-                state = controller.zones[zone_id]
                 self._finished.add(key)
                 try:
                     if "preset" in entry["action"]:
@@ -68,17 +67,21 @@ class Scheduler:
                     self._waiting[key] = _Attempt(
                         zone_id,
                         entry,
-                        state.revision,
+                        controller.revision(zone_id),
                         now.fold,
                         str(error),
                     )
                     self._finished.remove(key)
                 except ShmError as error:
-                    state.errors.time = f"TIME {now:%H:%M}: {error}"
-                    controller.broadcast()
+                    controller.set_time_error(zone_id, f"TIME {now:%H:%M}: {error}")
                 else:
                     if not controller.demo:
-                        self._waiting[key] = _Attempt(zone_id, entry, state.revision, now.fold)
+                        self._waiting[key] = _Attempt(
+                            zone_id,
+                            entry,
+                            controller.revision(zone_id),
+                            now.fold,
+                        )
                         self._finished.remove(key)
         finally:
             local_day = minute.toordinal()
@@ -90,8 +93,8 @@ class Scheduler:
         controller = self.controller
         for key, attempt in tuple(self._waiting.items()):
             zone_id = attempt.zone_id
-            entries = controller.library.schedule.get(zone_id, [])
-            if controller.zones[zone_id].revision != attempt.revision or not any(
+            entries = controller.schedule().get(zone_id, [])
+            if controller.revision(zone_id) != attempt.revision or not any(
                 entry is attempt.entry for entry in entries
             ):
                 del self._waiting[key]
@@ -99,7 +102,7 @@ class Scheduler:
                 continue
             reason = attempt.error
             if reason is None:
-                outcome = controller.transport.scene_send(zone_id)
+                outcome = controller.scene_send(zone_id)
                 if outcome is None or outcome.revision != attempt.revision or not outcome.done:
                     continue
                 reason = outcome.error

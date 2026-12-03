@@ -26,6 +26,7 @@ from shm.services.mqtt_transport import (
     MqttCallbacks,
     MqttFactory,
     MqttTransport,
+    SceneSend,
     paho_client,
 )
 
@@ -258,6 +259,23 @@ class Controller:
         if zone_id not in self.zones:
             raise NotFoundError("Unknown zone")
         return self.zones[zone_id]
+
+    def revision(self, zone_id: str) -> int:
+        """Return a scene's state revision."""
+        return self.zones[zone_id].revision
+
+    def schedule(self) -> dict[str, list[dict[str, Any]]]:
+        """Return the schedule entries of every scene."""
+        return self.library.schedule
+
+    def scene_send(self, zone_id: str) -> SceneSend | None:
+        """Return a scene's latest send tracked by the transport, if any."""
+        return self.transport.scene_send(zone_id)
+
+    def set_time_error(self, zone_id: str, message: str) -> None:
+        """Show a TIME schedule error on a scene and notify the panel."""
+        self.zones[zone_id].errors.time = message
+        self.broadcast()
 
     async def patch(self, zone_id: str, patch: ZonePatch) -> ZoneState:
         """Change a scene and send its command through the scene's rate-limited sender."""
