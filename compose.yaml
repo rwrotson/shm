@@ -1,7 +1,7 @@
 
 services:
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     restart: unless-stopped
     volumes:
       - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
@@ -10,7 +10,7 @@ services:
       - "${LAN_BIND_IP:?Set LAN_BIND_IP to the host LAN IP or 127.0.0.1}:1883:1883"
 
   zigbee2mqtt:
-    image: ghcr.io/koenkk/zigbee2mqtt:2
+    image: ghcr.io/koenkk/zigbee2mqtt:2.14.3@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a
     restart: unless-stopped
     depends_on:
       - mosquitto

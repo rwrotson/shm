@@ -60,6 +60,8 @@ Compose mounts `./config` read-only and binds `./data/shm` and `./data/shm-demo`
 
 nginx refreshes the API address through Docker's embedded DNS (`127.0.0.11`) every five seconds. The upstream `resolve` parameter requires nginx 1.27.3 or later.
 
+Image tags are pinned to the versions running on the home server (Zigbee2MQTT and Mosquitto also by digest). To upgrade, bump the tag (and digest), rebuild, and after a Zigbee2MQTT upgrade re-run `scripts/measure_drag.py`, because the Zigbee pacing and the raw `moveToLevelWithOnOff` command were measured against that converter version.
+
 Set `LAN_BIND_IP` in the shell or `.env` to the host's LAN IP, or to `127.0.0.1` for local-only access. Compose rejects a missing or empty value. The address applies to MQTT on 1883, Zigbee2MQTT on 8080 and the panel on 8088. Run `docker compose config --quiet` to validate the configuration before starting services.
 
 Compose reads `SHM_CONFIG` from the shell environment or `.env` and defaults to `/app/config/setup.toml`. Use a path inside the API container. For example, put `alternate.toml` in the host's `config/` directory and set `SHM_CONFIG=/app/config/alternate.toml`. Run `docker compose up -d api` to apply a variable change. After editing the contents of the selected file, run `docker compose restart api`.
