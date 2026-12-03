@@ -47,6 +47,7 @@ class ZoneErrors:
 
     conf_off: str | None = None
     send: str | None = None
+    time: str | None = None
     status: str | None = None
     group: str | None = None
 
@@ -80,7 +81,7 @@ class ZoneState:
     def error(self) -> str | None:
         """Return the error shown to the panel."""
         errors = self.errors
-        return errors.conf_off or errors.send or errors.status or errors.group
+        return errors.conf_off or errors.send or errors.time or errors.status or errors.group
 
     def json(self) -> dict[str, Any]:
         """Return the state as sent to the panel."""
@@ -151,6 +152,7 @@ def apply_patch(state: ZoneState, patch: dict[str, Any]) -> None:
     state.preset = None
     state.revision += 1
     state.pending = True
+    state.errors.time = None
     state.errors.status = None
 
 

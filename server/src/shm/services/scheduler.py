@@ -67,7 +67,7 @@ class Scheduler:
                 self._waiting[key] = _Attempt(zone_id, entry, state.revision, now.fold, str(error))
                 self._finished.remove(key)
             except ShmError as error:
-                state.errors.status = f"TIME {now:%H:%M}: {error}"
+                state.errors.time = f"TIME {now:%H:%M}: {error}"
                 controller.broadcast()
             else:
                 if not controller.demo:

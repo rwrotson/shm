@@ -175,6 +175,48 @@ async def idle(controller: Controller) -> None:
         await asyncio.gather(*controller.transport._senders.values())
 
 
+def test_time_error_survives_reports_and_clears_on_accepted_patch(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    scene = controller.zone("zigbee_a")
+    controller.library.add_entry(
+        scene.id,
+        {"time": "07:30", "days": [0], "action": {"preset": 1}},
+    )
+    error = "TIME 07:30: Empty slot"
+
+    async def scenario() -> None:
+        await Scheduler(controller).run_due(datetime.fromisoformat("2026-10-05T07:30:00"))
+        assert controller.snapshot()[scene.id]["error"] == error
+
+        client.report("zigbee2mqtt/group_a", {"error": "Device error"})
+        await asyncio.sleep(0)
+        assert scene.error == error
+        client.report("zigbee2mqtt/group_a", {"state": "ON"})
+        await asyncio.sleep(0)
+        assert scene.power
+        assert scene.error == error
+
+        client.report(BRIDGE_GROUPS, [group_report("group_a", scene.devices[:-1])])
+        await asyncio.sleep(0)
+        assert not scene.online
+        assert scene.error == error
+        with pytest.raises(ServiceUnavailableError, match="Zigbee group is not ready"):
+            await controller.patch(scene.id, ZonePatch(power=False))
+        assert scene.error == error
+
+        client.report(BRIDGE_GROUPS, bridge_group_list(controller))
+        await asyncio.sleep(0)
+        assert scene.online
+        assert scene.error == error
+        await controller.patch(scene.id, ZonePatch(power=False))
+        assert controller.snapshot()[scene.id]["error"] is None
+        await idle(controller)
+
+    run_live(live, scenario)
+
+
 @pytest.mark.parametrize("failure", ["publish", "bridge", "group"])
 def test_time_retries_a_failed_queued_command_during_its_minute(
     live: tuple[Controller, FakeMqtt],
