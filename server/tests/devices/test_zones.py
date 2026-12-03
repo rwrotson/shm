@@ -234,6 +234,35 @@ def test_zigbee_commands_follow_group_and_mask_state() -> None:
     assert adapter.commands(state, sent) == []
 
 
+def test_zigbee_brightness_zero_turns_the_lamps_off_but_keeps_power() -> None:
+    adapter = ADAPTERS["zigbee_b"]
+    state = initial_zones()["zigbee_b"]
+    sent: Sent = {}
+    apply_patch(state, {"power": True, "brightness": 20})
+    adapter.commands(state, sent)
+    apply_patch(state, {"brightness": 0})
+    assert adapter.commands(state, sent) == [("zigbee2mqtt/zigbee_b/set", {"state": "OFF"})]
+    assert state.power is True
+    # Leaving 0 lights the lamps again with the complete payload.
+    apply_patch(state, {"brightness": 20})
+    assert adapter.commands(state, sent) == [("zigbee2mqtt/zigbee_b/set", adapter.payload(state))]
+    assert adapter.payload(state)["brightness"] == 51
+    # Under MASK the scene goes dark like an OFF scene: one group OFF.
+    apply_patch(state, {"active": ["zigbee_b_1"], "brightness": 0})
+    assert adapter.messages(state) == [("zigbee2mqtt/zigbee_b/set", {"state": "OFF"})]
+
+
+def test_zigbee_off_report_at_brightness_zero_keeps_power_and_level() -> None:
+    state = initial_zones()["zigbee_a"]
+    apply_patch(state, {"power": True, "brightness": 0})
+    assert apply_report(state, {"state": "OFF", "brightness": 51}) is False
+    assert (state.power, state.brightness) == (True, 0)
+    # Above 0 an OFF report means the lamps were switched off elsewhere.
+    apply_patch(state, {"brightness": 20})
+    assert apply_report(state, {"state": "OFF"}) is True
+    assert state.power is False
+
+
 def test_zigbee_settle_resends_the_last_raw_brightness_through_zigbee2mqtt() -> None:
     adapter = ZigbeeGroupAdapter("group_a")
     state = initial_zones()["zigbee_a"]

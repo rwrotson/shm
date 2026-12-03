@@ -161,6 +161,14 @@ def zigbee_level(brightness: float) -> int:
     return max(1, round(brightness * 254 / 100))
 
 
+def zigbee_dark(brightness: float) -> bool:
+    """Whether a brightness rounds to Zigbee level 0, which the lamps get as OFF.
+
+    Level 1, the lowest a lamp that is ON takes, still glows visibly on the Tuya TS0505B.
+    """
+    return round(brightness * 254 / 100) == 0
+
+
 type Hue = Annotated[float, Field(ge=0, le=360, allow_inf_nan=False)]
 type Percent = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 type ZigbeeLevel = Annotated[float, Field(ge=0, le=254, allow_inf_nan=False)]
@@ -207,9 +215,12 @@ def _normalize_zigbee_report(state: ZoneState, report: ZigbeeReport) -> StripRep
         values["online"] = report["online"]
     if "error" in report:
         values["error"] = report["error"]
-    if "state" in report:
+    # At brightness 0 the server turns the lamps OFF: POWER stays on, and the level that
+    # Zigbee2MQTT keeps while OFF does not move the fader back up.
+    dark_off = state.power and zigbee_dark(state.brightness) and report.get("state") == "OFF"
+    if "state" in report and not dark_off:
         values["power"] = report["state"] == "ON"
-    if "brightness" in report:
+    if "brightness" in report and not dark_off:
         level = report["brightness"]
         # A Zigbee level that the current percentage already maps to keeps its precision.
         if round(level) != zigbee_level(state.brightness):

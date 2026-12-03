@@ -8,7 +8,7 @@ from shm.core.mqtt_topics import (
     zigbee_command_topic,
     zigbee_state_topic,
 )
-from shm.devices.zones import ZoneState, zigbee_level
+from shm.devices.zones import ZoneState, zigbee_dark, zigbee_level
 
 # White at saturation 0: hue then sets the white LEDs' colour temperature in mired, warmest at hue 0
 # and coolest at the top of the hue scale (MIDI position 127, 127 * 360 / 128 degrees). Zigbee2MQTT
@@ -180,9 +180,14 @@ class ZigbeeGroupAdapter:
         """Topic where the transport reports the scene's state."""
         return zigbee_state_topic(self.group)
 
+    @staticmethod
+    def lit(state: ZoneState) -> bool:
+        """Whether the scene's lamps are on: powered, with a brightness above level 0."""
+        return state.power and not zigbee_dark(state.brightness)
+
     def payload(self, state: ZoneState) -> dict[str, Any]:
         """Return the group command."""
-        if not state.power:
+        if not self.lit(state):
             return {"state": "OFF"}
         return {
             "state": "ON",
@@ -197,7 +202,7 @@ class ZigbeeGroupAdapter:
 
     def per_lamp(self, state: ZoneState) -> bool:
         """Whether the scene is commanded lamp by lamp rather than through its group."""
-        return bool(state.disabled) or (state.power and state.active != state.devices)
+        return bool(state.disabled) or (self.lit(state) and state.active != state.devices)
 
     def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
         """Return the group or per-lamp commands."""
@@ -211,7 +216,7 @@ class ZigbeeGroupAdapter:
         return [
             (
                 zigbee_command_topic(device),
-                lit if state.power and device in state.active else {"state": "OFF"},
+                lit if device in state.active else {"state": "OFF"},
             )
             for device in state.devices
             if device not in state.disabled
