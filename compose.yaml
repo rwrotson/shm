@@ -1,8 +1,15 @@
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mosquitto:
     image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     restart: unless-stopped
+    logging: *logging
     volumes:
       - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt_data:/mosquitto/data
@@ -12,6 +19,7 @@ services:
   zigbee2mqtt:
     image: ghcr.io/koenkk/zigbee2mqtt:2.14.3@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - mosquitto
     volumes:
@@ -27,6 +35,7 @@ services:
       dockerfile: deploy/Dockerfile.api
       network: host  # the build reaches registries through the host's DNS
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - mosquitto
     environment:
@@ -48,6 +57,7 @@ services:
       dockerfile: deploy/Dockerfile.web
       network: host  # the build reaches registries through the host's DNS
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - api
     ports:

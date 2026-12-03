@@ -93,6 +93,21 @@ class ComposeConfigTests(unittest.TestCase):
                     },
                 )
 
+    def test_every_service_rotates_json_file_logs(self) -> None:
+        result = self.render_config("127.0.0.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        services = json.loads(result.stdout)["services"]
+        self.assertEqual(set(services), {"mosquitto", "zigbee2mqtt", "api", "web"})
+        for service, config in services.items():
+            with self.subTest(service=service):
+                self.assertEqual(
+                    config.get("logging"),
+                    {
+                        "driver": "json-file",
+                        "options": {"max-size": "10m", "max-file": "3"},
+                    },
+                )
+
     def test_api_passes_through_an_explicit_data_directory(self) -> None:
         result = self.render_config("127.0.0.1", data="/tmp/fixture-library")
         self.assertEqual(result.returncode, 0, result.stderr)
