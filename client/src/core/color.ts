@@ -1,3 +1,5 @@
+import { fromMidi, MIDI_MAX } from './midi.ts';
+
 // HSV (hue in degrees, saturation 0–100, full value) to sRGB.
 export function hsvToRgb(hue: number, saturation: number): [number, number, number] {
   const chroma = saturation / 100;
@@ -19,10 +21,11 @@ export function hsvToRgb(hue: number, saturation: number): [number, number, numb
   ];
 }
 
+const toHex = (rgb: number[]): string =>
+  `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
 export function hsvToHex(hue: number, saturation: number): string {
-  return `#${hsvToRgb(hue, saturation)
-    .map((v) => v.toString(16).padStart(2, '0'))
-    .join('')}`;
+  return toHex(hsvToRgb(hue, saturation));
 }
 
 // Zigbee white: at saturation 0 a Zigbee scene lights its lamps' white LEDs and hue sets their
@@ -30,7 +33,7 @@ export function hsvToHex(hue: number, saturation: number): string {
 // The same mapping as color_temp in server/src/shm/devices/adapters.py.
 export const WARMEST_MIRED = 500;
 export const COOLEST_MIRED = 153;
-const HUE_TOP = (127 * 360) / 128;
+const HUE_TOP = fromMidi('hue', MIDI_MAX);
 
 export const isWhite = (zigbee: boolean, saturation: number): boolean => zigbee && saturation === 0;
 
@@ -54,9 +57,6 @@ export function kelvinToRgb(kelvin: number): [number, number, number] {
     number,
   ];
 }
-
-const toHex = (rgb: number[]): string =>
-  `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 
 // The colour a scene shows: its hue and saturation, or its white for a Zigbee scene at saturation 0.
 export function sceneHex(zigbee: boolean, hue: number, saturation: number): string {
