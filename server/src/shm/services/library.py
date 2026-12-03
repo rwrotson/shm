@@ -13,7 +13,12 @@ from typing import Any, Self
 
 from shm.core.config import ConfigError, Setup
 from shm.core.env import DEFAULT_DATA_ROOT
-from shm.core.errors import IdempotencyConflictError, LibraryWriteError
+from shm.core.errors import (
+    IdempotencyConflictError,
+    InvalidInputError,
+    LibraryWriteError,
+    NotFoundError,
+)
 from shm.core.logs import get_logger
 
 log = get_logger(__name__)
@@ -38,37 +43,37 @@ def normalize_name(name: object) -> str | None:
     if name is None:
         return None
     if not isinstance(name, str):
-        raise ValueError("name must be text")
+        raise InvalidInputError("name must be text")
     name = " ".join(name.upper().split())
     if len(name) > NAME_LENGTH or not _NAME.match(name):
-        raise ValueError(f"name: up to {NAME_LENGTH} of A–Z, 0–9, space, . and -")
+        raise InvalidInputError(f"name: up to {NAME_LENGTH} of A–Z, 0–9, space, . and -")
     return name or None
 
 
 def check_slot(slot: int) -> int:
-    """Return a valid preset slot number or raise ValueError."""
+    """Return a valid preset slot number or raise InvalidInputError."""
     if type(slot) is not int or not 1 <= slot <= PRESET_SLOTS:
-        raise ValueError(f"slot must be 1–{PRESET_SLOTS}")
+        raise InvalidInputError(f"slot must be 1–{PRESET_SLOTS}")
     return slot
 
 
 def normalize_entry(raw: object, *, stored: bool = False) -> dict[str, Any]:
     """Validate a schedule entry (without its id)."""
     if not isinstance(raw, dict):
-        raise ValueError("entry must be an object")
+        raise InvalidInputError("entry must be an object")
     unknown = set(raw) - {"id", "time", "days", "action", "enabled"}
     if unknown:
-        raise ValueError(f"unknown field {min(unknown)}")
+        raise InvalidInputError(f"unknown field {min(unknown)}")
     time = raw.get("time")
     if not isinstance(time, str) or not (
         _STORED_TIME.match(time) if stored else _TIME.fullmatch(time)
     ):
-        raise ValueError("time must be HH:MM")
+        raise InvalidInputError("time must be HH:MM")
     days = _days(raw.get("days"))
     action = _action(raw.get("action"))
     enabled = raw.get("enabled", True)
     if type(enabled) is not bool:
-        raise ValueError("enabled must be boolean")
+        raise InvalidInputError("enabled must be boolean")
     return {"time": time, "days": sorted(days), "action": action, "enabled": enabled}
 
 
@@ -78,9 +83,9 @@ def _days(days: object) -> list[int]:
         or not days
         or any(type(day) is not int or not 0 <= day <= LAST_DAY for day in days)
     ):
-        raise ValueError("days must be a non-empty list of 0–6 (Monday is 0)")
+        raise InvalidInputError("days must be a non-empty list of 0–6 (Monday is 0)")
     if len(set(days)) != len(days):
-        raise ValueError("duplicate day")
+        raise InvalidInputError("duplicate day")
     return days
 
 
@@ -89,7 +94,7 @@ def _action(action: object) -> dict[str, Any]:
         return {"power": False}
     if isinstance(action, dict) and set(action) == {"preset"}:
         return {"preset": check_slot(action["preset"])}
-    raise ValueError('action must be {"preset": slot} or {"power": false}')
+    raise InvalidInputError('action must be {"preset": slot} or {"power": false}')
 
 
 def _canonical_time(time: str) -> str:
@@ -154,7 +159,7 @@ class Library:
             library.load(data)
         except FileNotFoundError:
             return library
-        except (ValueError, KeyError, TypeError, AttributeError) as error:
+        except (InvalidInputError, ValueError, KeyError, TypeError, AttributeError) as error:
             # ValueError covers JSONDecodeError and UnicodeDecodeError.
             raise ConfigError(f"{path}: invalid scene library: {error!r}") from error
         return library
@@ -274,10 +279,10 @@ class Library:
         return self.presets.get(zone_id, {}).get(check_slot(slot))
 
     def clear(self, zone_id: str, slot: int) -> None:
-        """Delete a preset; KeyError when the slot is empty."""
+        """Delete a preset; NotFoundError when the slot is empty."""
         slots = self.presets.get(zone_id, {}).copy()
         if slots.pop(check_slot(slot), None) is None:
-            raise KeyError(slot)
+            raise NotFoundError("Empty slot")
         self._save_presets(zone_id, slots)
 
     # Schedule
@@ -302,7 +307,7 @@ class Library:
                     )
                 return _public_entry(entry), False
         if len(entries) >= MAX_SCHEDULE:
-            raise ValueError(f"at most {MAX_SCHEDULE} entries per scene")
+            raise InvalidInputError(f"at most {MAX_SCHEDULE} entries per scene")
         if fields is None:
             fields = normalize_entry(raw)
         entry = {"id": uuid.uuid4().hex[:8], **fields}
@@ -314,7 +319,7 @@ class Library:
         return _public_entry(entry), True
 
     def update_entry(self, zone_id: str, entry_id: str, raw: object) -> dict[str, Any]:
-        """Replace a schedule entry; KeyError when there is none with this id."""
+        """Replace a schedule entry; NotFoundError when there is none with this id."""
         entries = self.schedule.get(zone_id, []).copy()
         for index, entry in enumerate(entries):
             if entry["id"] == entry_id:
@@ -323,14 +328,14 @@ class Library:
                 entries.sort(key=lambda item: _canonical_time(item["time"]))
                 self._save_schedule(zone_id, entries)
                 return _public_entry(updated)
-        raise KeyError(entry_id)
+        raise NotFoundError("Unknown entry")
 
     def remove_entry(self, zone_id: str, entry_id: str) -> None:
-        """Delete a schedule entry; KeyError when there is none with this id."""
+        """Delete a schedule entry; NotFoundError when there is none with this id."""
         entries = self.schedule.get(zone_id, [])
         kept = [entry for entry in entries if entry["id"] != entry_id]
         if len(kept) == len(entries):
-            raise KeyError(entry_id)
+            raise NotFoundError("Unknown entry")
         self._save_schedule(zone_id, kept)
 
     # Disabled devices

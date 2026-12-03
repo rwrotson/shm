@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 
 from shm.core.config import ConfigError
-from shm.core.errors import LibraryWriteError
+from shm.core.errors import InvalidInputError, LibraryWriteError, NotFoundError
 from shm.devices.zones import apply_patch, initial_zones
 from shm.services.library import (
     MAX_SCHEDULE,
@@ -64,7 +64,7 @@ def test_presets_persist_and_unknown_scenes_are_dropped(tmp_path: Path) -> None:
 
     reopened.clear("strip_b", 3)
     assert reopened.preset("strip_b", 3) is None
-    with pytest.raises(KeyError):
+    with pytest.raises(NotFoundError):
         reopened.clear("strip_b", 3)
 
 
@@ -84,7 +84,7 @@ def test_loading_keeps_pending_offs_only_for_configured_disabled_lamps(tmp_path:
 
 @pytest.mark.parametrize("slot", [0, PRESET_SLOTS + 1, True])
 def test_slots_are_checked(tmp_path: Path, slot: object) -> None:
-    with pytest.raises(ValueError, match="slot"):
+    with pytest.raises(InvalidInputError, match="slot"):
         Library.open(SETUP, tmp_path).store(
             "strip_a",
             slot,  # type: ignore[arg-type]  # invalid on purpose
@@ -94,7 +94,7 @@ def test_slots_are_checked(tmp_path: Path, slot: object) -> None:
 
 @pytest.mark.parametrize("name", ["x" * 13, "Свет", "a_b", 5])
 def test_preset_names_are_checked(name: object) -> None:
-    with pytest.raises(ValueError, match="name"):
+    with pytest.raises(InvalidInputError, match="name"):
         normalize_name(name)
 
 
@@ -112,7 +112,7 @@ def test_preset_names_are_checked(name: object) -> None:
     ],
 )
 def test_schedule_entries_are_validated(entry: dict[str, Any], message: str) -> None:
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(InvalidInputError, match=message):
         normalize_entry(entry)
 
 
@@ -135,10 +135,10 @@ def test_schedule_is_sorted_limited_and_editable(tmp_path: Path) -> None:
     assert [entry["time"] for entry in library.schedule["strip_a"]] == ["22:00", "23:00"]
     for _ in range(MAX_SCHEDULE - 2):
         library.add_entry("strip_a", {"time": "12:00", "days": [1], "action": {"power": False}})
-    with pytest.raises(ValueError, match="at most"):
+    with pytest.raises(InvalidInputError, match="at most"):
         library.add_entry("strip_a", {"time": "12:00", "days": [1], "action": {"power": False}})
     library.remove_entry("strip_a", late["id"])
-    with pytest.raises(KeyError):
+    with pytest.raises(NotFoundError):
         library.update_entry(
             "strip_a",
             late["id"],

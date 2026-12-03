@@ -312,22 +312,14 @@ class Controller:
     async def save_preset(self, zone_id: str, slot: int, name: str | None) -> dict[str, Any]:
         """Store the scene's parameters in a preset slot."""
         state = self.zone(zone_id)
-        try:
-            preset = self.library.store(zone_id, slot, state.json(), name)
-        except ValueError as error:
-            raise InvalidInputError(str(error)) from error
+        preset = self.library.store(zone_id, slot, state.json(), name)
         self.broadcast()
         return preset
 
     async def clear_preset(self, zone_id: str, slot: int) -> None:
         """Delete a preset."""
         state = self.zone(zone_id)
-        try:
-            self.library.clear(zone_id, slot)
-        except ValueError as error:
-            raise InvalidInputError(str(error)) from error
-        except KeyError as error:
-            raise NotFoundError("Empty slot") from error
+        self.library.clear(zone_id, slot)
         if state.preset == slot:
             state.preset = None
         self.broadcast()
@@ -335,10 +327,7 @@ class Controller:
     async def load_preset(self, zone_id: str, slot: int) -> ZoneState:
         """Apply a preset and mark its slot on the scene."""
         state = self.zone(zone_id)
-        try:
-            preset = self.library.preset(zone_id, slot)
-        except ValueError as error:
-            raise InvalidInputError(str(error)) from error
+        preset = self.library.preset(zone_id, slot)
         if preset is None:
             raise NotFoundError("Empty slot")
         try:
@@ -367,10 +356,7 @@ class Controller:
     ) -> dict[str, Any]:
         """Add a schedule entry."""
         self.zone(zone_id)
-        try:
-            result, created = self.library.add_entry(zone_id, entry, key)
-        except ValueError as error:
-            raise InvalidInputError(str(error)) from error
+        result, created = self.library.add_entry(zone_id, entry, key)
         if created:
             self.broadcast()
         return result
@@ -378,22 +364,14 @@ class Controller:
     async def update_entry(self, zone_id: str, entry_id: str, entry: object) -> dict[str, Any]:
         """Replace a schedule entry."""
         self.zone(zone_id)
-        try:
-            updated = self.library.update_entry(zone_id, entry_id, entry)
-        except ValueError as error:
-            raise InvalidInputError(str(error)) from error
-        except KeyError as error:
-            raise NotFoundError("Unknown entry") from error
+        updated = self.library.update_entry(zone_id, entry_id, entry)
         self.broadcast()
         return updated
 
     async def remove_entry(self, zone_id: str, entry_id: str) -> None:
         """Delete a schedule entry."""
         self.zone(zone_id)
-        try:
-            self.library.remove_entry(zone_id, entry_id)
-        except KeyError as error:
-            raise NotFoundError("Unknown entry") from error
+        self.library.remove_entry(zone_id, entry_id)
         self.broadcast()
 
     # Panels
