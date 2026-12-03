@@ -139,7 +139,9 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     caught_up: dict[str, float | None] = {}
     for lamp in lamps:
         own = [
-            (t, v) for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t < read_from
+            (t, v)
+            for t, topic, v in reports
+            if topic == f"zigbee2mqtt/{lamp}" and started <= t < read_from
         ]
         # The last time the lamp reached the final value and kept it.
         when = None
@@ -162,7 +164,11 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
     }
     during = {
         lamp: len(
-            {v for t, topic, v in reports if topic == f"zigbee2mqtt/{lamp}" and t <= released}
+            {
+                v
+                for t, topic, v in reports
+                if topic == f"zigbee2mqtt/{lamp}" and started <= t <= released
+            }
         )
         for lamp in lamps
     }

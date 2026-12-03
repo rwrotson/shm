@@ -66,6 +66,25 @@ class MeasureDragTest(unittest.TestCase):
                         summary["distinct_values_reported_during_drag"], {"one": 1, "two": 0}
                     )
 
+    def test_report_before_first_patch_does_not_count_toward_drag_or_goal_arrival(self):
+        self.stub_state(power=True, lamps=["one"])
+        client = self.mqtt.return_value
+
+        def emit_before_drag():
+            self.patch_scene.assert_not_called()
+            message = SimpleNamespace(topic="zigbee2mqtt/one", payload='{"brightness": 203}')
+            client.on_message(client, None, message)
+
+        client.loop_start.side_effect = emit_before_drag
+        measure_drag.main()
+        summary = json.loads(self.stdout.getvalue())
+
+        self.assertEqual(self.patch_scene.call_count, 2)
+        self.assertEqual(
+            (summary["distinct_values_reported_during_drag"], summary["caught_up_after_release_s"]),
+            ({"one": 0}, {"one": None}),
+        )
+
     def test_rejects_hue_before_connecting(self):
         with (
             patch("sys.argv", ["measure_drag.py", "--field", "hue"]),
