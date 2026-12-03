@@ -1,5 +1,4 @@
 pnpm-lock.yaml
 dist/
 coverage/
-public/fonts/
 tests/e2e/snapshots.json
