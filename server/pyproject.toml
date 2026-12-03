@@ -120,6 +120,22 @@ allowed-confusables = ["–"]
     "D102",
     "D103",
 ]
+# Root scripts: unittest-style tests (stdlib only, run by plain unittest).
+"../scripts/test_*.py" = [
+    "PLR2004",
+    "ANN401",
+    "ARG",
+    "S101",
+    "S108",
+    "S607",
+    "PT009",
+    "PT027",
+    "D101",
+    "D102",
+    "D103",
+]
+# Root CLI scripts print their output.
+"../scripts/*.py" = ["T201"]
 # Package __init__ files re-export from sibling modules.
 "src/**/__init__.py" = ["TID252"]
 
@@ -143,7 +159,7 @@ docstring-code-line-length = "dynamic"
 [tool.mypy]
 python_version = "3.14"
 mypy_path = "src"
-files = ["src/shm", "tests"]
+files = ["src/shm", "tests", "../scripts"]
 strict = true
 
 [[tool.mypy.overrides]]
@@ -153,9 +169,9 @@ disallow_incomplete_defs = false
 check_untyped_defs = true
 
 [tool.poe.tasks]
-fmt = "ruff format src tests scripts"
-fmt-check = "ruff format --check src tests scripts"
-lint = "ruff check src tests scripts"
+fmt = "ruff format src tests scripts ../scripts"
+fmt-check = "ruff format --check src tests scripts ../scripts"
+lint = "ruff check src tests scripts ../scripts"
 lint-imports = "lint-imports"
 typecheck = "mypy"
 test = "pytest"

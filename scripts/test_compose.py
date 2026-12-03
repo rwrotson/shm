@@ -11,7 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ComposeConfigTests(unittest.TestCase):
     def render_config(
-        self, bind_ip: str | None, *, demo: str = "1", data: str | None = None
+        self,
+        bind_ip: str | None,
+        *,
+        demo: str = "1",
+        data: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
         env.pop("LAN_BIND_IP", None)
@@ -55,9 +59,7 @@ class ComposeConfigTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         services = json.loads(result.stdout)["services"]
         published_ports = {
-            service: [
-                (port["host_ip"], port["published"], port["target"]) for port in ports
-            ]
+            service: [(port["host_ip"], port["published"], port["target"]) for port in ports]
             for service, config in services.items()
             if (ports := config.get("ports"))
         }

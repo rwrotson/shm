@@ -1,6 +1,6 @@
 # Backend (`server/`)
 
-uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`. Imports go down `main → api → runtime → services → devices → core` (import-linter), and FastAPI stays in `api` and `main`. Environment variables are listed in `server/.env.example` and read only by `shm.core.env.load_env_settings()`. Check from the repository root with `uv run --directory server poe check` (90% coverage floor). The check includes the drag measurement's HTTP and MQTT stub tests. The Ruff format and lint tasks cover `src/`, `tests/` and `scripts/` within `server/`.
+uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`. Imports go down `main → api → runtime → services → devices → core` (import-linter), and FastAPI stays in `api` and `main`. Environment variables are listed in `server/.env.example` and read only by `shm.core.env.load_env_settings()`. Check from the repository root with `uv run --directory server poe check` (90% coverage floor). The check includes the drag measurement's HTTP and MQTT stub tests. The Ruff format and lint tasks cover `src/`, `tests/` and `scripts/` within `server/` and the root `../scripts/*.py`; strict mypy checks the root scripts too (the root script tests have per-file ignores for unittest style).
 
 ## Config, not code
 

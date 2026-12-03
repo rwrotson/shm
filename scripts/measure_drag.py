@@ -49,7 +49,7 @@ def reported_brightness(payload: dict[str, Any]) -> float | None:
     return None
 
 
-def main() -> None:  # noqa: PLR0915 - a linear measurement script
+def main() -> None:  # noqa: C901, PLR0915 - a linear measurement script
     """Run one drag and print the summary."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", default="http://localhost:8000")
@@ -168,7 +168,7 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
                 v
                 for t, topic, v in reports
                 if topic == f"zigbee2mqtt/{lamp}" and started <= t <= released
-            }
+            },
         )
         for lamp in lamps
     }
@@ -193,7 +193,7 @@ def main() -> None:  # noqa: PLR0915 - a linear measurement script
                 "read_back_ok": bool(commands) and all(matches(v) for v in read_back.values()),
             },
             indent=1,
-        )
+        ),
     )
 
 
