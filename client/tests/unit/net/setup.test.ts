@@ -97,6 +97,91 @@ describe('editScene', () => {
   });
 });
 
+describe('createScene', () => {
+  const created = {
+    ...setupConfig,
+    scenes: [...setupConfig.scenes, { ...setupConfig.scenes[0], id: 'hall' }],
+  };
+
+  it('posts the name and kind with the instance, announces the new scene and logs without a scene', async () => {
+    const { createScene, store, calls, sent } = await setup(() => Response.json(created));
+    const { on } = await import('../../../src/state/events.ts');
+    const announced = vi.fn();
+    on('created', announced);
+    await expect(createScene('Hall', 'zigbee')).resolves.toBe('hall');
+    expect(calls).toEqual([
+      {
+        url: '/api/setup/scenes',
+        method: 'POST',
+        instance: 'demo',
+        body: { name: 'Hall', kind: 'zigbee' },
+      },
+    ]);
+    expect(store.openScene).toBe('hall');
+    expect(announced).toHaveBeenCalledWith('hall');
+    expect(sent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: null, verb: 'POST', error: null }),
+    );
+  });
+
+  it('shows the server detail and opens nothing on a refusal', async () => {
+    const { createScene, store, sent } = await setup(() =>
+      Response.json({ detail: 'At most 9 scenes' }, { status: 422 }),
+    );
+    await expect(createScene('Hall', 'strip')).resolves.toBeNull();
+    expect(store.openScene).toBeNull();
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ error: 'At most 9 scenes' }));
+  });
+
+  it('does not replay after a conflict', async () => {
+    const { createScene, store, calls } = await setup(() =>
+      Response.json(
+        { detail: 'Wrong instance' },
+        { status: 409, headers: { 'X-SHM-Instance-ID': 'other' } },
+      ),
+    );
+    await expect(createScene('Hall', 'zigbee')).resolves.toBeNull();
+    await expect(createScene('Again', 'zigbee')).resolves.toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(store.mutationTarget).toBeNull();
+  });
+});
+
+describe('deleteScene and orderScenes', () => {
+  it('deletes through the scene queue with the instance', async () => {
+    const { deleteScene, calls, sent } = await setup(() => Response.json(setupConfig));
+    await expect(deleteScene('a')).resolves.toBe(true);
+    expect(calls).toEqual([
+      { url: '/api/setup/scenes/a', method: 'DELETE', instance: 'demo', body: undefined },
+    ]);
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ verb: 'DELETE', error: null }));
+    await expect(deleteScene('nope')).resolves.toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('puts the new order and retires the instance once the server rebuilt', async () => {
+    const { orderScenes, calls, store, setInstance } = await setup(() => {
+      setInstance('rebuilt');
+      return Response.json(setupConfig, { headers: { 'X-SHM-Instance-ID': 'rebuilt' } });
+    });
+    await expect(orderScenes(['a'], 'a')).resolves.toBe(true);
+    expect(calls).toEqual([
+      { url: '/api/setup/order', method: 'PUT', instance: 'demo', body: { ids: ['a'] } },
+    ]);
+    expect(store.mutationTarget?.instance).toBe('rebuilt');
+  });
+
+  it('reports a refused delete', async () => {
+    const { deleteScene, sent } = await setup(() =>
+      Response.json({ detail: 'The setup needs a scene' }, { status: 422 }),
+    );
+    await expect(deleteScene('a')).resolves.toBe(false);
+    expect(sent).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'The setup needs a scene' }),
+    );
+  });
+});
+
 describe('loadDevices', () => {
   const unavailable = () =>
     Response.json({ detail: 'Zigbee bridge is unavailable' }, { status: 503 });

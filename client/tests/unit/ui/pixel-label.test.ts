@@ -13,7 +13,7 @@ import {
 } from '../../../src/ui/pixel-label.ts';
 
 // Shortcut characters used by the panel: KEYS, parameters and MASK (src/features/parameters.ts) and scene numbers.
-const SHORTCUTS = ['K', 'H', 'S', 'B', 'E', 'V', 'M', '1', '2', '3', '4', '5'];
+const SHORTCUTS = ['K', 'H', 'S', 'B', 'E', 'V', 'M', 'N', '1', '2', '3', '4', '5'];
 
 it('has a marked glyph for every shortcut character', () => {
   for (const character of SHORTCUTS) {

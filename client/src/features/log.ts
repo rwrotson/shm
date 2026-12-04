@@ -20,7 +20,7 @@ export function createLog(list: HTMLOListElement, stats: HTMLElement): void {
   logStats = stats;
   onResize(list, fitLog);
   on('sent', ({ id, verb, body, patch, elapsed, error }) =>
-    logRow(id, verb, patch ? formatPatch(id, patch) : body!, elapsed, error),
+    logRow(id, verb, patch ? formatPatch(id!, patch) : body!, elapsed, error),
   );
   on('state', updateStats);
 }
@@ -55,7 +55,7 @@ function formatPatch(id: SceneId, patch: ScenePatch): string {
 }
 
 function logRow(
-  id: SceneId,
+  id: SceneId | null,
   verb: string,
   body: string,
   elapsed: number,
@@ -70,7 +70,7 @@ function logRow(
   const cells = [
     new Date().toTimeString().slice(0, 8),
     error ? 'ERR' : verb,
-    sceneNumbers.get(id)!.label,
+    id === null ? '--' : sceneNumbers.get(id)!.label,
     error ? `${body} · ${error}` : body,
     `${Math.round(elapsed)} MS`,
   ];

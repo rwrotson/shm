@@ -32,7 +32,10 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
     if (input.classList.contains('name-input')) {
-      const card = cardState(input.closest<HTMLElement>('.scene-card')!.dataset.scene!);
+      const sceneId = input.closest<HTMLElement>('.scene-card')!.dataset.scene;
+      // The NEW draft card has no scene and keeps its own fields.
+      if (!sceneId) return;
+      const card = cardState(sceneId);
       if (input.classList.contains('num-input')) input.value = input.value.replace(/\D/g, '');
       else if (input.dataset.action === 'rename') card.confName = input.value;
       else {
@@ -81,7 +84,7 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
 
   // Focus anywhere in a card selects it; the selection stays while focus is outside the cards.
   root.addEventListener('focusin', (event) => {
-    const card = (event.target as HTMLElement).closest<HTMLElement>('.scene-card');
+    const card = (event.target as HTMLElement).closest<HTMLElement>('.scene-card[data-scene]');
     if (!card) return;
     // A long CONF list scrolls inside its cell.
     if ((event.target as HTMLElement).closest('.screen:not(.controls)'))

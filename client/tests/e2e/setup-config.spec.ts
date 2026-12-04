@@ -15,6 +15,7 @@ type Drawn = {
 // The KEYS menu in full: shortcuts and controls only.
 const KEYS = [
   'KEYS',
+  'NEW SCENE',
   'SCENE',
   'POWER',
   'HUE',

@@ -32,6 +32,12 @@ export type Draft = {
 // The CONF lamp picker: the free lights once the bridge answered, else a message while it is waited for.
 export type Picker = { devices: DeviceInfo[] | null; message: string };
 
+// The NEW draft: the name being typed and the kind chosen.
+export type NewScene = { name: string; kind: SceneKind };
+
+// The server's limit of scenes: the panel numbers them 1–9.
+export const MAX_SCENES = 9;
+
 // Client-side state of one scene card.
 export type CardState = {
   // The open tab screen.
@@ -67,6 +73,10 @@ export const store = {
   brokerOnline: false,
   // The tab screens open when the setup was replaced, to reopen them on the rebuilt cards.
   carriedScreens: new Map<SceneId, ScreenName>(),
+  // The scene just created: its CONF opens once the rebuilt cards exist.
+  openScene: null as SceneId | null,
+  // The NEW draft card while it is open (client only, never sent until CREATE).
+  newScene: null as NewScene | null,
 };
 
 export const scenes = new Map<SceneId, SceneConfig>();

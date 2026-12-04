@@ -9,6 +9,8 @@ export const parameterShortcuts: Record<ParameterField, ShortcutSpec> = {
   saturation: { label: 'SATURATION', underlineIndex: 0 },
   brightness: { label: 'BRIGHTNESS', underlineIndex: 0 },
 };
+// NEW: opens the draft card of a new scene.
+export const newSceneShortcut: ShortcutSpec = { label: 'NEW', underlineIndex: 0 };
 export const keymapShortcut: ShortcutSpec = { label: 'KEYS', underlineIndex: 0 };
 // MASK: a fader over the lamps of a Zigbee scene; Enter toggles the lamp whose zone the fader is in.
 export const maskShortcut: ShortcutSpec = { label: 'MASK', underlineIndex: 0 };
@@ -35,6 +37,7 @@ requireUniqueShortcuts(
     maskShortcut,
     lampShortcut,
     keymapShortcut,
+    newSceneShortcut,
   ],
   'Parameter',
 );

@@ -127,10 +127,15 @@ function render(rows: boolean[][]): string {
 
 async function checkLabels(page: Panel, screen = 'ctrl'): Promise<void> {
   const labels = await page.call(measureLabels);
-  // KEYS and its K keycap + per scene: number, title, 5 tabs, status + parameter labels (5 on strip scenes, MASK, LAMP +
+  // NEW and its N keycap, KEYS and its K keycap + per scene: number, title, 5 tabs, status + parameter labels (5 on strip scenes, MASK, LAMP +
   // 3 on Zigbee scenes) + PSU and LOG. Other screens: at least the tabs and some rows on every card.
   if (screen === 'ctrl')
-    assertEquals(labels.length, 2 + 5 * 2 + 5 * 5 + 5 + 2 * 5 + 3 * 5 + 2, 'pixel label count');
+    // NEW's label is hidden on narrow screens.
+    assertEquals(
+      labels.length,
+      (page.width <= 620 ? 3 : 4) + 5 * 2 + 5 * 5 + 5 + 2 * 5 + 3 * 5 + 2,
+      'pixel label count',
+    );
   else assert(labels.length > 2 + 5 * 8 + 2, `${screen}: screen labels are missing`);
   const height = await page.scrollHeight();
   const page_ = { top: 0, left: 0, right: page.width, bottom: height };
@@ -304,15 +309,26 @@ eachPanel(
   },
 );
 
-type Topbar = { summary: Box; icon: Box; iconLabel: Box; keys: Box; status: Box; zones: Box };
+type Topbar = {
+  fresh: Box;
+  freshIcon: Box;
+  summary: Box;
+  icon: Box;
+  iconLabel: Box;
+  keys: Box;
+  status: Box;
+  zones: Box;
+};
 
 // Runs in the page: sets the connection text and measures the page header.
 function measureTopbar(text: string): Topbar {
   document.querySelector('#connection span:last-child')!.textContent = text;
   return {
+    fresh: pageBox(document.querySelector('.new-scene')!),
+    freshIcon: pageBox(document.querySelector('.new-scene .key-icon')!),
     summary: pageBox(document.querySelector('.keymap summary')!),
-    icon: pageBox(document.querySelector('.key-icon')!),
-    iconLabel: pageBox(document.querySelector('.key-icon .pixel-label')!),
+    icon: pageBox(document.querySelector('.keymap .key-icon')!),
+    iconLabel: pageBox(document.querySelector('.keymap .key-icon .pixel-label')!),
     keys: pageBox(document.querySelector('.keymap summary > .pixel-label')!),
     status: pageBox(document.querySelector('#connection')!),
     zones: pageBox(document.querySelector('#scenes')!),
@@ -330,6 +346,7 @@ async function checkTopbar(page: Panel): Promise<void> {
   const [bar] = bars;
   for (const [i, other] of bars.entries()) {
     assertEquals(other.summary, bar.summary, `${name}: KEYS moves with status text ${i}`);
+    assertEquals(other.fresh, bar.fresh, `${name}: NEW moves with status text ${i}`);
     assert(other.status.left > other.summary.right, `${name}: status must be right of KEYS`);
     assertEquals(
       other.status.right,
@@ -347,6 +364,17 @@ async function checkTopbar(page: Panel): Promise<void> {
     [bar.icon.right - bar.icon.left, bar.icon.bottom - bar.icon.top],
     [14, 16],
     `${name}: keycap size`,
+  );
+  // NEW: left of KEYS, on whole pixels, with the keycap on the same rows as KEYS's.
+  assert(bar.fresh.right <= bar.summary.left, `${name}: NEW must be left of KEYS`);
+  assert(
+    [bar.fresh.left, bar.freshIcon.left, bar.freshIcon.top].every(Number.isInteger),
+    `${name}: NEW is not on whole pixels ${JSON.stringify(bar)}`,
+  );
+  assertEquals(
+    [bar.freshIcon.top, bar.freshIcon.bottom, bar.freshIcon.right - bar.freshIcon.left],
+    [bar.icon.top, bar.icon.bottom, 16],
+    `${name}: NEW keycap vs KEYS keycap`,
   );
   assertEquals(
     [bar.iconLabel.top, bar.iconLabel.bottom],

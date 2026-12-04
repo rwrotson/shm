@@ -14,10 +14,13 @@ export type PanelEvents = {
   // A scene was changed here: the change to send.
   patch: { id: SceneId; edits: SceneEdits; target: MutationTarget };
   mutationTargetLost: undefined;
+  // A scene was created here and the panel followed the rebuild.
+  created: SceneId;
   release: undefined;
   // A command finished: a PATCH (`patch`) or a library request (`verb`, `body`).
   sent: {
-    id: SceneId;
+    // The scene the command was for; null for a command without one (a new scene).
+    id: SceneId | null;
     verb: string;
     body: string | null;
     patch: ScenePatch | null;

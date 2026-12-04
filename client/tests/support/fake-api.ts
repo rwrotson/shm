@@ -144,6 +144,73 @@ function editSetup(
   return null;
 }
 
+const MAX_SCENES = 9;
+
+// POST /api/setup/scenes: an empty scene at the end, its state cloned from a scene of the same kind.
+function addScene(
+  config: SetupConfig,
+  state: State,
+  body: Record<string, unknown>,
+): string | SetupConfig {
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const { kind } = body;
+  if (!name || (kind !== 'zigbee' && kind !== 'strip')) return 'Invalid scene';
+  if (config.scenes.length >= MAX_SCENES) return 'At most 9 scenes';
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'scene';
+  const taken = new Set(config.scenes.map((scene) => scene.id));
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}_${String(n)}`;
+  const template = Object.values(state.zones).find((zone) => zone.kind === kind)!;
+  const empty = { devices: [], active: [], disabled: [], lamps: {}, revision: 0, preset: null };
+  state.zones[id] = { ...structuredClone(template), id, name, ...empty };
+  if (kind === 'zigbee') config.scenes.push({ id, name, kind, devices: [] });
+  else
+    config.scenes.push({
+      id,
+      name,
+      kind,
+      devices: [],
+      leds: 0,
+      strips: [],
+      current_limit_ma: null,
+    });
+  return config;
+}
+
+// DELETE /api/setup/scenes/{id}: the scene leaves the config, the state, the PSU and its lamps' claims.
+function removeScene(
+  config: SetupConfig,
+  state: State,
+  devices: FakeDevice[],
+  id: string,
+): string | null {
+  if (!config.scenes.some((scene) => scene.id === id)) return 'Unknown scene';
+  if (config.scenes.length === 1) return 'The setup needs at least one scene';
+  config.scenes = config.scenes.filter((scene) => scene.id !== id);
+  // Like the server, the PSU stays even when it feeds no scene.
+  if (config.psu) config.psu.scenes = config.psu.scenes.filter((item) => item !== id);
+  delete state.zones[id];
+  for (const device of devices) if (device.scene === id) device.scene = null;
+  return null;
+}
+
+// PUT /api/setup/order: every scene once.
+function orderScenes(config: SetupConfig, ids: unknown): string | null {
+  const current = config.scenes.map((scene) => scene.id);
+  if (
+    !Array.isArray(ids) ||
+    ids.length !== current.length ||
+    !current.every((id) => ids.includes(id))
+  )
+    return 'ids must list every scene once';
+  config.scenes = (ids as string[]).map((id) => config.scenes.find((scene) => scene.id === id)!);
+  return null;
+}
+
 async function readBody(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
@@ -170,7 +237,7 @@ export type FakeApi = {
   url: string;
   patches: Patch[];
   requests: LibraryRequest[];
-  /** Setup edits (PATCH /api/setup/scenes/{id}) in order. */
+  /** Setup requests (PATCH and DELETE /api/setup/scenes/{id}, POST /api/setup/scenes, PUT /api/setup/order) in order. */
   setupRequests: SetupRequest[];
   /** The bridge's lights served by GET /api/devices. */
   devices: FakeDevice[];
@@ -227,19 +294,29 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
       return json(response, devices);
     }
     const edited = /^\/api\/setup\/scenes\/(\w+)$/.exec(path)?.[1];
-    if (edited && method === 'PATCH') {
+    const setupRoute =
+      (edited !== undefined && (method === 'PATCH' || method === 'DELETE')) ||
+      (path === '/api/setup/scenes' && method === 'POST') ||
+      (path === '/api/setup/order' && method === 'PUT');
+    if (setupRoute) {
       if (request.headers['x-shm-instance-id'] !== instance) {
         return void response
           .writeHead(409, { 'content-type': 'application/json', 'x-shm-instance-id': instance })
           .end('{"detail":"The server restarted"}');
       }
-      const body = parse(await readBody(request)) ?? {};
+      const body = method === 'DELETE' ? {} : (parse(await readBody(request)) ?? {});
       setupRequests.push({ method, path, body });
-      const conflict = editSetup(config, state, devices, edited, body);
-      if (conflict) {
+      let refusal: string | null;
+      if (method === 'POST') {
+        const added = addScene(config, state, body);
+        refusal = typeof added === 'string' ? added : null;
+      } else if (method === 'DELETE') refusal = removeScene(config, state, devices, edited!);
+      else if (method === 'PUT') refusal = orderScenes(config, body.ids);
+      else refusal = editSetup(config, state, devices, edited!, body);
+      if (refusal) {
         return void response
           .writeHead(422, { 'content-type': 'application/json' })
-          .end(JSON.stringify({ detail: conflict }));
+          .end(JSON.stringify({ detail: refusal }));
       }
       instances += 1;
       instance = `fake-api-${String(instances)}`;

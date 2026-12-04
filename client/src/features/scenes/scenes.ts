@@ -3,6 +3,7 @@ import type { SceneId } from '../../core/types.ts';
 import { onScaleBars } from '../../ui/scale-observer.ts';
 import { fitTitle, observeWholeColumns } from '../../ui/whole-pixel.ts';
 import { on } from '../../state/events.ts';
+import { mountDraft } from './draft.ts';
 import { cardState, store } from '../../state/store.ts';
 import { repaintMaskBars } from './mask.ts';
 import { cardView, clearSceneCards, mountSceneCard } from './scene-card.ts';
@@ -41,6 +42,15 @@ function reopenScreens(focus: ReturnType<typeof focusedControl>): void {
   });
 }
 
+// A scene just created opens on its CONF, with the focus on the tab, once its card exists.
+function revealCreated(): void {
+  const id = store.openScene;
+  if (!id || !store.states || !store.ids.includes(id)) return;
+  store.openScene = null;
+  setScreen(id, 'conf', true);
+  cardView(id).element.scrollIntoView({ block: 'nearest' });
+}
+
 export function createScenes(root: HTMLElement): void {
   observeWholeColumns(root);
   onScaleBars(repaintMaskBars);
@@ -54,11 +64,14 @@ export function createScenes(root: HTMLElement): void {
       for (const id of store.ids) {
         mountSceneCard(root, id, store.states![id].devices.length);
       }
+      mountDraft(root);
       store.ids.forEach(redraw);
       reopenScreens(focus);
+      revealCreated();
       return;
     }
     store.ids.forEach(redraw);
   });
   on('scene', redraw);
+  on('created', revealCreated);
 }

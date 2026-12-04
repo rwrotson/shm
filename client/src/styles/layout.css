@@ -92,8 +92,16 @@ main {
   .scene-card:nth-child(2n) {
     border-right: 0;
   }
-  .scene-card:nth-child(-n + 4) {
+  /* Every row but the last: the last two cards, or the last one alone when the count is odd. */
+  .scene-card:nth-last-child(n + 3),
+  .scene-card:nth-last-child(2):nth-child(even) {
     border-bottom: 1px solid var(--line-strong);
+  }
+}
+/* Five columns: the cards of a second row (more than five scenes, or the NEW draft) sit under a divider. */
+@media (min-width: 1493px) {
+  .scene-card:nth-child(n + 6) {
+    border-top: 1px solid var(--line-strong);
   }
 }
 /* Two columns: an odd last card sits alone in the left column and still needs its right edge. */
@@ -105,6 +113,10 @@ main {
 @media (max-width: 620px) {
   .shell {
     padding: 14px;
+  }
+  /* NEW shows only its N keycap, so the wordmark, NEW, KEYS and the status fit 360 px phones. */
+  .new-scene > .pixel-label {
+    display: none;
   }
   .topbar-right {
     gap: 12px;

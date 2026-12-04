@@ -1,7 +1,8 @@
 // CONF: the scene's setup. Every edit is a setup request (net/setup.ts): the server rebuilds and the
 // panel redraws from the new config. A Zigbee scene has its NAME, its lamps (ON/OFF = disabled at
 // runtime, move, DEL) and a picker for adding free lamps; a strip scene has its NAME, strips with their
-// LED counts, the current limit and whether the PSU feeds it.
+// LED counts, the current limit and whether the PSU feeds it. Both end with the scene's column (< >) and
+// DELETE SCENE.
 import { markup } from '../../../ui/html.ts';
 import type { SceneConfig, SceneState, StripSceneConfig } from '../../../core/types.ts';
 import { pixelText } from '../../../ui/pixel-label.ts';
@@ -13,7 +14,7 @@ import {
   type Picker,
   store,
 } from '../../../state/store.ts';
-import { editScene, loadDevices } from '../../../net/setup.ts';
+import { deleteScene, editScene, loadDevices, orderScenes } from '../../../net/setup.ts';
 import { notify } from '../../../ui/toast.ts';
 import { slotLabel } from './model.ts';
 import { disarm } from './slots.ts';
@@ -94,6 +95,29 @@ const addRow = (key: string, action: string, label: string): string =>
     }),
   );
 
+// The scene's column: its place among the scenes with < > to move it, and DELETE SCENE (two presses).
+function sceneRows(id: string, card: CardState): string {
+  const index = store.ids.indexOf(id);
+  const last = store.ids.length - 1;
+  const armed = isArmed(card, -1);
+  const order = rowLine(
+    markup`<div class="list-row device-row is-static">${rowCell('row-index', 'COLUMN')}${rowCell('row-value', `${String(index + 1)}/${String(store.ids.length)}`)}</div>` +
+      textButton('scene-left', 'scene-left', 'MOVE SCENE LEFT', '<', {}, index <= 0) +
+      textButton('scene-right', 'scene-right', 'MOVE SCENE RIGHT', '>', {}, index >= last),
+  );
+  const remove = rowLine(
+    rowButton({
+      className: `list-row device-row${armed ? ' is-armed' : ''}`,
+      key: 'scene-delete',
+      action: 'scene-delete',
+      attrs: { 'aria-label': 'DELETE SCENE' },
+      disabled: last === 0,
+      content: rowCell('row-name', armed ? 'DELETE?' : 'DELETE SCENE'),
+    }),
+  );
+  return order + remove;
+}
+
 function zigbeeMarkup(
   scene: SceneConfig,
   state: Pick<SceneState, 'disabled'>,
@@ -102,7 +126,7 @@ function zigbeeMarkup(
   const lamps = scene.devices.map((device, i) =>
     lampRow(device, i, scene.devices.length, state, card),
   );
-  return `${nameRow()}${lamps.join('')}${addRow('add', 'add', 'ADD')}`;
+  return `${nameRow()}${lamps.join('')}${addRow('add', 'add', 'ADD')}${sceneRows(scene.id, card)}`;
 }
 
 function stripRow(strip: StripSceneConfig['strips'][number], i: number, card: CardState): string {
@@ -136,7 +160,7 @@ function stripMarkup(scene: StripSceneConfig, card: CardState): string {
       )
     : '';
   const strips = scene.strips.map((strip, i) => stripRow(strip, i, card));
-  return `${nameRow()}${strips.join('')}${addRow('add', 'add', 'STRIP')}<div class="row-line">${limit}</div>${supply}`;
+  return `${nameRow()}${strips.join('')}${addRow('add', 'add', 'STRIP')}<div class="row-line">${limit}</div>${supply}${sceneRows(scene.id, card)}`;
 }
 
 function pickerMarkup(devices: Picker): string {
@@ -167,7 +191,7 @@ function confMarkup(context: ScreenContext): string {
   return scene.kind === 'zigbee' ? zigbeeMarkup(scene, state, card) : stripMarkup(scene, card);
 }
 
-// A second press confirms a delete; an unconfirmed one expires.
+// A second press confirms a delete (index -1: the scene); an unconfirmed one expires.
 function arm(context: ScreenContext, index: number): void {
   const { card } = context;
   card.armed = { action: 'delete', slot: index + 1 };
@@ -194,6 +218,15 @@ async function move(
   if (from < 0 || to < 0 || to >= lamps.length) return;
   [lamps[from], lamps[to]] = [lamps[to], lamps[from]];
   await editScene(id, { lamps }, `lamp ${String(from + 1)}>${String(to + 1)}`);
+}
+
+async function moveScene({ id }: ScreenContext, step: number): Promise<void> {
+  const ids = [...store.ids];
+  const from = ids.indexOf(id);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= ids.length) return;
+  [ids[from], ids[to]] = [ids[to], ids[from]];
+  await orderScenes(ids, id);
 }
 
 // Fetches the free lamps of the bridge for the picker.
@@ -287,6 +320,14 @@ export const conf: ScreenModule = {
       );
     },
     back: (_button, context) => closePicker(context),
+    // The column moves one place; the rebuilt panel keeps this CONF open on the scene.
+    'scene-left': (_button, context) => moveScene(context, -1),
+    'scene-right': (_button, context) => moveScene(context, 1),
+    'scene-delete': async (_button, context) => {
+      if (!isArmed(context.card, -1)) return arm(context, -1);
+      disarm(context.card);
+      await deleteScene(context.id);
+    },
     // The NAME field commits on Enter or when it loses focus.
     rename: async (button, context) => {
       const { id, scene, card } = context;

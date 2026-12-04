@@ -40,7 +40,16 @@ async function setup() {
     Promise.resolve(true),
   );
   const loadDevices = vi.fn();
-  vi.doMock('../../../src/net/setup.ts', () => ({ editScene, loadDevices }));
+  const deleteScene = vi.fn<(id: string) => Promise<boolean>>(() => Promise.resolve(true));
+  const orderScenes = vi.fn<(ids: string[], moved: string) => Promise<boolean>>(() =>
+    Promise.resolve(true),
+  );
+  vi.doMock('../../../src/net/setup.ts', () => ({
+    editScene,
+    loadDevices,
+    deleteScene,
+    orderScenes,
+  }));
   const { conf } = await import('../../../src/features/scenes/screens/conf.ts');
   const store = await import('../../../src/state/store.ts');
   store.applySetupConfig(config);
@@ -59,7 +68,7 @@ async function setup() {
         ({ dataset, value }) as unknown as HTMLInputElement,
     };
   };
-  return { conf, editScene, loadDevices, context, store };
+  return { conf, editScene, loadDevices, deleteScene, orderScenes, context, store };
 }
 
 afterEach(() => {
@@ -96,6 +105,35 @@ describe('CONF actions', () => {
     vi.advanceTimersByTime(4000);
     expect(ctx.card.armed).toBeNull();
     expect(ctx.redraw).toHaveBeenCalled();
+  });
+
+  it('moves the column one place and ignores the ends', async () => {
+    const { conf, orderScenes, context } = await setup();
+    const first = context('z');
+    await conf.actions['scene-left'](first.button({}), first);
+    expect(orderScenes).not.toHaveBeenCalled();
+    await conf.actions['scene-right'](first.button({}), first);
+    expect(orderScenes).toHaveBeenCalledWith(['s', 'z'], 'z');
+    orderScenes.mockClear();
+    const last = context('s');
+    await conf.actions['scene-right'](last.button({}), last);
+    expect(orderScenes).not.toHaveBeenCalled();
+    await conf.actions['scene-left'](last.button({}), last);
+    expect(orderScenes).toHaveBeenCalledWith(['s', 'z'], 's');
+  });
+
+  it('deletes the scene only after DELETE? and lets the question expire', async () => {
+    const { conf, deleteScene, context } = await setup();
+    const ctx = context('z');
+    await conf.actions['scene-delete'](ctx.button({}), ctx);
+    expect(deleteScene).not.toHaveBeenCalled();
+    expect(ctx.card.armed).toEqual({ action: 'delete', slot: 0 });
+    await conf.actions['scene-delete'](ctx.button({}), ctx);
+    expect(deleteScene).toHaveBeenCalledWith('z');
+    expect(ctx.card.armed).toBeNull();
+    await conf.actions['scene-delete'](ctx.button({}), ctx);
+    vi.advanceTimersByTime(4000);
+    expect(ctx.card.armed).toBeNull();
   });
 
   it('deletes a strip after DELETE?', async () => {

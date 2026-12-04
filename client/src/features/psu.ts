@@ -89,9 +89,10 @@ function updatePsu(psu: HTMLElement): void {
   const totalText = `${over ? 'OVER' : 'EST'} ${(total / 1000).toFixed(2)} A`;
   if (totalText !== written.total)
     psu.querySelector<HTMLElement>('.psu-total')!.textContent = written.total = totalText;
-  const split = parts
-    .map((part) => `${names.get(part.id)} ${(part.ma / 1000).toFixed(2)}`)
-    .join(' · ');
+  // The supply may feed no scene at all.
+  const split =
+    parts.map((part) => `${names.get(part.id)} ${(part.ma / 1000).toFixed(2)}`).join(' · ') ||
+    'NO SCENES';
   if (split !== written.split)
     psu.querySelector<HTMLElement>('.psu-split')!.textContent = written.split = split;
 }

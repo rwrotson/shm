@@ -10,7 +10,8 @@ kbd {
   position: relative;
   z-index: 5;
 }
-.keymap summary {
+.keymap summary,
+.new-scene {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -18,6 +19,17 @@ kbd {
   cursor: pointer;
   list-style: none;
   white-space: nowrap;
+}
+/* NEW is a button with the same keycap and label as the KEYS summary. */
+.new-scene {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+.new-scene:disabled {
+  color: var(--line-strong);
+  cursor: default;
 }
 .keymap summary::-webkit-details-marker {
   display: none;
@@ -34,11 +46,17 @@ kbd {
   border: 1px solid currentColor;
   border-bottom-width: 2px;
 }
+.new-scene .key-icon {
+  /* The N is 14px wide (the K 12px): one more pixel of cap on each side. */
+  width: 16px;
+}
 .keymap summary:hover,
-.keymap[open] summary {
+.keymap[open] summary,
+.new-scene:hover:not(:disabled) {
   color: var(--bright);
 }
-.keymap summary:focus-visible {
+.keymap summary:focus-visible,
+.new-scene:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

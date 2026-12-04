@@ -21,7 +21,7 @@ import { createConnection } from './features/connection.ts';
 import { createKeymap } from './features/keymap.ts';
 import { createLog } from './features/log.ts';
 import { createPsu } from './features/psu.ts';
-import { createScenes } from './features/scenes/index.ts';
+import { createNewButton, createScenes } from './features/scenes/index.ts';
 import { bindKeyboard } from './input/keyboard.ts';
 import { bindPointer } from './input/pointer.ts';
 import { startPatchQueue } from './net/patch-queue.ts';
@@ -36,6 +36,7 @@ const root = element('#scenes');
 initToast(element('#toast'));
 // Listeners run in this order: cards before the log's stats, keys menu before the PSU on setup.
 createScenes(root);
+createNewButton(element<HTMLButtonElement>('#new-scene'));
 createConnection(element('#connection'));
 const keymap = createKeymap(element<HTMLDetailsElement>('#keymap'));
 createPsu(element('#psu'));

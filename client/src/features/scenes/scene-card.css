@@ -186,3 +186,33 @@ h2 .pixel-label {
 .is-lamp-mode :is(.slider-hue, .slider-saturation, .slider-brightness) .slider-value {
   color: var(--accent);
 }
+
+/* The NEW draft: the card's header, then 20px rows 3px apart as in the tab screens. */
+.draft-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 17px;
+}
+.kind-row {
+  justify-content: center;
+}
+.kind-row .row-name {
+  flex: none;
+}
+.kind-row[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--display);
+}
+.kind-row[aria-pressed='false'] {
+  color: var(--muted);
+}
+.draft-body .row-button {
+  flex: 1;
+  justify-content: center;
+}
+.draft-body button:disabled {
+  color: var(--line-strong);
+  cursor: default;
+}

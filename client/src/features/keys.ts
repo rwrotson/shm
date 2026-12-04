@@ -15,6 +15,7 @@ import {
 import type { Keymap } from './keymap.ts';
 import {
   keymapShortcut,
+  newSceneShortcut,
   lampShortcut,
   maskShortcut,
   parameterByCode,
@@ -22,6 +23,8 @@ import {
   parameterShortcuts,
 } from './parameters.ts';
 import {
+  draftKey,
+  openDraft,
   sceneCardElement,
   sceneFader,
   scenePowerButton,
@@ -46,7 +49,8 @@ export type Binding = {
   help?: { rank: number; key: () => string; label: string };
 };
 
-const NAVIGABLE = 'button.power, input[type=range], .screen button, .name-input, .scene-tab';
+const NAVIGABLE =
+  'button.power, input[type=range], .screen button, .name-input, .scene-tab, .scene-draft button';
 const isRange = (target: HTMLElement): target is HTMLInputElement =>
   target instanceof HTMLInputElement && target.type === 'range';
 const noCommand = ({ altKey, ctrlKey, metaKey }: KeyboardEvent): boolean =>
@@ -60,7 +64,7 @@ const sceneOf = (target: HTMLElement): SceneId | undefined =>
 function focusables(element: HTMLElement): HTMLElement[] {
   return [
     ...element.querySelectorAll<HTMLElement>(
-      'button.power, .screen.is-active input:not(:disabled), .screen.is-active button:not(:disabled), .scene-tab',
+      'button.power, .screen.is-active input:not(:disabled), .screen.is-active button:not(:disabled), .scene-tab, .scene-draft input:not(:disabled), .scene-draft button:not(:disabled)',
     ),
   ];
 }
@@ -92,6 +96,15 @@ const isAdjust = (event: KeyboardEvent): boolean =>
   ADJUST_KEYS.includes(event.key) || event.code === 'NumpadAdd' || event.code === 'NumpadSubtract';
 
 export const cardKeys: Binding[] = [
+  // The NEW draft: Esc cancels, Enter in NAME creates.
+  {
+    match: ({ event, target }) =>
+      noCommand(event) &&
+      !event.shiftKey &&
+      !!target.closest('.scene-draft') &&
+      (event.key === 'Escape' || (event.key === 'Enter' && target.matches('.name-input'))),
+    run: ({ event, target }) => void draftKey(event, target),
+  },
   {
     match: ({ event, target }) => isRange(target) && noCommand(event) && isAdjust(event),
     run: ({ event, target, adjust }) => {
@@ -278,6 +291,16 @@ export const globalKeys: Binding[] = [
       key: () => `${shortcutCharacter(keymapShortcut)} / ?`,
       label: keymapShortcut.label,
     },
+  },
+  // NEW opens the draft card of a new scene.
+  {
+    match: ({ event }) => event.code === shortcutCode(newSceneShortcut),
+    run: ({ event, keymap }) => {
+      event.preventDefault();
+      keymap.menu.open = false;
+      openDraft();
+    },
+    help: { rank: 0.5, key: () => shortcutCharacter(newSceneShortcut), label: 'NEW SCENE' },
   },
   // Scene numbers 1–9 focus the scene's power box.
   {
