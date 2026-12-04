@@ -18,10 +18,9 @@ import {
 import { deleteScene, editScene, loadDevices, orderScenes } from '../../../net/setup.ts';
 import { notify } from '../../../ui/toast.ts';
 import { slotLabel } from './model.ts';
-import { disarm } from './slots.ts';
+import { arm, disarm } from './slots.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
-const ARM_MS = 4000;
 const NAME_LENGTH = 24;
 const NEW_STRIP_LEDS = 60;
 
@@ -208,18 +207,6 @@ function confMarkup(context: ScreenContext): string {
   return scene.kind === 'zigbee' ? zigbeeMarkup(scene, state, card) : stripMarkup(scene, card);
 }
 
-// A second press confirms a delete (index -1: the scene); an unconfirmed one expires.
-function arm(context: ScreenContext, index: number): void {
-  const { card } = context;
-  card.armed = { action: 'delete', slot: index + 1 };
-  clearTimeout(card.armTimer);
-  card.armTimer = setTimeout(() => {
-    disarm(card);
-    context.redraw();
-  }, ARM_MS);
-  context.redraw();
-}
-
 const lampsOf = (scene: SceneConfig): string[] => (scene.kind === 'zigbee' ? scene.devices : []);
 const stripsOf = (scene: SceneConfig): StripSceneConfig['strips'] =>
   scene.kind === 'strip' ? scene.strips : [];
@@ -311,7 +298,7 @@ export const conf: ScreenModule = {
           ? lamps.indexOf(button.dataset.device!)
           : strips.findIndex((strip) => strip.id === button.dataset.strip);
       if (index < 0) return;
-      if (!isArmed(card, index)) return arm(context, index);
+      if (!isArmed(card, index)) return arm(context, { action: 'delete', slot: index + 1 });
       disarm(card);
       if (scene.kind === 'zigbee')
         await editScene(
@@ -352,7 +339,7 @@ export const conf: ScreenModule = {
     'scene-left': (_button, context) => moveScene(context, -1),
     'scene-right': (_button, context) => moveScene(context, 1),
     'scene-delete': async (_button, context) => {
-      if (!isArmed(context.card, -1)) return arm(context, -1);
+      if (!isArmed(context.card, -1)) return arm(context, { action: 'delete', slot: 0 });
       disarm(context.card);
       await deleteScene(context.id);
     },

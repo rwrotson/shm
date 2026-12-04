@@ -96,8 +96,8 @@ export function disarm(card: CardState): void {
   clearTimeout(card.armTimer);
 }
 
-// Asks for a second press; an unconfirmed overwrite or delete expires.
-function arm(context: ScreenContext, armed: Armed): void {
+// Asks for a second press; an unconfirmed overwrite or delete (slots and CONF) expires.
+export function arm(context: ScreenContext, armed: Armed): void {
   const { card } = context;
   card.armed = armed;
   clearTimeout(card.armTimer);
