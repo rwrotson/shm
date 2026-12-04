@@ -40,6 +40,28 @@ def check_slot(slot: int) -> int:
     return slot
 
 
+def _is_map_of_dicts(value: object) -> bool:
+    return isinstance(value, dict) and all(
+        isinstance(key, str) and isinstance(item, dict) for key, item in value.items()
+    )
+
+
+def _check_state(state: object) -> None:
+    """Require the stored preset shape that Preset.public reads; values are checked on load."""
+    if not isinstance(state, dict):
+        raise InvalidInputError("preset state must be an object")
+    if type(state.get("power")) is not bool:
+        raise InvalidInputError("preset power must be boolean")
+    key = "lamps" if "devices" not in state else "devices"
+    if (key in state or key == "devices") and not _is_map_of_dicts(state.get(key)):
+        raise InvalidInputError(f"preset {key} must map device ids to objects")
+    active = state.get("active")
+    if "active" in state and not (
+        isinstance(active, list) and all(isinstance(item, str) for item in active)
+    ):
+        raise InvalidInputError("preset active must be a list of device ids")
+
+
 @dataclass(frozen=True)
 class Preset:
     """A named scene snapshot. The state stays a dict: legacy effects are checked on load.
@@ -56,7 +78,11 @@ class Preset:
     @classmethod
     def from_json(cls, raw: dict[str, Any]) -> Self:
         """Read a stored preset."""
-        return cls(raw.get("name"), raw["state"])
+        name, state = raw.get("name"), raw["state"]
+        if name is not None and not isinstance(name, str):
+            raise InvalidInputError("preset name must be text")
+        _check_state(state)
+        return cls(name, state)
 
     def to_json(self) -> dict[str, Any]:
         """Return the stored shape."""

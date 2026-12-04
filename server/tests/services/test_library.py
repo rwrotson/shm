@@ -259,6 +259,36 @@ def test_open_rejects_invalid_library_with_config_error(tmp_path: Path, content:
         Library.open(SETUP, tmp_path)
 
 
+@pytest.mark.parametrize(
+    "preset",
+    [
+        {"state": {"devices": {}}},
+        {"state": {"power": 1, "devices": {}}},
+        {"state": {"power": True, "devices": []}},
+        {"state": {"power": True, "devices": {"a": 1}}},
+        {"state": {"power": True, "devices": {}, "active": "a"}},
+        {"state": {"power": True, "lamps": {"a": []}}},
+        {"state": {"power": True, "active": [1]}},
+        {"state": []},
+        {"name": 5, "state": {"power": True, "devices": {}}},
+    ],
+)
+def test_open_rejects_malformed_preset_with_config_error(tmp_path: Path, preset: Any) -> None:
+    (tmp_path / "library.json").write_text(json.dumps({"presets": {"strip_a": {"1": preset}}}))
+    with pytest.raises(ConfigError, match=r"library\.json"):
+        Library.open(SETUP, tmp_path)
+
+
+def test_open_keeps_valid_current_and_legacy_presets(tmp_path: Path) -> None:
+    presets = {
+        "1": {"name": "A", "state": {"power": True, "devices": {"strip_a": {"hue": 1}}}},
+        "2": {"name": None, "state": {"power": False, "hue": 3, "lamps": {"x": {"hue": 1}}}},
+        "3": {"state": {"power": True, "devices": {}, "active": ["x"]}},
+    }
+    (tmp_path / "library.json").write_text(json.dumps({"presets": {"strip_a": presets}}))
+    assert set(Library.open(SETUP, tmp_path).presets["strip_a"]) == {1, 2, 3}
+
+
 def test_open_rejects_undecodable_library(tmp_path: Path) -> None:
     (tmp_path / "library.json").write_bytes(b"\xff\xfe")
     with pytest.raises(ConfigError, match=r"library\.json"):
