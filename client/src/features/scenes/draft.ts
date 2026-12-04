@@ -11,10 +11,9 @@ import type { SceneKind } from '../../core/types.ts';
 import { errorMessage } from '../../net/http.ts';
 import { createScene } from '../../net/setup.ts';
 import { on } from '../../state/events.ts';
-import { MAX_SCENES, store } from '../../state/store.ts';
+import { MAX_SCENES, SCENE_NAME_LENGTH, store } from '../../state/store.ts';
 import { notify } from '../../ui/toast.ts';
 
-const NAME_LENGTH = 24;
 const KINDS: SceneKind[] = ['zigbee', 'strip'];
 
 let element: HTMLElement | null = null;
@@ -24,7 +23,7 @@ let busy = false;
 const draftMarkup = (): string =>
   markup`<div class="card-top"><div class="scene-heading"><h2>${pixelText('NEW SCENE')}</h2></div></div>
   <div class="draft-body">
-    <label class="list-row name-row">${rowCell('row-index', 'NAME')}<input class="name-input" data-key="draft-name" data-action="name" maxlength="${NAME_LENGTH}" spellcheck="false" autocomplete="off" aria-label="NEW SCENE NAME"></label>
+    <label class="list-row name-row">${rowCell('row-index', 'NAME')}<input class="name-input" data-key="draft-name" data-action="name" maxlength="${SCENE_NAME_LENGTH}" spellcheck="false" autocomplete="off" aria-label="NEW SCENE NAME"></label>
     <div class="row-line">${KINDS.map((kind) =>
       rowButton({
         className: 'list-row row-button kind-row',

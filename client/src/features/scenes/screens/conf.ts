@@ -13,6 +13,7 @@ import {
   changeScene,
   type CardState,
   type Picker,
+  SCENE_NAME_LENGTH,
   store,
 } from '../../../state/store.ts';
 import { deleteScene, editScene, loadDevices, orderScenes } from '../../../net/setup.ts';
@@ -21,12 +22,11 @@ import { slotLabel } from './model.ts';
 import { arm, disarm } from './slots.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
-const NAME_LENGTH = 24;
 const NEW_STRIP_LEDS = 60;
 
 const nameRow = (): string =>
   markup`<label class="list-row name-row">${rowCell('row-index', 'NAME')}` +
-  markup`<input class="name-input" data-key="conf-name" data-action="rename" maxlength="${NAME_LENGTH}" spellcheck="false" autocomplete="off" aria-label="SCENE NAME"></label>`;
+  markup`<input class="name-input" data-key="conf-name" data-action="rename" maxlength="${SCENE_NAME_LENGTH}" spellcheck="false" autocomplete="off" aria-label="SCENE NAME"></label>`;
 
 const textButton = (
   key: string,

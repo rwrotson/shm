@@ -39,6 +39,9 @@ export type NewScene = { name: string; kind: SceneKind };
 // The server's limit of scenes: the panel numbers them 1–9.
 export const MAX_SCENES = 9;
 
+// The panel's limit for scene names; the server sets none.
+export const SCENE_NAME_LENGTH = 24;
+
 // Client-side state of one scene card.
 export type CardState = {
   // The open tab screen.
