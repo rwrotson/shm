@@ -67,6 +67,8 @@ class Library:
     schedule: dict[str, list[ScheduleEntry]] = field(default_factory=dict)
     disabled: dict[str, list[str]] = field(default_factory=dict)
     pending_off: dict[str, list[str]] = field(default_factory=dict)
+    # Zigbee2MQTT groups of deleted scenes still waiting for `group/remove`.
+    dropped_groups: list[str] = field(default_factory=list)
 
     @classmethod
     def open(cls, setup: Setup, directory: str | os.PathLike[str]) -> Self:
@@ -99,6 +101,10 @@ class Library:
                     :MAX_SCHEDULE
                 ]
         self._load_disabled(data.get("disabled") or {}, data.get("pending_off") or {})
+        dropped = data.get("dropped_groups") or []
+        if not isinstance(dropped, list) or not all(isinstance(name, str) for name in dropped):
+            raise InvalidInputError("dropped_groups must be a list of strings")
+        self.dropped_groups = sorted(set(dropped))
 
     def _load_disabled(
         self,
@@ -131,6 +137,7 @@ class Library:
             },
             "disabled": self.disabled,
             "pending_off": self.pending_off,
+            "dropped_groups": self.dropped_groups,
         }
         try:
             atomic_write_json(self.path, data)
@@ -307,3 +314,9 @@ class Library:
             del pending_off[zone_id]
         replace(self, pending_off=pending_off).save()
         self.pending_off = pending_off
+
+    def set_dropped_groups(self, groups: set[str]) -> None:
+        """Store the groups waiting for removal (sorted); the write comes before the change."""
+        dropped = sorted(groups)
+        replace(self, dropped_groups=dropped).save()
+        self.dropped_groups = dropped

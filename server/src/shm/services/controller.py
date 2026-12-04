@@ -96,6 +96,8 @@ class Controller:
             self.transport.request,
             lambda: not self.demo and self.mqtt_connected and self.bridge.online,
             changed=self.panels.broadcast,
+            dropped=self.library.dropped_groups,
+            store=self.library.set_dropped_groups,
         )
 
     def snapshot(self) -> dict[str, Any]:

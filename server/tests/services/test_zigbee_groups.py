@@ -1,16 +1,18 @@
 import asyncio
+import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
 
 from shm.core.config import Setup
+from shm.core.errors import LibraryWriteError
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE, group_request_topic
 from shm.runtime import Runtime, RuntimeHost
 from shm.services.controller import Controller
 from shm.services.setup_editor import edit_scene
 from shm.services.zigbee_groups import ZigbeeGroups
-from tests.support.mqtt import FakeMqtt
+from tests.support.mqtt import FakeMqtt, open_library
 from tests.support.setup import BRIDGE_DEVICE_LIST, IEEE_ADDRESSES, SETUP, group_report
 
 ADD = group_request_topic("add")
@@ -310,7 +312,8 @@ def test_host_replace_queues_dropped_part_groups(runtime: Runtime) -> None:
         fewer = await host.replace(split)
         assert fewer.controller.groups.dropped == {f"{GROUP_A}_part3"}
         whole = await host.replace(SETUP)
-        assert whole.controller.groups.dropped == {PART1, PART2}
+        # Part 3 is still queued: the bridge never listed it, and the queue is persisted.
+        assert whole.controller.groups.dropped == {PART1, PART2, f"{GROUP_A}_part3"}
 
     asyncio.run(main())
 
@@ -417,3 +420,60 @@ def test_unresolved_members_are_all_removed_and_addressless_skipped(
     groups.reconcile()
     removed = [payload["device"] for topic, payload in sent if topic == MEMBER_REMOVE]
     assert sorted(removed) == ["0xbeef", "0xdead"]
+
+
+def stored_drops(runtime: Runtime) -> list[str]:
+    assert runtime.library.path is not None
+    data: dict[str, list[str]] = json.loads(runtime.library.path.read_text(encoding="utf-8"))
+    return data["dropped_groups"]
+
+
+def test_dropped_groups_survive_a_restart_and_leave_the_file_once_gone(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    controller.drop_groups({"old_group", GROUP_A})
+    # The setup still wants GROUP_A, so only the old group is kept, stored sorted.
+    assert controller.groups.dropped == {"old_group"}
+    assert stored_drops(runtime) == ["old_group"]
+
+    # A restart: a new controller over the reopened library sends the removal once ready.
+    reopened = open_library(runtime)
+    assert reopened.dropped_groups == ["old_group"]
+    env = runtime.env.model_copy(update={"shm_demo": False})
+    again = Controller(runtime.setup, reopened, env, mqtt_factory=client.factory)
+    assert again.groups.dropped == {"old_group"}
+
+    async def scenario(controller: Controller, client: FakeMqtt) -> None:
+        assert requests(client) == [(REMOVE, {"id": "old_group"})]
+        assert stored_drops(runtime) == ["old_group"]
+        client.report(BRIDGE_GROUPS, full_groups(controller))
+        await asyncio.sleep(0)
+        assert stored_drops(runtime) == []
+
+    run((again, client), [*full_groups(again), group_report("old_group", [])], scenario)
+
+
+def test_failed_store_is_retried_on_the_next_reconcile(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller = live[0]
+    groups = controller.groups
+    calls: list[set[str]] = []
+
+    def failing(dropped: set[str]) -> None:
+        calls.append(dropped)
+        raise LibraryWriteError("disk")
+
+    groups._store = failing
+    groups.drop({"old_group"})
+    assert calls == [{"old_group"}]
+    assert groups.dropped == {"old_group"}
+    groups._store = runtime.library.set_dropped_groups
+    groups._ready = lambda: True
+    controller.bridge.group_members = {"old_group": []}
+    controller.bridge.device_names = {}
+    groups.reconcile()
+    assert stored_drops(runtime) == ["old_group"]

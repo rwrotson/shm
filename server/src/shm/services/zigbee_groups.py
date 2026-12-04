@@ -2,10 +2,11 @@
 
 import asyncio
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Any
 
 from shm.core.config import Setup
+from shm.core.errors import LibraryWriteError
 from shm.core.logs import get_logger
 from shm.core.mqtt_topics import group_request_topic
 from shm.devices.zones import ZoneState
@@ -42,6 +43,8 @@ class ZigbeeGroups:
         ready: Callable[[], bool],
         *,
         changed: Callable[[], None],
+        dropped: Collection[str] = (),
+        store: Callable[[set[str]], None] | None = None,
     ) -> None:
         self._bridge = bridge
         self._zones = zones
@@ -59,12 +62,28 @@ class ZigbeeGroups:
         self._errors: dict[str, str] = {}
         self.sent: dict[Request, float] = {}
         self._seen: dict[str, list[str | None]] = {}
-        self.dropped: set[str] = set()
+        # Groups waiting for removal; `store` keeps them (the library) across restarts.
+        self._store = store
+        self._stored = set(dropped)
+        self.dropped: set[str] = self._stored - self._groups.keys()
         self._timer: asyncio.TimerHandle | None = None
+        self._persist()
+
+    def _persist(self) -> None:
+        """Store the queue when it differs from the stored one; a failure is logged and retried."""
+        if self._store is None or self.dropped == self._stored:
+            return
+        try:
+            self._store(set(self.dropped))
+        except LibraryWriteError:
+            log.warning("Could not store the Zigbee groups waiting for removal; will retry")
+        else:
+            self._stored = set(self.dropped)
 
     def drop(self, groups: set[str]) -> None:
         """Queue groups of deleted scenes for removal once the bridge is reachable."""
         self.dropped |= groups - self._groups.keys()
+        self._persist()
 
     def reset(self) -> None:
         """Forget what was sent and every sync error: a new bridge session starts."""
@@ -157,6 +176,7 @@ class ZigbeeGroups:
                 self._errors.pop(group, None)
         wanted.extend((group, None, REMOVE) for group in sorted(self.dropped) if group in current)
         self.dropped.intersection_update(current)
+        self._persist()
         self._send(wanted)
         return self._apply()
 

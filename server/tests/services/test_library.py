@@ -300,3 +300,20 @@ def test_save_fsyncs_file_and_directory(tmp_path: Path) -> None:
     with patch("shm.services.library.os.fsync") as fsync:
         library.save()
     assert fsync.call_count == 2
+
+
+def test_dropped_groups_are_stored_sorted_and_a_legacy_file_loads(tmp_path: Path) -> None:
+    (tmp_path / "library.json").write_text('{"presets": {}}', encoding="utf-8")
+    library = Library.open(SETUP, tmp_path)
+    assert library.dropped_groups == []
+    library.set_dropped_groups({"b", "a"})
+    assert json.loads((tmp_path / "library.json").read_text())["dropped_groups"] == ["a", "b"]
+    assert Library.open(SETUP, tmp_path).dropped_groups == ["a", "b"]
+    with (
+        patch("shm.services.library.atomic_write_json", side_effect=OSError),
+        pytest.raises(
+            LibraryWriteError,
+        ),
+    ):
+        library.set_dropped_groups(set())
+    assert library.dropped_groups == ["a", "b"]
