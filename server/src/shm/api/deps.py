@@ -2,21 +2,29 @@ from typing import Annotated, Any, cast
 
 from fastapi import Depends, Header, HTTPException, Request, WebSocket
 
-from shm.runtime import Runtime
+from shm.runtime import Runtime, RuntimeHost
 from shm.services.controller import Controller
 from shm.services.panels import PanelHub
 from shm.services.presets import PresetService
 from shm.services.schedule import ScheduleService
 
 
-def get_runtime(request: Request) -> Runtime:
-    """Return the application runtime of the request."""
-    return cast(Runtime, request.app.state.runtime)
+def get_host(request: Request) -> RuntimeHost:
+    """Return the application's runtime host."""
+    return cast(RuntimeHost, request.app.state.host)
+
+
+HostDep = Annotated[RuntimeHost, Depends(get_host)]
+
+
+def get_runtime(host: HostDep) -> Runtime:
+    """Return the current runtime of the application."""
+    return host.runtime
 
 
 def get_socket_runtime(websocket: WebSocket) -> Runtime:
-    """Return the application runtime of a WebSocket connection."""
-    return cast(Runtime, websocket.app.state.runtime)
+    """Return the current runtime for a WebSocket connection."""
+    return cast(RuntimeHost, websocket.app.state.host).runtime
 
 
 RuntimeDep = Annotated[Runtime, Depends(get_runtime)]
@@ -105,3 +113,11 @@ async def get_mutation_schedule(schedule: ScheduleDep, _: InstanceCheckDep) -> S
 MutationControllerDep = Annotated[Controller, Depends(get_mutation_controller)]
 MutationPresetsDep = Annotated[PresetService, Depends(get_mutation_presets)]
 MutationScheduleDep = Annotated[ScheduleService, Depends(get_mutation_schedule)]
+
+
+async def get_mutation_host(host: HostDep, _: InstanceCheckDep) -> RuntimeHost:
+    """Provide the runtime host after the instance check."""
+    return host
+
+
+MutationHostDep = Annotated[RuntimeHost, Depends(get_mutation_host)]

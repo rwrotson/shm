@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any
 
 from shm.core.config import Setup
@@ -11,6 +12,7 @@ from shm.devices.zones import (
     ZoneState,
     apply_patch,
     apply_report,
+    carry_over,
     initial_zones,
     normalize_active,
     normalize_disabled,
@@ -41,9 +43,14 @@ class Controller:
         env: EnvSettings,
         *,
         mqtt_factory: MqttFactory = paho_client,
+        previous: Mapping[str, ZoneState] | None = None,
     ) -> None:
+        """`previous` holds the scenes of a replaced runtime whose state carries over."""
         self.setup = setup
         self.zones = initial_zones(setup)
+        for zone_id, state in self.zones.items():
+            if previous is not None and zone_id in previous:
+                carry_over(state, previous[zone_id])
         self.library = library
         for zone_id, devices in self.library.disabled.items():
             set_disabled(self.zones[zone_id], devices)
@@ -94,8 +101,40 @@ class Controller:
             self.transport.start(self.library.pending_off)
 
     async def stop(self) -> None:
-        """Await MQTT shutdown."""
-        await self.transport.stop()
+        """Await MQTT shutdown, then close the panels' sockets so they reconnect."""
+        try:
+            await self.transport.stop()
+        finally:
+            self.panels.close()
+
+    def devices(self) -> list[dict[str, Any]]:
+        """Return the Zigbee lights the bridge knows, with the scene each belongs to.
+
+        Demo mode lists the configured lamps without addresses or models.
+        """
+        scenes = {
+            device: scene.id
+            for scene in self.setup.scenes
+            if scene.kind == "zigbee"
+            for device in scene.devices
+        }
+        if self.demo:
+            return [
+                {"name": name, "ieee": None, "model": None, "scene": scene_id}
+                for name, scene_id in sorted(scenes.items())
+            ]
+        lights = self.bridge.light_devices() if self.bridge.online else None
+        if lights is None:
+            raise ServiceUnavailableError("Zigbee bridge is unavailable")
+        return [
+            {
+                "name": device.name,
+                "ieee": device.ieee,
+                "model": device.model,
+                "scene": scenes.get(device.name),
+            }
+            for device in sorted(lights, key=lambda device: device.name)
+        ]
 
     def _set_connected(self, connected: bool) -> None:
         self.mqtt_connected = connected

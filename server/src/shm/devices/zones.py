@@ -123,6 +123,32 @@ def initial_zones(setup: Setup) -> dict[str, ZoneState]:
     }
 
 
+# Values a rebuilt runtime keeps for a scene with the same id and kind.
+CARRIED_FIELDS = ("power", "hue", "saturation", "brightness", "effect", "velocity")
+
+
+def carry_over(state: ZoneState, previous: ZoneState) -> None:
+    """Keep a rebuilt scene's power, parameters, MASK and lamp values from its previous state.
+
+    Lamps new to the scene start lit; values of lamps that left it are dropped. The preset marker
+    stays only while the scene's devices are unchanged.
+    """
+    if previous.kind != state.kind:
+        return
+    for key in CARRIED_FIELDS:
+        setattr(state, key, getattr(previous, key))
+    state.active = [
+        device
+        for device in state.devices
+        if device in previous.active or device not in previous.devices
+    ]
+    state.lamps = {
+        device: dict(previous.lamps[device]) for device in state.devices if device in previous.lamps
+    }
+    if previous.devices == state.devices:
+        state.preset = previous.preset
+
+
 def normalize_active(
     state: ZoneState,
     active: list[str],

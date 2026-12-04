@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -34,16 +35,28 @@ class Scheduler:
         controller: Controller,
         library: Library,
         tz: ZoneInfo | None = None,
+        *,
+        executed: Iterable[tuple[datetime, str]] = (),
     ) -> None:
+        """`executed` holds the execution keys a replaced scheduler already ran."""
         self.presets = presets
         self.controller = controller
         self.library = library
         self._tz = tz
 
         # Completed and skipped entries share a key across a repeated wall-clock minute.
-        self._finished: set[tuple[datetime, str]] = set()
+        self._finished: set[tuple[datetime, str]] = set(executed)
         self._waiting: dict[tuple[datetime, str], _Attempt] = {}
         self._task: asyncio.Task[None] | None = None
+
+    def executed(self) -> set[tuple[datetime, str]]:
+        """Return the keys that must not run again: finished ones and sends still in flight.
+
+        Attempts waiting to retry after an unavailable service are left out, so a replacing
+        scheduler may run them in the same minute.
+        """
+        sent = {key for key, attempt in self._waiting.items() if attempt.error is None}
+        return self._finished | sent
 
     def start(self) -> None:
         """Start checking the schedule every 15 s."""
