@@ -9,7 +9,7 @@ from starlette.types import Message
 from starlette.websockets import WebSocket
 
 from shm.api.ws import routes as ws_routes
-from shm.core.config import SETUP_FILE, load_setup
+from shm.core.config import SETUP_FILE, ConfigError, load_setup
 from shm.core.errors import InvalidInputError, LibraryWriteError
 from shm.devices.zones import LampOverride
 from shm.runtime import Runtime, RuntimeHost
@@ -185,3 +185,26 @@ def test_replace_closes_the_old_panel_sockets(runtime: Runtime) -> None:
     sequence = runtime.panels.sequence
     runtime.panels.broadcast()
     assert runtime.panels.sequence == sequence + 1
+
+
+def test_replace_leaves_everything_when_the_library_cannot_be_opened(runtime: Runtime) -> None:
+    host = RuntimeHost(runtime)
+    path = runtime.env.data_directory / SETUP_FILE
+    new_setup = delete_scene(SETUP, "zigbee_c")
+
+    async def scenario() -> None:
+        await host.start()
+        before = path.read_bytes() if path.exists() else None
+        for error in (ConfigError("bad library"), PermissionError("denied")):
+            with patch("shm.runtime.Library.open", side_effect=error):
+                expected = ConfigError if isinstance(error, ConfigError) else LibraryWriteError
+                with pytest.raises(expected):
+                    await host.replace(new_setup)
+            assert host.runtime is runtime
+            assert runtime.setup == SETUP
+            assert host.started
+            assert runtime.controller.zone("strip_a").online
+            assert (path.read_bytes() if path.exists() else None) == before
+        await host.stop()
+
+    asyncio.run(scenario())

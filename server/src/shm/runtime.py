@@ -118,6 +118,13 @@ class RuntimeHost:
             return old
         env = old.env
         directory = env.data_directory
+        # A pure read first: a malformed or unreadable library fails the change before anything
+        # is written or stopped. It is reopened after the stop to pick up the final file.
+        try:
+            Library.open(setup, directory)
+        except OSError as error:
+            log.exception("Failed to read the library")
+            raise LibraryWriteError("Could not read the scene library") from error
         try:
             save_setup(directory / SETUP_FILE, setup)
         except OSError as error:
