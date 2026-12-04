@@ -24,6 +24,90 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/devices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Devices
+     * @description List the Zigbee lights the bridge knows and the scene of each.
+     */
+    get: operations['list_devices_api_devices_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/setup/order': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Order Scenes
+     * @description Put the scenes in a new panel order.
+     */
+    put: operations['order_scenes_api_setup_order_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/setup/scenes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add Scene
+     * @description Add an empty scene at the end of the panel and return the new setup.
+     */
+    post: operations['add_scene_api_setup_scenes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/setup/scenes/{scene_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove Scene
+     * @description Delete a scene, its presets and schedule, and return the new setup.
+     */
+    delete: operations['remove_scene_api_setup_scenes__scene_id__delete'];
+    options?: never;
+    head?: never;
+    /**
+     * Change Scene
+     * @description Change a scene's name, devices, current limit or power supply feed.
+     */
+    patch: operations['change_scene_api_setup_scenes__scene_id__patch'];
+    trace?: never;
+  };
   '/api/state': {
     parameters: {
       query?: never;
@@ -156,6 +240,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * DeviceInfo
+     * @description A Zigbee light from the bridge and the scene that holds it (null when free).
+     *
+     *     Demo mode lists the configured lamps with a null address and model.
+     */
+    DeviceInfo: {
+      /** Ieee */
+      ieee: string | null;
+      /** Model */
+      model: string | null;
+      /** Name */
+      name: string;
+      /** Scene */
+      scene: string | null;
+    };
     Effect: ('solid' | 'rainbow' | 'pulse' | 'chase') | null;
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -279,6 +379,45 @@ export interface components {
       rating_ma: number;
       /** Scenes */
       scenes: string[];
+    };
+    /**
+     * SceneCreate
+     * @description A new empty scene; the id is derived from the name when omitted.
+     */
+    SceneCreate: {
+      /** Id */
+      id?: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'strip' | 'zigbee';
+      /** Name */
+      name: string;
+    };
+    /**
+     * SceneEdit
+     * @description Changes to a scene's setup; omitted fields stay as they are.
+     */
+    SceneEdit: {
+      /** Current Limit Ma */
+      current_limit_ma?: number | null;
+      /** Lamps */
+      lamps?: string[];
+      /** Name */
+      name?: string;
+      /** Psu */
+      psu?: boolean;
+      /** Strips */
+      strips?: components['schemas']['StripInput'][];
+    };
+    /**
+     * SceneOrder
+     * @description Every scene id in the new panel order.
+     */
+    SceneOrder: {
+      /** Ids */
+      ids: string[];
     };
     /**
      * SceneState
@@ -405,6 +544,16 @@ export interface components {
       leds: number;
     };
     /**
+     * StripInput
+     * @description A strip of a strip scene and its LED count.
+     */
+    StripInput: {
+      /** Id */
+      id: string;
+      /** Leds */
+      leds: number;
+    };
+    /**
      * StripSceneConfig
      * @description The public setup of a strip scene: its total LED count, strips and optional current limit.
      */
@@ -508,6 +657,225 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SetupConfig'];
+        };
+      };
+    };
+  };
+  list_devices_api_devices_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeviceInfo'][];
+        };
+      };
+      /** @description Zigbee bridge is unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  order_scenes_api_setup_order_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SceneOrder'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetupConfig'];
+        };
+      };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  add_scene_api_setup_scenes_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SceneCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetupConfig'];
+        };
+      };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  remove_scene_api_setup_scenes__scene_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
+      path: {
+        scene_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetupConfig'];
+        };
+      };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  change_scene_api_setup_scenes__scene_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-SHM-Instance-ID'?: string | null;
+      };
+      path: {
+        scene_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SceneEdit'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SetupConfig'];
+        };
+      };
+      /** @description API instance changed */
+      409: {
+        headers: {
+          'X-SHM-Instance-ID'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            detail: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

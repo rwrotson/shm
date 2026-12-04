@@ -53,6 +53,18 @@ class SetupConfig(BaseModel):
     psu: PsuConfig | None
 
 
+class DeviceInfo(BaseModel):
+    """A Zigbee light from the bridge and the scene that holds it (null when free).
+
+    Demo mode lists the configured lamps with a null address and model.
+    """
+
+    name: str
+    ieee: str | None
+    model: str | None
+    scene: str | None
+
+
 class LampParameters(BaseModel):
     """A lamp's own parameters; absent fields follow the scene."""
 

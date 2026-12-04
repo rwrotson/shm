@@ -1,8 +1,20 @@
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS
 from shm.devices.adapters import LightAdapter, ZigbeeGroupAdapter
 from shm.devices.zones import ZoneState
+
+
+@dataclass(frozen=True)
+class BridgeDevice:
+    """A device from the bridge's `bridge/devices` list."""
+
+    ieee: str
+    name: str
+    model: str | None
+    # Whether Zigbee2MQTT exposes a light on it.
+    light: bool
 
 
 class ZigbeeBridge:
@@ -12,6 +24,7 @@ class ZigbeeBridge:
         self.online = False
         self.group_members: dict[str, list[str | None]] | None = None
         self.device_names: dict[str, str] | None = None
+        self.devices: list[BridgeDevice] | None = None
 
     def handle(self, topic: str, report: object) -> bool:
         """Store a `bridge/groups` or `bridge/devices` list; return whether the topic was one."""
@@ -19,7 +32,8 @@ class ZigbeeBridge:
             self.group_members = read_group_members(report)
             return True
         if topic == BRIDGE_DEVICES:
-            self.device_names = read_device_names(report)
+            self.devices = read_devices(report)
+            self.device_names = _names(self.devices)
             return True
         return False
 
@@ -27,6 +41,13 @@ class ZigbeeBridge:
         """Forget both lists until the bridge publishes them again."""
         self.group_members = None
         self.device_names = None
+        self.devices = None
+
+    def light_devices(self) -> list[BridgeDevice] | None:
+        """Return the devices with a light, or None until the bridge lists its devices."""
+        if self.devices is None:
+            return None
+        return [device for device in self.devices if device.light]
 
     def update_all(
         self,
@@ -85,14 +106,37 @@ def read_group_members(report: object) -> dict[str, list[str | None]] | None:
     return groups
 
 
-def read_device_names(report: object) -> dict[str, str] | None:
-    """Return friendly names by IEEE address from a `bridge/devices` list."""
+def read_devices(report: object) -> list[BridgeDevice] | None:
+    """Return the devices of a `bridge/devices` list, their models and which are lights."""
     if not isinstance(report, list):
         return None
-    names: dict[str, str] = {}
+    devices = []
     for device in report:
-        if isinstance(device, dict):
-            address, name = device.get("ieee_address"), device.get("friendly_name")
-            if isinstance(address, str) and isinstance(name, str):
-                names[address] = name
-    return names
+        if not isinstance(device, dict):
+            continue
+        address, name = device.get("ieee_address"), device.get("friendly_name")
+        if not isinstance(address, str) or not isinstance(name, str):
+            continue
+        definition = device.get("definition")
+        if not isinstance(definition, dict):
+            definition = {}
+        model = definition.get("model")
+        exposes = definition.get("exposes")
+        light = isinstance(exposes, list) and any(
+            isinstance(expose, dict) and expose.get("type") == "light" for expose in exposes
+        )
+        devices.append(
+            BridgeDevice(address, name, model if isinstance(model, str) else None, light),
+        )
+    return devices
+
+
+def read_device_names(report: object) -> dict[str, str] | None:
+    """Return friendly names by IEEE address from a `bridge/devices` list."""
+    return _names(read_devices(report))
+
+
+def _names(devices: list[BridgeDevice] | None) -> dict[str, str] | None:
+    if devices is None:
+        return None
+    return {device.ieee: device.name for device in devices}

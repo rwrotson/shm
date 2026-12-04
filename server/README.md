@@ -26,7 +26,7 @@ in `api` and `main`.
 
 | Module | Purpose |
 | --- | --- |
-| `main.py` | `create_app()`: the FastAPI app around a `Runtime`, lifespan, error handlers |
+| `main.py` | `create_app()`: the FastAPI app around a `RuntimeHost`, lifespan, error handlers |
 | `api/router.py` | `/api` router of the domain routers below |
 | `api/deps.py` | `RuntimeDep`, `ControllerDep`, `PanelsDep`, `PresetsDep`, `ScheduleDep`; the `Mutation…Dep` variants run the shared `X-SHM-Instance-ID` check |
 | `api/exception_handlers.py` | domain errors → status and `{"detail": message}` |
@@ -36,11 +36,13 @@ in `api` and `main`.
 | `api/zones/` | `PATCH /api/zones/{id}` |
 | `api/presets/` | preset save, load and delete; `PresetSave` |
 | `api/schedule/` | TIME schedule entries |
+| `api/setup/` | scene create, edit, delete and order (`/api/setup/...`); `GET /api/devices` |
 | `api/ws/` | `/api/ws` state stream; pings after 15 s of silence |
-| `runtime.py` | `Runtime`: env, setup, library, controller, `panels`, `presets`, `schedule` and scheduler of one app |
+| `runtime.py` | `Runtime`: env, setup, library, controller, `panels`, `presets`, `schedule` and scheduler of one setup; `RuntimeHost`: the current runtime, rebuilt in place on setup edits |
 | `services/controller.py` | `Controller`: scene state, device reports and scene PATCH; owns `panels` and `bridge` |
 | `services/panels.py` | `PanelHub`: instance ID, state sequence, state message and coalescing WebSocket mailboxes |
 | `services/zigbee_bridge.py` | `ZigbeeBridge`: bridge online flag, group and device lists, Zigbee group readiness |
+| `services/setup_editor.py` | setup edits from the panel, validated by `parse_setup` |
 | `services/presets.py` | `PresetService`: save, clear and load preset slots |
 | `services/schedule.py` | `ScheduleService`: add, replace and delete TIME entries |
 | `services/mqtt/transport.py` | `MqttTransport`: facade the controller uses; owns the shared broadcast window |

@@ -9,7 +9,12 @@ from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
 from shm.devices.zones import ZonePatch, initial_zones
 from shm.services.controller import Controller
 from shm.services.mqtt import scene_sender
-from shm.services.zigbee_bridge import ZigbeeBridge
+from shm.services.zigbee_bridge import (
+    BridgeDevice,
+    ZigbeeBridge,
+    read_device_names,
+    read_devices,
+)
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, run_live
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
 
@@ -246,3 +251,30 @@ def test_scene_without_lamps_stays_offline() -> None:
     bridge.update_status(zone, "empty")
     assert not zone.online
     assert zone.error == "Scene has no lamps"
+
+
+def test_read_devices_keeps_models_and_lights() -> None:
+    assert read_devices({"not": "a list"}) is None
+    report = [
+        "junk",
+        {"ieee_address": "0x01"},
+        {"ieee_address": "0x02", "friendly_name": "bare"},
+        {
+            "ieee_address": "0x03",
+            "friendly_name": "bulb",
+            "definition": {"model": "TS0505B", "exposes": ["junk", {"type": "light"}]},
+        },
+        {"ieee_address": "0x04", "friendly_name": "odd", "definition": {"model": 7, "exposes": {}}},
+    ]
+    assert read_devices(report) == [
+        BridgeDevice("0x02", "bare", None, light=False),
+        BridgeDevice("0x03", "bulb", "TS0505B", light=True),
+        BridgeDevice("0x04", "odd", None, light=False),
+    ]
+    assert read_device_names(report) == {"0x02": "bare", "0x03": "bulb", "0x04": "odd"}
+    bridge = ZigbeeBridge()
+    assert bridge.light_devices() is None
+    bridge.handle(BRIDGE_DEVICES, report)
+    assert [device.name for device in bridge.light_devices() or []] == ["bulb"]
+    bridge.reset()
+    assert bridge.devices is None
