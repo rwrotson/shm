@@ -1,6 +1,8 @@
 # SHM Lights setup: the scenes of this home, their devices and the strip power supply.
 # The code knows only scene kinds; everything specific to this setup lives here.
-# Restart the API after editing. SHM_CONFIG points to another file.
+# This file is only the seed: it is read when the data directory has no setup.json.
+# Edits made in the panel are saved to <data>/setup.json, which then wins; delete it to reseed from here.
+# SHM_CONFIG points to another file.
 #
 # Scenes are listed in panel order; the panel numbers them 1–9.
 #   id    API path, MQTT topics and panel key: lowercase letters, digits and _

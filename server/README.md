@@ -58,7 +58,7 @@ in `api` and `main`.
 | `devices/adapters.py` | Zigbee group and strip MQTT adapters |
 | `devices/raw_levels.py` | pending raw brightness level per topic (`RawLevels`) |
 | `devices/strip.py` | strip command, frame rendering and current estimate |
-| `core/config.py` | `config/setup.toml` parser (`load_setup`) and `ConfigError` |
+| `core/config.py` | `config/setup.toml` seed parser, `setup.json` (`load_setup`, `save_setup`) and `ConfigError` |
 | `core/env.py` | `EnvSettings`, `load_env_settings()` |
 | `core/effects.py` | the `Effect` type shared by reports, PATCH and scene state |
 | `core/files.py` | `atomic_write_json`: fsynced temporary file, replace, fsynced directory |
