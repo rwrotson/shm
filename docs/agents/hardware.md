@@ -27,7 +27,7 @@ This file records the user's hardware, decisions and current progress. Keep it c
 - Before connecting any strips, verify suitable output GPIOs that do not conflict with Ethernet or boot strapping, determine the three-output wiring and logic-level shifting, and resolve the 5 V power budget. WLED's Pin Info screen can help check reserved GPIOs.
 - The Line and Garland scenes are configured in SHM. The existing MQTT strip adapter sends the requested brightness to the scene's `<topic>/set` topic without applying `current_limit_ma` to the command. Physical strip control from the panel requires a WLED integration. The panel’s CONF rows show each strip’s ID and LED count and edit the LED count.
 
-- Scene editing in the panel (create, delete, reorder, rename, lamps, strips, PSU; the server saves `setup.json` and syncs the Zigbee2MQTT groups) was implemented 2026-12-05. It has not been tried with the real bridge and bulbs yet: check group creation, member moves and the "Bulbs in group" status.
+- Scene editing in the panel (create, delete, reorder, rename, lamps, strips, PSU; the server saves `setup.json` and syncs the Zigbee2MQTT groups) was implemented 2026-12-04. It has not been tried with the real bridge and bulbs yet: check group creation, member moves and the "Bulbs in group" status.
 
 ## Server deployment (2026-11-29)
 
