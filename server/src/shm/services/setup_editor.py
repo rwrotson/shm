@@ -36,7 +36,7 @@ def edit_scene(setup: Setup, scene_id: str, changes: dict[str, Any]) -> Setup:
     """Change a scene's name, lamps, strips, current limit or PSU feed.
 
     `current_limit_ma` None removes the limit. `psu` adds the strip scene to the power supply's
-    scenes or removes it; a supply that feeds no scene is removed.
+    scenes or removes it; a supply that feeds no scene stays so a scene can be put back on it.
     """
     data = setup.to_data()
     scene = _scene_data(data, scene_id)
@@ -103,10 +103,7 @@ def _feed(data: dict[str, Any], scene_id: str, *, fed: bool) -> None:
     scenes = [fed_id for fed_id in psu["scenes"] if fed_id != scene_id]
     if fed:
         scenes.append(scene_id)
-    if scenes:
-        psu["scenes"] = scenes
-    else:
-        del data["psu"]
+    psu["scenes"] = scenes
 
 
 def _parse(data: dict[str, Any]) -> Setup:

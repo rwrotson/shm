@@ -83,6 +83,7 @@ def test_config_path_comes_from_environment(monkeypatch: pytest.MonkeyPatch) -> 
             "leds must be a positive integer",
         ),
         (lambda data: data["scenes"][0].update(speed=1), "unknown key speed"),
+        (lambda data: data["psu"].update(scenes="strip_a"), "scenes must be a list"),
         (lambda data: data["psu"].update(scenes=["zigbee_a"]), "'zigbee_a' is not a strip scene"),
         (
             lambda data: data["psu"].update(meter_max_ma=9000),
@@ -290,6 +291,9 @@ def test_to_data_keeps_the_toml_shape() -> None:
         "lamps": ["zigbee_b_1", "zigbee_b_2", "zigbee_b_3"],
     }
     assert "psu" not in parse_setup({"scenes": data["scenes"]}).to_data()
+    empty = parse_setup({**data, "psu": {**data["psu"], "scenes": []}})
+    assert empty.psu is not None
+    assert empty.to_data()["psu"]["scenes"] == []
 
 
 def test_stored_setup_wins_over_toml(tmp_path: Path) -> None:

@@ -91,6 +91,11 @@ def test_edit_scene_fields(app: FastAPI) -> None:
     assert scenes(limited)["strip_a"]["current_limit_ma"] == 500
     fed = request(app, "PATCH", f"{url}/strip_a", json={"psu": True}).json()
     assert fed["psu"]["scenes"] == ["strip_b", "strip_a"]
+    for scene_id in ("strip_a", "strip_b"):
+        off = request(app, "PATCH", f"{url}/{scene_id}", json={"psu": False}).json()
+    assert off["psu"]["scenes"] == []
+    back = request(app, "PATCH", f"{url}/strip_a", json={"psu": True}).json()
+    assert back["psu"]["scenes"] == ["strip_a"]
 
 
 def test_delete_scene_and_its_power_supply_feed(app: FastAPI) -> None:
@@ -99,12 +104,12 @@ def test_delete_scene_and_its_power_supply_feed(app: FastAPI) -> None:
     assert "strip_a" not in scenes(body)
     assert body["psu"]["scenes"] == ["strip_b"]
     body = request(app, "DELETE", f"{url}/strip_b").json()
-    assert body["psu"] is None
+    assert body["psu"]["scenes"] == []
     assert list(scenes(body)) == ["zigbee_a", "zigbee_b", "zigbee_c"]
     created = request(app, "POST", url, json={"name": "S", "kind": "strip"}).json()
-    assert created["psu"] is None
-    no_psu = request(app, "PATCH", f"{url}/s", json={"psu": True})
-    assert (no_psu.status_code, no_psu.json()) == (422, {"detail": "The setup has no power supply"})
+    assert created["psu"]["scenes"] == []
+    fed = request(app, "PATCH", f"{url}/s", json={"psu": True}).json()
+    assert fed["psu"]["scenes"] == ["s"]
     for scene_id in ("zigbee_a", "zigbee_b", "zigbee_c"):
         assert request(app, "DELETE", f"{url}/{scene_id}").is_success
     last = request(app, "DELETE", f"{url}/s")

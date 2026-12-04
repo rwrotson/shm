@@ -283,8 +283,8 @@ def _psu(raw: object, scenes: tuple[Scene, ...]) -> Psu:
     if meter_max <= rating:
         raise ConfigError("psu: meter_max_ma must be above rating_ma")
     fed = raw.get("scenes")
-    if not isinstance(fed, list) or not fed:
-        raise ConfigError("psu: scenes must be a non-empty list of strip scene ids")
+    if not isinstance(fed, list):
+        raise ConfigError("psu: scenes must be a list of strip scene ids")
     _unique(fed, "psu scene")
     kinds = {scene.id: scene.kind for scene in scenes}
     for scene_id in fed:
