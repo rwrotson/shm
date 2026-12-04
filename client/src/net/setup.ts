@@ -3,20 +3,10 @@
 // replayed after a conflict. Nothing is shown locally: the server rebuilds with a new instance and the
 // panel redraws from the new config and snapshot (net/sync.ts).
 import type { DeviceInfo, SceneEdit, SceneId, SceneKind, SetupConfig } from '../core/types.ts';
-import { notify } from '../ui/toast.ts';
 import { emit } from '../state/events.ts';
 import { scenes, store } from '../state/store.ts';
-import {
-  command,
-  errorMessage,
-  INSTANCE_HEADER,
-  isInstanceConflict,
-  isUnavailable,
-  parseJson,
-  readDevices,
-} from './http.ts';
-import { runSceneCommand } from './patch-queue.ts';
-import { load, rejectMutationTarget } from './sync.ts';
+import { errorMessage, isUnavailable, parseJson, readDevices } from './http.ts';
+import { mutate } from './mutation.ts';
 
 const DEVICES_RETRY_MS = 1000;
 const DEVICES_ATTEMPTS = 12;
@@ -35,48 +25,15 @@ type SetupRequest = {
 };
 
 // Sends one setup request through the queue: the response text, or null when it failed or was dropped.
-async function setupRequest(request: SetupRequest): Promise<string | null> {
-  const target = store.mutationTarget;
-  if (!target) return null;
-  let reload: Promise<void> | undefined;
-  const send = async (): Promise<string | null> => {
-    if (store.mutationTarget !== target) return null;
-    const started = performance.now();
-    let message: string | null = null;
-    let reply: string | null = null;
-    let rebuilt: boolean;
-    try {
-      const { headers, text } = await command(
-        request.url,
-        request.method,
-        request.body,
-        target.instance,
-      );
-      reply = text;
-      const next = headers.get(INSTANCE_HEADER);
-      // A new instance is coming: nothing may be written against the old one meanwhile.
-      rebuilt = next !== null && next !== target.instance;
-    } catch (error) {
-      message = errorMessage(error);
-      rebuilt = isInstanceConflict(error);
-    }
-    if (store.mutationTarget !== target) return null;
-    if (rebuilt) rejectMutationTarget(target);
-    emit('sent', {
-      id: request.log,
-      verb: request.method,
-      body: request.text,
-      patch: null,
-      elapsed: performance.now() - started,
-      error: message,
-    });
-    if (message !== null) notify(message);
-    reload = load();
-    return message === null ? reply : null;
-  };
-  const reply = await runSceneCommand(request.queue, send, null);
-  await reload;
-  return reply;
+function setupRequest(request: SetupRequest): Promise<string | null> {
+  return mutate<string | null>({
+    ...request,
+    newInstanceRebuilds: true,
+    dropWhenRetargeted: false,
+    onReply: (response) => response,
+    onError: () => null,
+    skipped: null,
+  });
 }
 
 export async function editScene(id: SceneId, edit: SceneEdit, text: string): Promise<boolean> {
