@@ -110,8 +110,6 @@ def raw_on(payload: dict[str, Any], transition: float = 0.0) -> list[dict[str, A
 class LightAdapter(Protocol):
     """How one scene's state reaches its devices over MQTT."""
 
-    # Strips take effects and Velocity; their commands are retained.
-    effects: bool
     # Least time between two commands of a scene; Zigbee groups are further paced by the shared
     # broadcast window (`shm.services.pacing`). The last change always goes out.
     interval: float
@@ -127,6 +125,7 @@ class LightAdapter(Protocol):
     # Longest fade of a change; while commands are paced apart, each fades over the gap.
     max_transition: float
     qos: int
+    # Strip commands (effects and Velocity) are retained.
     retain: bool
 
     @property
@@ -180,7 +179,6 @@ class ZigbeeGroupAdapter:
 
     group: str
     parts: tuple[tuple[str, tuple[str, ...]], ...] = ()
-    effects = False
     # A group command is a Zigbee broadcast. The coordinator (EmberZNet 7.4 on the ZBDongle-E)
     # originates at most 9 broadcasts at a time and keeps each in its table for about 10.6 s
     # (measured 2026-11-29); more fail with BUSY. Every group shares this window: 8 entries over
@@ -395,7 +393,6 @@ class StripAdapter:
     """Publish one MQTT command for all strips in a scene, with each strip's part values."""
 
     prefix: str
-    effects = True
     interval = 0.04
     hold = 0.5
     reports = True

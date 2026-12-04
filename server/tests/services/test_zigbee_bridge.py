@@ -12,7 +12,6 @@ from shm.services.mqtt import scene_sender
 from shm.services.zigbee_bridge import (
     BridgeDevice,
     ZigbeeBridge,
-    read_device_names,
     read_devices,
 )
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, run_live
@@ -272,7 +271,6 @@ def test_read_devices_keeps_models_and_lights() -> None:
         BridgeDevice("0x03", "bulb", "TS0505B", light=True),
         BridgeDevice("0x04", "odd", None, light=False),
     ]
-    assert read_device_names(report) == {"0x02": "bare", "0x03": "bulb", "0x04": "odd"}
     bridge = ZigbeeBridge()
     assert bridge.light_devices() is None
     bridge.handle(BRIDGE_DEVICES, report)

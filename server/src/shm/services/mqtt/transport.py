@@ -24,7 +24,6 @@ class MqttTransport:
         client_factory: MqttFactory,
         window: BroadcastWindow | None = None,
     ) -> None:
-        self.adapters = adapters
         self.callbacks = callbacks
         topics = [
             topic

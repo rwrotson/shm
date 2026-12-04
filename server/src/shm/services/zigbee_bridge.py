@@ -153,11 +153,6 @@ def read_devices(report: object) -> list[BridgeDevice] | None:
     return devices
 
 
-def read_device_names(report: object) -> dict[str, str] | None:
-    """Return friendly names by IEEE address from a `bridge/devices` list."""
-    return _names(read_devices(report))
-
-
 def _names(devices: list[BridgeDevice] | None) -> dict[str, str] | None:
     if devices is None:
         return None
