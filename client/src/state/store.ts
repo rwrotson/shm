@@ -75,7 +75,6 @@ export const store = {
   mutationTarget: null as MutationTarget | null,
   library: EMPTY_LIBRARY,
   selectedSceneId: null as SceneId | null,
-  brokerOnline: false,
   // The tab screens open when the setup was replaced, to reopen them on the rebuilt cards.
   carriedScreens: new Map<SceneId, ScreenName>(),
   // The scene just created: its CONF opens once the rebuilt cards exist.

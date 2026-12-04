@@ -20,7 +20,6 @@ const retired = new Set<string>();
 let generation = 0;
 let httpRequests = 0;
 let lastAcceptedRead = 0;
-let socketFrames = 0;
 let socketHasSnapshot = false;
 let reconnecting = false;
 let configGeneration = 0;
@@ -54,7 +53,7 @@ export function rejectMutationTarget(target: MutationTarget): void {
   invalidateMutationTarget();
 }
 
-type ReadOrder = { request: number; frames: number; generation: number };
+type ReadOrder = { request: number; generation: number };
 
 export function applyState(message: StateMessage, read?: ReadOrder): void {
   const incoming = message.sync.instance_id;
@@ -68,7 +67,6 @@ export function applyState(message: StateMessage, read?: ReadOrder): void {
       return;
   } else {
     socketHasSnapshot = true;
-    socketFrames += 1;
   }
   if (latest && incoming === previous && message.sync.sequence < latest.sync.sequence) return;
   const instanceChanged = latest !== undefined && incoming !== previous;
@@ -155,8 +153,7 @@ function renderSnapshot(message: StateMessage): void {
   const { zones } = message;
   store.serverStates = Object.fromEntries(store.ids.map((id) => [id, zones[id]]));
   store.library = message.library;
-  store.brokerOnline = message.mqtt_connected;
-  if (!reconnecting) reportBrokerConnection(store.brokerOnline);
+  if (!reconnecting) reportBrokerConnection(message.mqtt_connected);
   store.mutationTarget ??= { instance: message.sync.instance_id };
   reconcile();
 }
@@ -238,7 +235,7 @@ export async function load(): Promise<void> {
   try {
     const setup = refreshConfig();
     if (!store.setup) await setup;
-    const order = { request: ++httpRequests, frames: socketFrames, generation };
+    const order = { request: ++httpRequests, generation };
     applyState(await readState(), order);
     await refreshConfig();
   } catch (error) {
