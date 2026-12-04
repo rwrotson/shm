@@ -9,7 +9,7 @@ from shm.services.presets import PresetService
 from shm.services.schedule import ScheduleService
 
 
-def get_host(request: Request) -> RuntimeHost:
+async def get_host(request: Request) -> RuntimeHost:
     """Return the application's runtime host."""
     return cast(RuntimeHost, request.app.state.host)
 
@@ -17,12 +17,12 @@ def get_host(request: Request) -> RuntimeHost:
 HostDep = Annotated[RuntimeHost, Depends(get_host)]
 
 
-def get_runtime(host: HostDep) -> Runtime:
+async def get_runtime(host: HostDep) -> Runtime:
     """Return the current runtime of the application."""
     return host.runtime
 
 
-def get_socket_runtime(websocket: WebSocket) -> Runtime:
+async def get_socket_runtime(websocket: WebSocket) -> Runtime:
     """Return the current runtime for a WebSocket connection."""
     return cast(RuntimeHost, websocket.app.state.host).runtime
 
@@ -30,7 +30,7 @@ def get_socket_runtime(websocket: WebSocket) -> Runtime:
 RuntimeDep = Annotated[Runtime, Depends(get_runtime)]
 
 
-def get_controller(runtime: RuntimeDep) -> Controller:
+async def get_controller(runtime: RuntimeDep) -> Controller:
     """Provide the scene controller."""
     return runtime.controller
 
@@ -38,7 +38,7 @@ def get_controller(runtime: RuntimeDep) -> Controller:
 ControllerDep = Annotated[Controller, Depends(get_controller)]
 
 
-def get_panels(runtime: RuntimeDep) -> PanelHub:
+async def get_panels(runtime: RuntimeDep) -> PanelHub:
     """Provide the panel hub (state messages and WebSocket mailboxes)."""
     return runtime.panels
 
@@ -46,7 +46,7 @@ def get_panels(runtime: RuntimeDep) -> PanelHub:
 PanelsDep = Annotated[PanelHub, Depends(get_panels)]
 
 
-def get_presets(runtime: RuntimeDep) -> PresetService:
+async def get_presets(runtime: RuntimeDep) -> PresetService:
     """Provide the preset service."""
     return runtime.presets
 
@@ -54,7 +54,7 @@ def get_presets(runtime: RuntimeDep) -> PresetService:
 PresetsDep = Annotated[PresetService, Depends(get_presets)]
 
 
-def get_schedule(runtime: RuntimeDep) -> ScheduleService:
+async def get_schedule(runtime: RuntimeDep) -> ScheduleService:
     """Provide the schedule service."""
     return runtime.schedule
 
