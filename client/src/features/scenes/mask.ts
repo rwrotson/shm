@@ -3,6 +3,7 @@
 import { sceneHex } from '../../core/color.ts';
 import { hasOwnValues, lampValues, withoutLamp } from '../../core/lamps.ts';
 import { MIDI_MAX } from '../../core/midi.ts';
+import { partOfDevice } from '../../core/parts.ts';
 import { zoneCenter, zoneIndexAt, zoneSegments } from '../../core/scale.ts';
 import type { SceneId, SceneState } from '../../core/types.ts';
 import { notify } from '../../ui/toast.ts';
@@ -11,6 +12,7 @@ import {
   cardState,
   changeScene,
   isDynamic,
+  scenes,
   store,
   touchScene,
 } from '../../state/store.ts';
@@ -40,22 +42,33 @@ export const editedLamp = (state: SceneState, card: CardState): string | null =>
 
 // The scene's fill colour (accent on, white off) on the bars of lit lamps, a lit lamp with its own
 // values in its colour, --bar-off on the others; zones split at the gap ticks.
-export function paintMask(row: HTMLElement, state: SceneState): void {
+export function maskStops(
+  state: SceneState,
+  subscenes: readonly (readonly string[])[],
+  bars: number,
+  off: string,
+  disabled: string,
+): string[] {
+  return zoneSegments(state.devices.length, bars, MIDI_MAX).map(({ start, end }, i) => {
+    const device = state.devices[i];
+    // Disabled lamps (CONF) are darker than masked ones.
+    let color = off;
+    if (state.disabled.includes(device)) color = disabled;
+    else if (state.active.includes(device)) {
+      if (hasOwnValues(state.lamps, device)) {
+        const { hue, saturation } = lampValues(state, device, partOfDevice(subscenes, device));
+        color = sceneHex(true, hue, saturation);
+      } else color = 'var(--scale-on)';
+    }
+    return `${color} ${start}px ${end}px`;
+  });
+}
+
+export function paintMask(row: HTMLElement, id: SceneId, state: SceneState): void {
   const bars = Number(row.dataset.bars);
   if (!bars) return;
   const { off, disabled } = maskColors();
-  const stops = zoneSegments(state.devices.length, bars, MIDI_MAX).map(({ start, end }, i) => {
-    const device = state.devices[i];
-    // Disabled lamps (CONF) are darker than masked ones.
-    const color = state.disabled.includes(device)
-      ? disabled
-      : state.active.includes(device)
-        ? hasOwnValues(state.lamps, device)
-          ? sceneHex(true, lampValues(state, device).hue, lampValues(state, device).saturation)
-          : 'var(--scale-on)'
-        : off;
-    return `${color} ${start}px ${end}px`;
-  });
+  const stops = maskStops(state, scenes.get(id)!.subscenes, bars, off, disabled);
   row.style.setProperty('--mask-fill', `linear-gradient(to right, ${stops.join(', ')})`);
 }
 
@@ -63,7 +76,8 @@ export function paintMask(row: HTMLElement, state: SceneState): void {
 export function repaintMaskBars(row: HTMLElement, barCount: number): void {
   if (!row.classList.contains('slider-mask') || !store.states) return;
   row.dataset.bars = String(barCount);
-  paintMask(row, store.states[row.closest<HTMLElement>('.scene-card')!.dataset.scene!]);
+  const id = row.closest<HTMLElement>('.scene-card')!.dataset.scene!;
+  paintMask(row, id, store.states[id]);
 }
 
 export function toggleLamp(id: SceneId, position: number): void {

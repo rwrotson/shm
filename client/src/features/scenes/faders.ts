@@ -120,7 +120,7 @@ const mask: CardFader = {
       valueText: `LAMP ${lamp + 1} ${state.active.includes(device) ? 'ON' : 'OFF'}${own}`,
     };
   },
-  draw: (input, { state }) => paintMask(input.parentElement!, state),
+  draw: (input, { id, state }) => paintMask(input.parentElement!, id, state),
   input: (position, { id, card }) => {
     card.positions.mask = position;
     touchScene(id);
