@@ -20,27 +20,33 @@ from tests.support.parts import apply_part1
 from tests.support.setup import SETUP
 
 
-def test_presets_snapshot_scene_fields_by_kind(tmp_path: Path) -> None:
+def test_presets_snapshot_each_device_by_kind(tmp_path: Path) -> None:
     library = Library.open(SETUP, tmp_path)
     zones = initial_zones(SETUP)
-    apply_part1(zones["strip_a"], {"power": True, "hue": 200.5, "effect": "pulse", "velocity": 70})
-    strip = library.store("strip_a", 1, zones["strip_a"].json(), " evening  glow ")
+    apply_part1(zones["strip_b"], {"power": True, "hue": 200.5, "effect": "pulse", "velocity": 70})
+    strip = library.store("strip_b", 1, zones["strip_b"].json(), " evening  glow ")
+    values = {
+        "hue": 200.5,
+        "saturation": 100.0,
+        "brightness": 60.0,
+        "effect": "pulse",
+        "velocity": 70,
+    }
     assert strip == {
         "name": "EVENING GLOW",
-        "state": {
-            "power": True,
-            "hue": 200.5,
-            "saturation": 100.0,
-            "brightness": 60.0,
-            "effect": "pulse",
-            "velocity": 70,
-        },
+        "state": {"power": True, "devices": {"strip_b_1": values, "strip_b_2": values}},
     }
-    apply_part1(zones["zigbee_a"], {"active": ["zigbee_a_2"]})
+    apply_part1(zones["zigbee_a"], {"active": ["zigbee_a_2"], "lamps": {"zigbee_a_2": {"hue": 1}}})
     lamps = library.store("zigbee_a", PRESET_SLOTS, zones["zigbee_a"].json())
     assert lamps["name"] is None
-    assert set(lamps["state"]) == {"power", "hue", "saturation", "brightness", "active", "lamps"}
+    assert set(lamps["state"]) == {"power", "devices", "active"}
     assert lamps["state"]["active"] == ["zigbee_a_2"]
+    assert lamps["state"]["devices"]["zigbee_a_2"] == {
+        "hue": 1,
+        "saturation": 100.0,
+        "brightness": 60.0,
+    }
+    assert lamps["state"]["devices"]["zigbee_a_1"]["hue"] == 30.0
 
 
 def test_presets_persist_and_unknown_scenes_are_dropped(tmp_path: Path) -> None:
@@ -62,7 +68,9 @@ def test_presets_persist_and_unknown_scenes_are_dropped(tmp_path: Path) -> None:
     assert reopened.schedule["zigbee_b"][0].fields.time == "07:30"
     assert reopened.disabled == {"zigbee_a": ["zigbee_a_4"]}
     assert reopened.pending_off == {}
-    assert reopened.public()["presets"] == {"strip_b": {"3": stored.to_json()}}
+    assert reopened.public()["presets"] == {
+        "strip_b": {"3": stored.public(SETUP.scene("strip_b").devices)},
+    }
 
     reopened.clear("strip_b", 3)
     assert reopened.preset("strip_b", 3) is None

@@ -15,6 +15,7 @@ from shm.core.config import SETUP_FILE, parse_setup, save_setup
 from shm.devices.zones import PART_FIELDS
 from shm.main import create_app
 from shm.runtime import Runtime
+from shm.services.library_models import Preset
 from tests.support.asgi_client import request
 from tests.support.parts import body, zone_patch
 from tests.support.setup import BRIDGE_DEVICE_LIST, FIXTURE, group_report
@@ -213,11 +214,8 @@ def test_lamp_parameters_patch_and_presets(app: FastAPI, runtime: Runtime) -> No
     request(app, "PUT", f"{url}/presets/1", json={})
     request(app, "PATCH", url, json={"lamps": {}})
     assert request(app, "POST", f"{url}/presets/1/load").json()["lamps"] == lamps
-    # A preset saved before lamp parameters resets them.
-    runtime.library.store("zigbee_a", 2, zone)
-    legacy = runtime.library.preset("zigbee_a", 2)
-    assert legacy is not None
-    del legacy.state["lamps"]
+    # A preset saved before per-device values resets them.
+    runtime.library.presets["zigbee_a"][2] = Preset(None, {**zone["parts"][0], "power": False})
     assert request(app, "POST", f"{url}/presets/2/load").json()["lamps"] == {}
 
 
@@ -227,15 +225,13 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
     assert (
         PresetResponse.model_validate(saved.json()).model_dump(exclude_unset=True) == saved.json()
     )
+    lamp = {"hue": 200.0, "saturation": 100.0, "brightness": 60.0}
     assert saved.json() == {
         "name": "NIGHT",
         "state": {
             "power": False,
-            "hue": 200.0,
-            "saturation": 100.0,
-            "brightness": 60.0,
+            "devices": {f"zigbee_a_{n}": lamp for n in range(1, 6)},
             "active": ["zigbee_a_2"],
-            "lamps": {},
         },
     }
     request(app, "PATCH", "/api/zones/zigbee_a", json=body(hue=10, active=["zigbee_a_1"]))
@@ -292,7 +288,18 @@ def test_load_rejects_legacy_preset_with_unknown_effect(
     library.write_bytes(persisted)
     app = create_app()
     before = request(app, "GET", "/api/state").json()
-    assert before["library"]["presets"]["strip_a"]["1"] == preset
+    shown = before["library"]["presets"]["strip_a"]["1"]
+    legacy_values = {
+        "hue": 30,
+        "saturation": 100,
+        "brightness": 80,
+        "effect": "strobe",
+        "velocity": 50,
+    }
+    assert shown == {
+        "name": "OLD",
+        "state": {"power": True, "devices": {"strip_a_1": legacy_values}},
+    }
 
     rejected = request(app, "POST", "/api/zones/strip_a/presets/1/load")
     assert rejected.status_code == 422

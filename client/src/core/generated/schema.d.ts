@@ -358,6 +358,22 @@ export interface components {
       power: false;
     };
     /**
+     * PresetDevice
+     * @description One device's saved values; strips also carry `effect` and `velocity`.
+     */
+    PresetDevice: {
+      /** Brightness */
+      brightness: number;
+      /** Effect */
+      effect?: string | null;
+      /** Hue */
+      hue: number;
+      /** Saturation */
+      saturation: number;
+      /** Velocity */
+      velocity?: number | null;
+    };
+    /**
      * PresetResponse
      * @description A preset slot's name and saved state.
      */
@@ -376,27 +392,17 @@ export interface components {
     };
     /**
      * PresetState
-     * @description Saved parameters, with additional fields depending on the scene kind.
+     * @description A saved scene: its power and the values of each device, in scene order.
      */
     PresetState: {
       /** Active */
       active?: string[] | null;
-      /** Brightness */
-      brightness: number;
-      /** Effect */
-      effect?: string | null;
-      /** Hue */
-      hue: number;
-      /** Lamps */
-      lamps?: {
-        [key: string]: components['schemas']['LampParameters'];
-      } | null;
+      /** Devices */
+      devices: {
+        [key: string]: components['schemas']['PresetDevice'];
+      };
       /** Power */
       power: boolean;
-      /** Saturation */
-      saturation: number;
-      /** Velocity */
-      velocity?: number | null;
     };
     /**
      * PsuConfig

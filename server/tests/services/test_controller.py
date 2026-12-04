@@ -196,7 +196,12 @@ def test_time_retries_a_partial_group_publish_and_keeps_its_broadcast_cost(
     scene = controller.zone("zigbee_a")
     adapter = controller.adapters[scene.id]
     window = controller.transport.window = BroadcastWindow(8, 11)
-    preset = {**scene.json(), "power": True, "hue": 100, "brightness": 20}
+    saved = scene.json()
+    preset = {
+        **saved,
+        "power": True,
+        "parts": [{**saved["parts"][0], "hue": 100, "brightness": 20}],
+    }
     controller.library.store(scene.id, 1, preset)
     controller.library.add_entry(scene.id, {"time": "07:30", "days": [0], "action": {"preset": 1}})
 

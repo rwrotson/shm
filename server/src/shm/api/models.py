@@ -107,17 +107,23 @@ class SceneState(BaseModel):
     revision: int
 
 
-class PresetState(BaseModel):
-    """Saved parameters, with additional fields depending on the scene kind."""
+class PresetDevice(BaseModel):
+    """One device's saved values; strips also carry `effect` and `velocity`."""
 
-    power: bool
     hue: float
     saturation: float
     brightness: float
     effect: str | None = None
     velocity: float | None = None
+
+
+class PresetState(BaseModel):
+    """A saved scene: its power and the values of each device, in scene order."""
+
+    power: bool
+    devices: dict[str, PresetDevice]
+    # Zigbee: the lit lamps (MASK), in scene order.
     active: list[str] | None = None
-    lamps: dict[str, LampParameters] | None = None
 
 
 class PresetResponse(BaseModel):

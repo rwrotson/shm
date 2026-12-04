@@ -19,6 +19,7 @@ from shm.core.errors import (
 )
 from shm.core.files import atomic_write_json
 from shm.core.logs import get_logger
+from shm.devices.zones import LAMP_FIELDS, PART_FIELDS
 from shm.services.library_models import (
     NAME_LENGTH,
     PRESET_SLOTS,
@@ -33,8 +34,6 @@ from shm.services.library_models import (
 log = get_logger(__name__)
 
 MAX_SCHEDULE = 6
-STRIP_FIELDS = ("power", "hue", "saturation", "brightness", "effect", "velocity")
-ZIGBEE_FIELDS = ("power", "hue", "saturation", "brightness", "active", "lamps")
 
 
 def due_entries(
@@ -156,7 +155,10 @@ class Library:
             "max_schedule": MAX_SCHEDULE,
             "name_length": NAME_LENGTH,
             "presets": {
-                zone: {str(slot): preset.to_json() for slot, preset in sorted(slots.items())}
+                zone: {
+                    str(slot): preset.public(self.setup.scene(zone).devices)
+                    for slot, preset in sorted(slots.items())
+                }
                 for zone, slots in self.presets.items()
                 if slots
             },
@@ -176,18 +178,30 @@ class Library:
         state: dict[str, Any],
         name: object = None,
     ) -> dict[str, Any]:
-        """Snapshot the scene's parameters into a slot.
+        """Snapshot the scene into a slot: its power and each device's effective values.
 
-        Until presets store values per device, a preset keeps part 1's values as the scene's.
+        A Zigbee lamp keeps its part's values with its own on top; a strip keeps its part's values
+        with effect and Velocity. Disabled and unlit devices are saved too; a Zigbee
+        scene also keeps its MASK (`active`).
         """
         check_slot(slot)
-        fields = STRIP_FIELDS if self.setup.scene(zone_id).kind == "strip" else ZIGBEE_FIELDS
-        if state.get("parts"):
-            state = {**state["parts"][0], **state}
-        preset = Preset(normalize_name(name), {key: state[key] for key in fields})
+        scene = self.setup.scene(zone_id)
+        fields = PART_FIELDS if scene.kind == "strip" else LAMP_FIELDS
+        lamps = state.get("lamps") or {}
+        devices: dict[str, dict[str, Any]] = {}
+        for members, part in zip(scene.parts, state["parts"], strict=True):
+            for device in members:
+                values = {key: part[key] for key in fields}
+                values.update(lamps.get(device, {}))
+                devices[device] = values
+        saved = {device: devices[device] for device in scene.devices}
+        content: dict[str, Any] = {"power": state["power"], "devices": saved}
+        if scene.kind == "zigbee":
+            content["active"] = list(state["active"])
+        preset = Preset(normalize_name(name), content)
         slots = {**self.presets.get(zone_id, {}), slot: preset}
         self._save_presets(zone_id, slots)
-        return preset.to_json()
+        return preset.public(scene.devices)
 
     def preset(self, zone_id: str, slot: int) -> Preset | None:
         """Return the preset in a slot, or None when it is empty."""

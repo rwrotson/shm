@@ -218,7 +218,9 @@ describe('library reconciliation', () => {
         slots: 8,
         max_schedule: 6,
         name_length: 12,
-        presets: { a: { '1': { name: 'NIGHT', state: { power: true, ...part1(scene(30)) } } } },
+        presets: {
+          a: { '1': { name: 'NIGHT', state: { power: true, devices: { d1: part1(scene(30)) } } } },
+        },
         schedule: {},
       },
     },

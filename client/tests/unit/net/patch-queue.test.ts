@@ -16,7 +16,7 @@ async function setup({ groupIncomplete = false } = {}) {
   const scene = sceneState({ brightness: 30, online: !groupIncomplete });
   let saved: Preset | undefined = {
     name: null,
-    state: { power: scene.power, ...part1(scene), brightness: 60 },
+    state: { power: scene.power, devices: { d1: { ...part1(scene), brightness: 60 } } },
   };
   const sent = vi.fn<(entry: { verb: string; error: string | null }) => void>();
   on('sent', sent);
@@ -71,9 +71,10 @@ async function setup({ groupIncomplete = false } = {}) {
       if (method !== 'PUT' && method !== 'POST') throw new Error(`Unexpected request: ${url}`);
       calls.push([method, scene.parts[0].brightness]);
       await presetCommand.promise;
-      if (method === 'PUT') saved = { name: null, state: { power: scene.power, ...part1(scene) } };
+      if (method === 'PUT')
+        saved = { name: null, state: { power: scene.power, devices: { d1: part1(scene) } } };
       else if (saved) {
-        applyPatch(scene, { parts: { 1: { brightness: saved.state.brightness } } });
+        applyPatch(scene, { parts: { 1: { brightness: saved.state.devices.d1?.brightness } } });
         scene.preset = 1;
       } else return Response.json({ detail: 'Preset slot is empty' }, { status: 404 });
     }
@@ -90,7 +91,7 @@ async function setup({ groupIncomplete = false } = {}) {
     calls,
     firstPatch,
     presetCommand,
-    saved: () => saved?.state.brightness,
+    saved: () => saved?.state.devices.d1?.brightness,
     sent,
     restart(this: void, configResponse: Promise<Response>) {
       instance = 'restarted';

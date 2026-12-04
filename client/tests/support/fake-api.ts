@@ -45,12 +45,71 @@ const contentTypes: Record<string, string> = {
   woff2: 'font/woff2',
 };
 
-const PRESET_FIELDS: Record<Scene['kind'], string[]> = {
-  strip: ['power', 'hue', 'saturation', 'brightness', 'effect', 'velocity'],
-  zigbee: ['power', 'hue', 'saturation', 'brightness', 'active'],
-};
-const PART_FIELDS = new Set(['hue', 'saturation', 'brightness', 'effect', 'velocity']);
+const COLOR_FIELDS = ['hue', 'saturation', 'brightness'];
+const STRIP_FIELDS = [...COLOR_FIELDS, 'effect', 'velocity'];
 type Parts = Record<string, unknown>[];
+type Values = Record<string, unknown>;
+type Lamps = Record<string, Values>;
+
+// The part of each device, from the setup's subscenes (the first when none lists it).
+function partOf(config: SetupConfig, zone: string, device: string): number {
+  const parts = config.scenes.find((scene) => scene.id === zone)?.subscenes ?? [];
+  return Math.max(
+    0,
+    parts.findIndex((part) => part.includes(device)),
+  );
+}
+
+// SAVE like the server: each device's effective values (its part, then its own lamp values).
+function savePreset(config: SetupConfig, scene: Scene, zone: string): Record<string, Values> {
+  const fields = scene.kind === 'strip' ? STRIP_FIELDS : COLOR_FIELDS;
+  const parts = scene.parts as Parts;
+  const lamps = (scene.lamps ?? {}) as Lamps;
+  return Object.fromEntries(
+    (scene.devices as string[]).map((device) => {
+      const part = parts[partOf(config, zone, device)] ?? {};
+      const values = Object.fromEntries(fields.map((key) => [key, part[key]]));
+      return [device, { ...values, ...lamps[device] }];
+    }),
+  );
+}
+
+// LOAD like the server: a part takes its first saved device's values (else the first saved device
+// of the scene); lamps that differ get their own values; MASK follows `active`.
+function loadPreset(
+  config: SetupConfig,
+  scene: Scene,
+  zone: string,
+  saved: { power: boolean; devices: Record<string, Values>; active?: string[] },
+): void {
+  const devices = scene.devices as string[];
+  const present = devices.filter((device) => device in saved.devices);
+  const parts = scene.parts as Parts;
+  const lamps: Lamps = {};
+  const fields = scene.kind === 'strip' ? STRIP_FIELDS : COLOR_FIELDS;
+  scene.parts = parts.map((part, index) => {
+    const members = present.filter((device) => partOf(config, zone, device) === index);
+    const first = members[0] ?? present[0];
+    if (first === undefined) return part;
+    const values = Object.fromEntries(fields.map((key) => [key, saved.devices[first]?.[key]]));
+    if (scene.kind === 'zigbee' && members[0] !== undefined) {
+      for (const device of members) {
+        const own = COLOR_FIELDS.filter((key) => saved.devices[device]?.[key] !== values[key]);
+        if (own.length > 0)
+          lamps[device] = Object.fromEntries(own.map((key) => [key, saved.devices[device]?.[key]]));
+      }
+    }
+    return { ...part, ...values };
+  });
+  scene.power = saved.power;
+  if (scene.kind === 'zigbee' && saved.active) {
+    const disabled = (scene.disabled ?? []) as string[];
+    scene.active = devices.filter(
+      (device) => saved.active?.includes(device) && !disabled.includes(device),
+    );
+  }
+  if (scene.kind === 'zigbee') scene.lamps = lamps;
+}
 
 // Applies a PATCH like the server: `parts` ({"<n>": fields}) merge field by field.
 function applyPatch(scene: Scene, patch: Record<string, unknown>): void {
@@ -65,6 +124,7 @@ function applyPatch(scene: Scene, patch: Record<string, unknown>): void {
 
 // The library endpoints, simplified: presets and schedule entries.
 function library(
+  config: SetupConfig,
   state: State,
   zone: string,
   method: string,
@@ -78,13 +138,11 @@ function library(
   if (slot?.[1] && method === 'PUT') {
     const preset = {
       name: typeof body?.name === 'string' && body.name ? body.name.toUpperCase() : null,
-      // Like the server until presets store values per device: part 1 as the scene's values.
-      state: Object.fromEntries(
-        PRESET_FIELDS[scene.kind].map((key) => [
-          key,
-          PART_FIELDS.has(key) ? (scene.parts as Parts)[0]?.[key] : scene[key],
-        ]),
-      ),
+      state: {
+        power: scene.power,
+        devices: savePreset(config, scene, zone),
+        ...(scene.kind === 'zigbee' && { active: scene.active }),
+      },
     };
     (presets[zone] ??= {})[slot[1]] = preset;
     return preset;
@@ -94,13 +152,10 @@ function library(
     return {};
   }
   if (slot?.[1] && slot[2] && method === 'POST') {
-    const saved = (presets[zone]?.[slot[1]]?.state ?? {}) as Record<string, unknown>;
-    const values = Object.fromEntries(
-      Object.entries(saved).filter(([key]) => PART_FIELDS.has(key)),
-    );
-    const rest = Object.fromEntries(Object.entries(saved).filter(([key]) => !PART_FIELDS.has(key)));
-    Object.assign(scene, rest, { preset: Number(slot[1]) });
-    scene.parts = (scene.parts as Parts).map((part) => ({ ...part, ...values }));
+    const saved = presets[zone]?.[slot[1]]?.state as
+      { power: boolean; devices: Record<string, Values>; active?: string[] } | undefined;
+    if (saved) loadPreset(config, scene, zone, saved);
+    scene.preset = Number(slot[1]);
     scene.revision += 1;
     return scene;
   }
@@ -366,7 +421,7 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
         method === 'PUT' || method === 'POST' ? parse(await readBody(request)) : undefined;
       requests.push({ method, path: path.slice('/api/zones'.length), body });
       sequence += 1;
-      const result = library(state, libraryPath[1], method, libraryPath[2], body);
+      const result = library(config, state, libraryPath[1], method, libraryPath[2], body);
       return result === undefined ? notFound(response) : json(response, result);
     }
     const file = path === '/' ? 'index.html' : path.slice(1);

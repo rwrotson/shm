@@ -202,7 +202,7 @@ def test_patch_rejects_parts_beyond_the_scene_before_any_change(
     run(split, scenario)
 
 
-def test_presets_keep_part_one_and_load_it_into_every_part(
+def test_presets_keep_each_device_and_load_into_the_part_groups(
     split: tuple[Controller, FakeMqtt],
 ) -> None:
     controller, _ = split
@@ -212,11 +212,11 @@ def test_presets_keep_part_one_and_load_it_into_every_part(
     async def scenario() -> None:
         await controller.patch(zone.id, parts(**{"1": {"hue": 11.0}, "2": {"hue": 22.0}}))
         saved = await presets.save(zone.id, 1, None)
-        assert saved["state"]["hue"] == 11.0
-        assert "parts" not in saved["state"]
+        hues = {lamp: values["hue"] for lamp, values in saved["state"]["devices"].items()}
+        assert hues == dict.fromkeys(LAMPS[:2], 11.0) | dict.fromkeys(LAMPS[2:], 22.0)
         await controller.patch(zone.id, parts(**{"1": {"hue": 1.0}}))
         await presets.load(zone.id, 1)
-        assert [part.hue for part in zone.parts] == [11.0, 11.0]
+        assert [part.hue for part in zone.parts] == [11.0, 22.0]
 
     run(split, scenario)
 

@@ -2,12 +2,15 @@
 # parsers raise the same InvalidInputError texts the API returns.
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Self
 
 from shm.core.errors import InvalidInputError
 
 PRESET_SLOTS = 8
+# The values a preset keeps per device (strips also keep the last two).
+PRESET_VALUE_FIELDS = ("hue", "saturation", "brightness", "effect", "velocity")
 NAME_LENGTH = 12
 _NAME = re.compile(r"^[A-Z0-9 .\-]*$")
 SCHEDULE_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
@@ -39,7 +42,13 @@ def check_slot(slot: int) -> int:
 
 @dataclass(frozen=True)
 class Preset:
-    """A named scene snapshot. The state stays a dict: legacy effects are checked on load."""
+    """A named scene snapshot. The state stays a dict: legacy effects are checked on load.
+
+    The current format is `{"power", "devices": {<device id>: {hue, saturation, brightness
+    [, effect, velocity]}}}`. A legacy preset keeps scene-level values instead (`hue`, `saturation`,
+    `brightness`, optional `effect`, `velocity`, `active` and `lamps`) and stays readable until
+    the slot is saved again.
+    """
 
     name: str | None
     state: dict[str, Any]
@@ -52,6 +61,31 @@ class Preset:
     def to_json(self) -> dict[str, Any]:
         """Return the stored shape."""
         return {"name": self.name, "state": self.state}
+
+    @property
+    def legacy(self) -> bool:
+        """Whether the preset holds scene-level values instead of values by device."""
+        return "devices" not in self.state
+
+    def public(self, devices: Sequence[str]) -> dict[str, Any]:
+        """Return the preset as the panel sees it: power and values of each scene device.
+
+        Only devices of the scene are listed, in scene order. A legacy preset is expanded: every
+        device gets the scene values, a lamp its legacy own values on top.
+        """
+        state = self.state
+        if self.legacy:
+            scene = {key: state[key] for key in PRESET_VALUE_FIELDS if key in state}
+            lamps = state.get("lamps") or {}
+            values = {device: {**scene, **lamps.get(device, {})} for device in devices}
+        else:
+            values = {
+                device: state["devices"][device] for device in devices if device in state["devices"]
+            }
+        shown: dict[str, Any] = {"power": state["power"], "devices": values}
+        if "active" in state:
+            shown["active"] = [device for device in devices if device in state["active"]]
+        return {"name": self.name, "state": shown}
 
 
 @dataclass(frozen=True)

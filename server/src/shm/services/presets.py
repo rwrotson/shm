@@ -1,9 +1,10 @@
 from typing import Any
 
-from pydantic import MISSING, ValidationError
+from pydantic import MISSING, BaseModel, ValidationError
 
 from shm.core.errors import InvalidInputError, NotFoundError
 from shm.devices.zones import (
+    LAMP_FIELDS,
     PART_FIELDS,
     STRIP_ONLY_FIELDS,
     PartPatch,
@@ -12,6 +13,12 @@ from shm.devices.zones import (
 )
 from shm.services.controller import Controller
 from shm.services.library import Library
+
+
+class _SavedDevices(BaseModel):
+    """The `devices` of a stored preset, validated like a PATCH of one part each."""
+
+    devices: dict[str, PartPatch]
 
 
 class PresetService:
@@ -66,9 +73,68 @@ class PresetService:
         self.controller.panels.broadcast()
         return state
 
+    @classmethod
+    def _patch(cls, state: ZoneState, saved: dict[str, Any]) -> ZonePatch:
+        """Build the scene change of a preset."""
+        if "devices" not in saved:
+            return cls._legacy_patch(state, saved)
+        patch = cls._device_patch(state, saved)
+        if state.kind == "zigbee" and "active" in saved:
+            patch.active = saved["active"]
+        return patch
+
     @staticmethod
-    def _patch(state: ZoneState, saved: dict[str, Any]) -> ZonePatch:
-        """Build the scene change of a preset: its scene values go to every part."""
+    def _device_patch(state: ZoneState, saved: dict[str, Any]) -> ZonePatch:
+        """Build the change of a preset saved by device.
+
+        Each part takes the values of its first device found in the preset. A part with none takes
+        those of the preset's first device in scene order; a preset with no device of the scene
+        leaves the parts alone. Devices of the preset that left the scene are ignored. In a Zigbee
+        scene each other lamp of a part that the preset lists gets its own values for the fields
+        that differ from the part's, and the lamp overrides are replaced as a whole. Strips get
+        no own values. A Zigbee preset also restores MASK (`active`); `load` filters it to existing,
+        enabled lamps.
+        """
+        devices = {
+            device: {
+                key: value
+                for key in PART_FIELDS
+                if (value := getattr(item, key)) is not MISSING
+                and (state.kind == "strip" or key not in STRIP_ONLY_FIELDS)
+            }
+            for device, item in _SavedDevices.model_validate(
+                {"devices": saved["devices"]},
+            ).devices.items()
+            if device in state.devices
+        }
+        fallback = next((devices[device] for device in state.devices if device in devices), {})
+        parts: dict[str, dict[str, Any]] = {}
+        lamps: dict[str, dict[str, Any]] = {}
+        for number, members in enumerate(state.members(), start=1):
+            first = next((device for device in members if device in devices), None)
+            values = fallback if first is None else devices[first]
+            if values:
+                parts[str(number)] = values
+            if state.kind != "zigbee" or first is None:
+                continue
+            for lamp in members:
+                own = {
+                    key: value
+                    for key, value in devices.get(lamp, {}).items()
+                    if key in LAMP_FIELDS and values.get(key) != value
+                }
+                if own:
+                    lamps[lamp] = own
+        change: dict[str, Any] = {"power": saved["power"]}
+        if parts:
+            change["parts"] = parts
+        if state.kind == "zigbee":
+            change["lamps"] = lamps
+        return ZonePatch.model_validate(change)
+
+    @staticmethod
+    def _legacy_patch(state: ZoneState, saved: dict[str, Any]) -> ZonePatch:
+        """Build the change of a legacy preset: its scene values go to every part."""
         rest = dict(saved)
         values = {key: rest.pop(key) for key in PART_FIELDS if key in rest}
         if state.kind != "strip":

@@ -12,8 +12,11 @@ import { slotLabel } from './model.ts';
 import { type ScreenContext, type ScreenModule, showMarkup } from './screen.ts';
 
 const ARM_MS = 4000;
-const presetColor = (zigbee: boolean, state: PresetState): string =>
-  sceneHex(zigbee, state.hue, state.saturation);
+// The swatch shows device 1: the preset lists its devices in scene order.
+const presetColor = (zigbee: boolean, state: PresetState): string => {
+  const first = Object.values(state.devices)[0];
+  return sceneHex(zigbee, first?.hue ?? 0, first?.saturation ?? 0);
+};
 
 function slotRow(
   slot: number,
