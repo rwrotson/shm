@@ -1,7 +1,7 @@
 // Mirrors the reference current estimate in server/src/shm/devices/strip.py: each strip renders
 // with the values of its part (`render_strip`), and the scene is the sum of its strips.
 import { hsvToRgb } from './color.ts';
-import { partValues } from './parts.ts';
+import { partOfDevice, partValues } from './parts.ts';
 import type { PartState, SceneState, StripSceneConfig } from './types.ts';
 
 const PIXEL_IDLE_MA = 1;
@@ -43,7 +43,7 @@ export function sceneCurrentMa(
   seconds: number,
 ): number {
   return scene.strips.reduce((sum, strip) => {
-    const part = scene.subscenes.findIndex((devices) => devices.includes(strip.id)) + 1;
-    return sum + stripCurrentMa(state.power, partValues(state, part || 1), strip.leds, seconds);
+    const part = partOfDevice(scene.subscenes, strip.id);
+    return sum + stripCurrentMa(state.power, partValues(state, part), strip.leds, seconds);
   }, 0);
 }
