@@ -589,7 +589,9 @@ test('a focused fader steps from the latest remote value', async ({ page, reques
   await slider.focus();
 
   // Remote brightness at 50% is a fractional MIDI position (63.5).
-  const remote = await request.patch(new URL(path, demoUrl).href, { data: { brightness: 50 } });
+  const remote = await request.patch(new URL(path, demoUrl).href, {
+    data: { parts: { 1: { brightness: 50 } } },
+  });
   expect(remote.ok()).toBe(true);
   await expect(readout).toHaveText('64');
   await expect(slider).toBeFocused();
@@ -600,7 +602,9 @@ test('a focused fader steps from the latest remote value', async ({ page, reques
   await page.keyboard.press('Shift+Equal');
   const response = await patched;
   expect(response.ok()).toBe(true);
-  expect(response.request().postDataJSON()).toEqual({ brightness: (64.5 * 100) / 127 });
+  expect(response.request().postDataJSON()).toEqual({
+    parts: { 1: { brightness: (64.5 * 100) / 127 } },
+  });
   await expect(readout).toHaveText('65');
 });
 
@@ -618,8 +622,8 @@ test('a PATCH whose response is lost releases the next edit while the control GE
   await page.goto(demoUrl);
   await initialGet;
   await page.route('**/api/zones/strip_a', async (route) => {
-    const patch = route.request().postDataJSON() as { brightness: number };
-    patches.push(patch.brightness);
+    const patch = route.request().postDataJSON() as { parts: { 1: { brightness: number } } };
+    patches.push(patch.parts[1].brightness);
     if (patches.length !== 1) return route.continue();
     firstApplied.resolve((await route.fetch()).ok());
     await releaseFirst.promise;
@@ -637,7 +641,7 @@ test('a PATCH whose response is lost releases the next edit while the control GE
     expect(await firstApplied.promise).toBe(true);
     const applied = await request.get(new URL('/api/state', demoUrl).href);
     expect(await applied.json()).toMatchObject({
-      zones: { strip_a: { revision: 1, brightness: (20 * 100) / 127 } },
+      zones: { strip_a: { revision: 1, parts: [{ brightness: (20 * 100) / 127 }] } },
     });
 
     await setBrightness(slider, '40');

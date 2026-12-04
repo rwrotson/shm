@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Annotated, Any, Literal, Self, TypedDict
 
 from pydantic import (
@@ -33,17 +33,31 @@ class LampOverride(BaseModel):
 LAMP_FIELDS = ("hue", "saturation", "brightness")
 
 
+# Fields of a subscene (part); strip parts also take `effect` and `velocity`.
+PART_FIELDS = ("hue", "saturation", "brightness", "effect", "velocity")
+STRIP_ONLY_FIELDS = ("effect", "velocity")
+
+
+class PartPatch(BaseModel):
+    """A change to one part's parameters; unset fields stay as they are, `effect: null` clears."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hue: PatchHue | MISSING = MISSING
+    saturation: PatchPercent | MISSING = MISSING
+    brightness: PatchPercent | MISSING = MISSING
+    effect: Effect | MISSING = MISSING
+    velocity: PatchPercent | MISSING = MISSING
+
+
 class ZonePatch(BaseModel):
     """A change to a scene's parameters; unset fields stay as they are."""
 
     model_config = ConfigDict(extra="forbid")
 
     power: bool | MISSING = MISSING
-    hue: PatchHue | MISSING = MISSING
-    saturation: PatchPercent | MISSING = MISSING
-    brightness: PatchPercent | MISSING = MISSING
-    effect: Effect = None
-    velocity: PatchPercent | MISSING = MISSING
+    # Changes by part number ("1" is the first subscene), merged field by field.
+    parts: dict[str, PartPatch] | MISSING = MISSING
     active: list[str] | MISSING = MISSING
     disabled: list[str] | MISSING = MISSING
     # Every lamp override of a Zigbee scene: the map replaces the current one, `{}` resets all.
@@ -70,6 +84,25 @@ class ZoneErrors:
 
 
 @dataclass
+class Part:
+    """The parameters of one subscene (part) of a scene; Zigbee parts ignore effect and Velocity."""
+
+    hue: float = 30.0
+    saturation: float = 100.0
+    brightness: float = 60.0
+    effect: Effect = None
+    velocity: float = 50.0
+
+    def json(self, kind: Kind) -> dict[str, Any]:
+        """Return the part as sent to the panel: strip parts also carry effect and Velocity."""
+        public = asdict(self)
+        if kind != "strip":
+            for key in STRIP_ONLY_FIELDS:
+                del public[key]
+        return public
+
+
+@dataclass
 class ZoneState:
     """The public state of one scene, as the panel shows it."""
 
@@ -86,15 +119,26 @@ class ZoneState:
     # The loaded preset slot, cleared on PATCH, a managed telemetry change, or slot deletion.
     preset: int | None = None
     power: bool = False
-    hue: float = 30.0
-    saturation: float = 100.0
-    brightness: float = 60.0
-    effect: Effect = None
-    velocity: float = 50.0
+    # One entry per subscene, in the order of the setup's `subscenes`.
+    parts: list[Part] = field(default_factory=lambda: [Part()])
     online: bool = False
     pending: bool = False
     revision: int = 0
     errors: ZoneErrors = field(default_factory=ZoneErrors)
+    # The devices of each part (internal; the panel reads them from the setup). Empty: one part
+    # with every device.
+    part_devices: list[list[str]] = field(default_factory=list)
+
+    def members(self) -> list[list[str]]:
+        """Return the devices of each part."""
+        return self.part_devices or [self.devices]
+
+    def part_of(self, device: str) -> int:
+        """Return the index of the part holding a device (0 for an unknown one)."""
+        for index, devices in enumerate(self.members()):
+            if device in devices:
+                return index
+        return 0
 
     @property
     def error(self) -> str | None:
@@ -113,6 +157,8 @@ class ZoneState:
         """Return the state as sent to the panel."""
         public = asdict(self)
         del public["errors"]
+        del public["part_devices"]
+        public["parts"] = [part.json(self.kind) for part in self.parts]
         public["error"] = self.error
         return public
 
@@ -126,25 +172,27 @@ def initial_zones(setup: Setup) -> dict[str, ZoneState]:
             scene.kind,
             list(scene.devices),
             list(scene.devices),
+            parts=[Part() for _ in scene.parts],
+            part_devices=[list(part) for part in scene.parts],
         )
         for scene in setup.scenes
     }
 
 
-# Values a rebuilt runtime keeps for a scene with the same id and kind.
-CARRIED_FIELDS = ("power", "hue", "saturation", "brightness", "effect", "velocity")
-
-
 def carry_over(state: ZoneState, previous: ZoneState) -> None:
     """Keep a rebuilt scene's power, parameters, MASK and lamp values from its previous state.
 
-    Lamps new to the scene start lit; values of lamps that left it are dropped. The preset marker
-    stays only while the scene's devices are unchanged.
+    Parts carry over by index; a new part takes the values of part 1. Lamps new to the scene start
+    lit; values of lamps that left it are dropped. The preset marker stays only while the scene's
+    devices are unchanged.
     """
     if previous.kind != state.kind:
         return
-    for key in CARRIED_FIELDS:
-        setattr(state, key, getattr(previous, key))
+    state.power = previous.power
+    state.parts = [
+        replace(previous.parts[index] if index < len(previous.parts) else previous.parts[0])
+        for index in range(len(state.parts))
+    ]
     state.active = [
         device
         for device in state.devices
@@ -207,13 +255,38 @@ def normalize_lamps(
     }
 
 
-def effective(state: ZoneState, device: str | None = None) -> tuple[float, float, float]:
-    """Return the hue, saturation and brightness of a lamp (the scene's without `device`)."""
+def normalize_parts(
+    state: ZoneState,
+    parts: dict[str, dict[str, Any]],
+) -> dict[int, dict[str, Any]]:
+    """Validate part changes by part number ("1" first) and return them by part index."""
+    out: dict[int, dict[str, Any]] = {}
+    for number, values in parts.items():
+        if not (number.isascii() and number.isdigit() and 1 <= int(number) <= len(state.parts)):
+            raise ValueError(f"Unknown part: {number}")
+        if state.kind != "strip" and any(key in values for key in STRIP_ONLY_FIELDS):
+            raise ValueError("Effects are only available for strip scenes")
+        out[int(number) - 1] = values
+    return out
+
+
+def effective(
+    state: ZoneState,
+    device: str | None = None,
+    part: int = 0,
+) -> tuple[float, float, float]:
+    """Return the hue, saturation and brightness of a lamp: its part's, then its own values.
+
+    Without `device`, return the values of the part with index `part`.
+    """
+    if device is not None:
+        part = state.part_of(device)
     values = state.lamps.get(device, {}) if device is not None else {}
+    base = state.parts[part]
     return (
-        values.get("hue", state.hue),
-        values.get("saturation", state.saturation),
-        values.get("brightness", state.brightness),
+        values.get("hue", base.hue),
+        values.get("saturation", base.saturation),
+        values.get("brightness", base.brightness),
     )
 
 
@@ -226,7 +299,11 @@ def set_disabled(state: ZoneState, disabled: list[str]) -> None:
 def apply_patch(state: ZoneState, patch: dict[str, Any]) -> None:
     """Apply validated changes; the scene waits for its transport report."""
     for key, value in patch.items():
-        if value is not None or key == "effect":
+        if key == "parts":
+            for index, values in value.items():
+                for name, item in values.items():
+                    setattr(state.parts[index], name, item)
+        elif value is not None:
             setattr(state, key, value)
     state.preset = None
     state.revision += 1
@@ -275,34 +352,49 @@ class ZigbeeReport(ReportHealth, total=False):
     color: ReportColor
 
 
-class StripReport(ReportHealth, ReportColor, total=False):
-    """Recognized telemetry from a strip scene, in native panel units."""
+class StripValuesReport(ReportColor, total=False):
+    """One strip's values in a strip scene report, in native panel units."""
 
-    power: bool
     brightness: Percent
     effect: Effect
     velocity: Percent
+
+
+class StripReport(ReportHealth, total=False):
+    """Recognized telemetry from a strip scene: power and each strip's values by strip id."""
+
+    power: bool
+    strips: dict[str, StripValuesReport]
+
+
+class _Values(TypedDict, total=False):
+    """A validated report in panel units: health, power and values by part index."""
+
+    online: bool
+    error: str | None
+    power: bool
+    parts: dict[int, dict[str, Any]]
 
 
 _ZIGBEE_REPORT = TypeAdapter(ZigbeeReport)
 _STRIP_REPORT = TypeAdapter(StripReport)
 
 
-def _normalize_zigbee_report(state: ZoneState, report: ZigbeeReport) -> StripReport:
-    values: StripReport = {}
+def _health(report: ReportHealth) -> _Values:
+    values: _Values = {}
     if "online" in report:
         values["online"] = report["online"]
     if "error" in report:
         values["error"] = report["error"]
-    # At brightness 0 the server turns the lamps OFF: POWER stays on, and the level that
-    # Zigbee2MQTT keeps while OFF does not move the fader back up.
-    dark_off = state.power and zigbee_dark(state.brightness) and report.get("state") == "OFF"
-    if "state" in report and not dark_off:
-        values["power"] = report["state"] == "ON"
-    if "brightness" in report and not dark_off:
+    return values
+
+
+def _zigbee_part_values(part: Part, report: ZigbeeReport) -> dict[str, Any]:
+    values: dict[str, Any] = {}
+    if "brightness" in report:
         level = report["brightness"]
         # A Zigbee level that the current percentage already maps to keeps its precision.
-        if round(level) != zigbee_level(state.brightness):
+        if round(level) != zigbee_level(part.brightness):
             values["brightness"] = level * 100 / 254
     color = report.get("color", {})
     if "hue" in color:
@@ -312,13 +404,57 @@ def _normalize_zigbee_report(state: ZoneState, report: ZigbeeReport) -> StripRep
     return values
 
 
-def _apply_values(state: ZoneState, report: StripReport, *, keep_power: bool) -> bool:
+def _normalize_zigbee_report(state: ZoneState, report: ZigbeeReport, part: int | None) -> _Values:
+    """Map a group report to the scene: the scene group's, or a part group's (`part`).
+
+    A part group report sets only its part's values: the scene's power follows the scene group.
+    With several parts the scene group's values describe no single part, so only its power counts.
+    """
+    values = _health(report)
+    if part is not None:
+        # Zigbee2MQTT keeps the last level while a group is OFF.
+        if report.get("state") != "OFF":
+            values["parts"] = {part: _zigbee_part_values(state.parts[part], report)}
+        return values
+    # At brightness 0 the server turns the lamps OFF: POWER stays on, and the level that
+    # Zigbee2MQTT keeps while OFF does not move the fader back up.
+    dark_off = (
+        state.power
+        and all(zigbee_dark(item.brightness) for item in state.parts)
+        and report.get("state") == "OFF"
+    )
+    if "state" in report and not dark_off:
+        values["power"] = report["state"] == "ON"
+    if len(state.parts) == 1 and not dark_off:
+        values["parts"] = {0: _zigbee_part_values(state.parts[0], report)}
+    return values
+
+
+def _normalize_strip_report(state: ZoneState, report: StripReport) -> _Values:
+    """Map a strip report to the scene: each part takes the values of its first reported strip."""
+    values = _health(report)
+    if "power" in report:
+        values["power"] = report["power"]
+    strips = report.get("strips", {})
+    parts: dict[int, dict[str, Any]] = {}
+    for index, devices in enumerate(state.members()):
+        reported = next((strips[device] for device in devices if device in strips), None)
+        if reported is not None:
+            parts[index] = dict(reported)
+    values["parts"] = parts
+    return values
+
+
+def _apply_values(state: ZoneState, report: _Values, *, keep_power: bool) -> bool:
     changed = False
-    for key in ("power", "brightness", "hue", "saturation", "effect", "velocity"):
-        if key in report:
-            value = report[key]
-            if (key != "power" or not keep_power) and getattr(state, key) != value:
-                setattr(state, key, value)
+    if "power" in report and not keep_power and state.power != report["power"]:
+        state.power = report["power"]
+        changed = True
+    for index, values in report.get("parts", {}).items():
+        part = state.parts[index]
+        for key in PART_FIELDS:
+            if key in values and getattr(part, key) != values[key]:
+                setattr(part, key, values[key])
                 changed = True
     return changed
 
@@ -329,17 +465,23 @@ def apply_report(
     *,
     values: bool = True,
     keep_power: bool = False,
+    part: int | None = None,
 ) -> bool | None:
     """Apply a report and return whether any managed values changed, or None if malformed.
 
     Without `values` only the scene's health is taken: the report may describe an earlier command
     than the one the server just sent, so its power and parameters would roll the scene back.
+    `part` marks a Zigbee part group's report (the part's index).
     """
     try:
         parsed = (
-            _normalize_zigbee_report(state, _ZIGBEE_REPORT.validate_python(report, strict=True))
+            _normalize_zigbee_report(
+                state,
+                _ZIGBEE_REPORT.validate_python(report, strict=True),
+                part,
+            )
             if state.kind == "zigbee"
-            else _STRIP_REPORT.validate_python(report, strict=True)
+            else _normalize_strip_report(state, _STRIP_REPORT.validate_python(report, strict=True))
         )
     except ValidationError:
         return None

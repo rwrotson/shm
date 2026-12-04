@@ -2,7 +2,15 @@
 import { effectName, effectOptions } from '../../core/effects.ts';
 import { hasOwnValues, lampList, lampValues, litLamps, withLampField } from '../../core/lamps.ts';
 import { fromMidi, toMidi } from '../../core/midi.ts';
-import type { Field, LampField, NumericField, SceneId, SceneState } from '../../core/types.ts';
+import { partKey, partValues } from '../../core/parts.ts';
+import type {
+  Field,
+  LampField,
+  NumericField,
+  ParameterField,
+  SceneId,
+  SceneState,
+} from '../../core/types.ts';
 import type { FaderSpec } from '../../ui/slider.ts';
 import { zoneFaderPosition, zoneOf } from '../../ui/zone-fader.ts';
 import { cardState, type CardState, changeScene, store, touchScene } from '../../state/store.ts';
@@ -12,13 +20,17 @@ type CardFaderContext = { id: SceneId; state: SceneState; card: CardState };
 
 const isLampField = (field: NumericField): field is LampField => field !== 'velocity';
 
-// The scene field a pressed fader edits, held against remote updates: MASK edits `active`, and in
-// LAMP mode HUE, SATURATION and BRIGHTNESS edit the whole `lamps` map.
+// The faders edit part 1 until the CTRL columns of the subscenes exist.
+const PART = 1;
+
+// The edit key a pressed fader edits, held against remote updates: MASK edits `active`, in LAMP
+// mode HUE, SATURATION and BRIGHTNESS edit the whole `lamps` map, otherwise `parts.<n>.<field>`.
 export function heldField(id: SceneId, field: string): Field {
   if (field === 'mask') return 'active';
   const state = store.states?.[id];
   const lamp = field === 'hue' || field === 'saturation' || field === 'brightness';
-  return lamp && state && editedLamp(state, cardState(id)) ? 'lamps' : (field as Field);
+  if (lamp && state && editedLamp(state, cardState(id))) return 'lamps';
+  return partKey(PART, field as ParameterField);
 }
 
 // HUE, SATURATION, BRIGHTNESS and VELOCITY: MIDI positions of native values; in LAMP mode the
@@ -30,7 +42,7 @@ const numeric = (field: NumericField): FaderSpec<CardFaderContext> => ({
     const lamp = isLampField(field) ? editedLamp(state, card) : null;
     const position = toMidi(
       field,
-      lamp ? lampValues(state, lamp)[field as LampField] : state[field],
+      lamp ? lampValues(state, lamp)[field as LampField] : partValues(state, PART)[field],
     );
     return { position, text: String(Math.round(position)) };
   },
@@ -39,7 +51,7 @@ const numeric = (field: NumericField): FaderSpec<CardFaderContext> => ({
     const value = fromMidi(field, position);
     if (lamp && isLampField(field))
       changeScene(id, { lamps: withLampField(state.lamps, lamp, field, value) });
-    else changeScene(id, { [field]: value });
+    else changeScene(id, { [partKey(PART, field)]: value });
   },
 });
 
@@ -47,18 +59,19 @@ const numeric = (field: NumericField): FaderSpec<CardFaderContext> => ({
 const effect: FaderSpec<CardFaderContext> = {
   field: 'effect',
   view: ({ state, card }) => {
+    const { effect } = partValues(state, PART);
     const position = zoneFaderPosition(
       card.positions.effect,
-      effectOptions.indexOf(state.effect),
+      effectOptions.indexOf(effect),
       effectOptions.length,
     );
-    return { position, text: effectName(state.effect), valueText: effectName(state.effect) };
+    return { position, text: effectName(effect), valueText: effectName(effect) };
   },
   input: (position, { id, state, card }) => {
     card.positions.effect = position;
     const next = effectOptions[zoneOf(position, effectOptions.length)];
-    if (next === state.effect) touchScene(id);
-    else changeScene(id, { effect: next });
+    if (next === partValues(state, PART).effect) touchScene(id);
+    else changeScene(id, { [partKey(PART, 'effect')]: next });
   },
 };
 

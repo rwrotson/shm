@@ -21,6 +21,7 @@ from shm.services.pacing import BroadcastWindow
 from shm.services.presets import PresetService
 from shm.services.schedule import ScheduleService
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, run_live, scheduler_for
+from tests.support.parts import zone_patch
 from tests.support.setup import BRIDGE_DEVICE_LIST, group_report
 
 
@@ -44,7 +45,7 @@ def test_reports_update_zones_and_group_status(runtime: Runtime) -> None:
     asyncio.run(scenario())
     zones = controller.zones
     assert zones["zigbee_a"].power is True
-    assert zones["zigbee_a"].brightness == 100
+    assert zones["zigbee_a"].parts[0].brightness == 100
     assert zones["zigbee_a"].online is False
     assert zones["zigbee_a"].error == "Bulbs in group: 2/5"
     assert zones["strip_a"].error == "bad"
@@ -55,10 +56,10 @@ def test_patch_needs_mqtt_outside_demo(runtime: Runtime) -> None:
     controller = runtime.controller
     controller.demo = False
     with pytest.raises(ServiceUnavailableError, match="MQTT broker is unavailable"):
-        asyncio.run(controller.patch("strip_a", ZonePatch(power=True)))
+        asyncio.run(controller.patch("strip_a", zone_patch(power=True)))
     controller.mqtt_connected = True
     with pytest.raises(ServiceUnavailableError, match="Zigbee group is not ready"):
-        asyncio.run(controller.patch("zigbee_a", ZonePatch(power=True)))
+        asyncio.run(controller.patch("zigbee_a", zone_patch(power=True)))
 
 
 def test_start_in_demo_marks_every_zone_online(runtime: Runtime) -> None:
@@ -83,7 +84,7 @@ def test_group_state_does_not_switch_a_masked_scene(runtime: Runtime) -> None:
 
     asyncio.run(scenario())
     assert zone.power is True
-    assert zone.brightness == 50
+    assert zone.parts[0].brightness == 50
 
 
 def test_time_error_survives_reports_and_clears_on_accepted_patch(
@@ -114,14 +115,14 @@ def test_time_error_survives_reports_and_clears_on_accepted_patch(
         assert not scene.online
         assert scene.error == error
         with pytest.raises(ServiceUnavailableError, match="Zigbee group is not ready"):
-            await controller.patch(scene.id, ZonePatch(power=False))
+            await controller.patch(scene.id, zone_patch(power=False))
         assert scene.error == error
 
         client.report(BRIDGE_GROUPS, bridge_group_list(controller))
         await asyncio.sleep(0)
         assert scene.online
         assert scene.error == error
-        await controller.patch(scene.id, ZonePatch(power=False))
+        await controller.patch(scene.id, zone_patch(power=False))
         assert controller.snapshot()[scene.id]["error"] is None
         await idle(controller)
 
@@ -200,7 +201,7 @@ def test_time_retries_a_partial_group_publish_and_keeps_its_broadcast_cost(
     controller.library.add_entry(scene.id, {"time": "07:30", "days": [0], "action": {"preset": 1}})
 
     async def scenario() -> None:
-        await controller.patch(scene.id, ZonePatch(power=True))
+        await controller.patch(scene.id, zone_patch(power=True))
         await idle(controller)
         assert window.free(monotonic()) == 5
         client.published.clear()
@@ -259,7 +260,7 @@ def test_time_drops_failed_publish_on_expiry_or_superseding_edit(
 
         client.rc = mqtt.MQTT_ERR_SUCCESS
         if supersede == "scene":
-            await controller.patch(scene.id, ZonePatch(power=True))
+            await controller.patch(scene.id, zone_patch(power=True))
             await idle(controller)
         elif supersede == "entry":
             await schedule.update(scene.id, entry["id"], fields)
@@ -296,7 +297,7 @@ def test_time_treats_a_deduplicated_command_as_success(
     )
 
     async def scenario() -> None:
-        await controller.patch(scene.id, ZonePatch(power=False))
+        await controller.patch(scene.id, zone_patch(power=False))
         await idle(controller)
         await scheduler.run_due(now)
         await idle(controller)
@@ -331,7 +332,7 @@ def test_report_clears_preset_and_invalidates_commands_only_when_managed_values_
 
     async def scenario() -> None:
         active = zone.devices[:1] if masked else zone.devices
-        await controller.patch(zone.id, ZonePatch(power=True, brightness=80, active=active))
+        await controller.patch(zone.id, zone_patch(power=True, brightness=80, active=active))
         presets = PresetService(controller, controller.library)
         await presets.save(zone.id, 1, None)
         await presets.load(zone.id, 1)
@@ -343,11 +344,11 @@ def test_report_clears_preset_and_invalidates_commands_only_when_managed_values_
         client.report("zigbee2mqtt/group_a", {"state": reported_power, "brightness": 203})
         await asyncio.sleep(0)
         assert zone.power is not republish
-        assert zone.brightness == 80
+        assert zone.parts[0].brightness == 80
         assert zone.preset == (None if republish else 1)
         assert client.published == initial
 
-        await controller.patch(zone.id, ZonePatch(power=True))
+        await controller.patch(zone.id, zone_patch(power=True))
         await idle(controller)
         assert client.published == (initial * 2 if republish else initial)
 
@@ -359,17 +360,17 @@ async def start_commands_waiting_for_shutdown(
     client: FakeMqtt,
 ) -> list[asyncio.Task[None]]:
     client.connect()
-    client.report("shm/strip/strip_a/state", {"brightness": 43})
+    client.report("shm/strip/strip_a/state", {"strips": {"strip_a_1": {"brightness": 43}}})
     client.report(BRIDGE_STATE, {"state": "online"})
     client.report(BRIDGE_GROUPS, bridge_group_list(controller))
     client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
     await asyncio.sleep(0)
-    assert controller.zones["strip_a"].brightness == 43
+    assert controller.zones["strip_a"].parts[0].brightness == 43
     client.client.subscribe.assert_any_call(BRIDGE_DEVICES)
     assert client.client.subscribe.call_count == len(controller.zones) + 4
-    await controller.patch("zigbee_a", ZonePatch(power=True))
+    await controller.patch("zigbee_a", zone_patch(power=True))
     await asyncio.sleep(0)
-    await controller.patch("zigbee_a", ZonePatch(brightness=10))
+    await controller.patch("zigbee_a", zone_patch(brightness=10))
     await asyncio.sleep(0)
     sender = controller.transport.sender_task("zigbee_a")
     assert sender is not None
@@ -377,7 +378,7 @@ async def start_commands_waiting_for_shutdown(
     assert len(client.published) == 1
 
     client.rc = mqtt.MQTT_ERR_NO_CONN
-    await controller.patch("zigbee_a", ZonePatch(disabled=["zigbee_a_1"]))
+    await controller.patch("zigbee_a", zone_patch(disabled=["zigbee_a_1"]))
     retry = controller.transport.lamp_off.retry_task
     assert retry is not None
     return [sender, retry]
@@ -410,7 +411,7 @@ def test_lifespan_awaits_schedule_and_transport_and_ignores_late_reports(
             assert threading.get_ident() != loop_thread
             assert all(task.cancelled() for task in tasks)
             calls.append("disconnect")
-            client.report("shm/strip/strip_a/state", {"brightness": 99})
+            client.report("shm/strip/strip_a/state", {"strips": {"strip_a_1": {"brightness": 99}}})
 
         def loop_stop() -> None:
             assert threading.get_ident() != loop_thread
@@ -431,11 +432,11 @@ def test_lifespan_awaits_schedule_and_transport_and_ignores_late_reports(
             await interrupt_lifespan()
 
         assert calls == ["schedule stopped", "disconnect", "loop stopped"]
-        assert controller.zones["strip_a"].brightness == 43
+        assert controller.zones["strip_a"].parts[0].brightness == 43
         assert len(client.published) == 2
-        client.report("shm/strip/strip_a/state", {"brightness": 100})
+        client.report("shm/strip/strip_a/state", {"strips": {"strip_a_1": {"brightness": 100}}})
         await asyncio.sleep(0)
-        assert controller.zones["strip_a"].brightness == 43
+        assert controller.zones["strip_a"].parts[0].brightness == 43
 
     asyncio.run(scenario())
 
@@ -454,6 +455,6 @@ def test_group_reports_keep_values_while_lamps_have_their_own_parameters(
         await idle(controller)
         client.report("zigbee2mqtt/group_a", {"state": "OFF", "brightness": 203})
         await asyncio.sleep(0)
-        assert (zone.power, zone.brightness, zone.online) == (True, 60.0, True)
+        assert (zone.power, zone.parts[0].brightness, zone.online) == (True, 60.0, True)
 
     run_live(live, scenario)

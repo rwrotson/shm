@@ -11,28 +11,27 @@ export type SceneEdit = Schemas['SceneEdit'];
 export type DeviceInfo = Schemas['DeviceInfo'];
 export type SceneKind = SceneConfig['kind'];
 export type PsuConfig = Schemas['PsuConfig'];
-export type Field =
-  | 'power'
-  | 'hue'
-  | 'saturation'
-  | 'brightness'
-  | 'effect'
-  | 'velocity'
-  | 'active'
-  | 'disabled'
-  | 'lamps';
-export type ParameterField = Exclude<Field, 'power' | 'active' | 'disabled' | 'lamps'>;
+// The values of one subscene (part); Zigbee parts have no effect or Velocity.
+export type PartState = Schemas['PartState'];
+export type ParameterField = 'hue' | 'saturation' | 'brightness' | 'effect' | 'velocity';
 // The fields a lamp of a Zigbee scene may set for itself.
 export type LampField = 'hue' | 'saturation' | 'brightness';
-export type SceneLamps = SceneState['lamps'];
 export type NumericField = Exclude<ParameterField, 'effect'>;
 export type SceneState = Schemas['SceneState'];
-export type Effect = SceneState['effect'];
-export type ScenePatch = Partial<Pick<SceneState, Field>>;
+export type SceneLamps = SceneState['lamps'];
+export type Effect = Schemas['Effect'];
+// A part field as a local edit and PATCH-queue key: `parts.<n>.<field>`, n from 1 (the server's
+// part number), so the columns of a scene merge and reconcile independently.
+export type PartKey = `parts.${number}.${ParameterField}`;
+type SceneField = 'power' | 'active' | 'disabled' | 'lamps';
+export type Field = SceneField | PartKey;
+// A local change by edit key; the queue turns it into the server's ZonePatch (`toPatch`).
+export type SceneChange = Partial<Pick<SceneState, SceneField> & Record<PartKey, number | Effect>>;
+export type ScenePatch = Schemas['ZonePatch'];
 type EditAck = { instance: string | null; revision: number; checked: boolean };
 type LocalEdit = {
   version: number;
-  value: ScenePatch[Field];
+  value: SceneChange[Field];
   changedAt: number;
   ack?: EditAck;
 };

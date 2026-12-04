@@ -12,10 +12,11 @@ from starlette.websockets import WebSocket
 from shm.api.models import PresetResponse, SceneState, ScheduleEntry, SetupConfig, StateResponse
 from shm.api.ws import routes as ws_routes
 from shm.core.config import SETUP_FILE, parse_setup, save_setup
-from shm.devices.zones import ZonePatch
+from shm.devices.zones import PART_FIELDS
 from shm.main import create_app
 from shm.runtime import Runtime
 from tests.support.asgi_client import request
+from tests.support.parts import body, zone_patch
 from tests.support.setup import BRIDGE_DEVICE_LIST, FIXTURE, group_report
 
 
@@ -55,7 +56,7 @@ def test_state_lists_zones_library_and_connection(app: FastAPI) -> None:
 
 
 def test_patch_returns_the_changed_zone(app: FastAPI) -> None:
-    response = request(app, "PATCH", "/api/zones/strip_a", json={"power": True, "hue": 181.125})
+    response = request(app, "PATCH", "/api/zones/strip_a", json=body(power=True, hue=181.125))
     assert response.status_code == 200
     assert (
         response.headers["X-SHM-Instance-ID"]
@@ -63,7 +64,7 @@ def test_patch_returns_the_changed_zone(app: FastAPI) -> None:
     )
     zone = response.json()
     assert SceneState.model_validate(zone).model_dump() == zone
-    assert (zone["power"], zone["hue"], zone["revision"], zone["pending"]) == (
+    assert (zone["power"], zone["parts"][0]["hue"], zone["revision"], zone["pending"]) == (
         True,
         181.125,
         1,
@@ -76,10 +77,13 @@ def test_patch_errors_keep_their_status_and_detail(app: FastAPI) -> None:
         ("/api/zones/nope", {"power": True}, 404, "Unknown zone"),
         (
             "/api/zones/zigbee_a",
-            {"effect": "pulse"},
+            body(effect="pulse"),
             422,
             "Effects are only available for strip scenes",
         ),
+        ("/api/zones/zigbee_a", {"parts": {"2": {"hue": 1}}}, 422, "Unknown part: 2"),
+        ("/api/zones/zigbee_a", {"parts": {"0": {"hue": 1}}}, 422, "Unknown part: 0"),
+        ("/api/zones/strip_a", {"parts": {"x": {}}}, 422, "Unknown part: x"),
         ("/api/zones/strip_a", {"active": []}, 422, "Lamps are only selectable for Zigbee scenes"),
         ("/api/zones/zigbee_a", {"disabled": ["x"]}, 422, "Unknown device: x"),
         ("/api/zones/zigbee_a", {"lamps": {"x": {"hue": 1}}}, 422, "Unknown lamp: x"),
@@ -90,8 +94,8 @@ def test_patch_errors_keep_their_status_and_detail(app: FastAPI) -> None:
             "Lamp parameters are only available for Zigbee scenes",
         ),
     ]
-    for path, body, status, detail in cases:
-        response = request(app, "PATCH", path, json=body)
+    for path, payload, status, detail in cases:
+        response = request(app, "PATCH", path, json=payload)
         assert (response.status_code, response.json()) == (status, {"detail": detail})
 
 
@@ -107,12 +111,13 @@ def test_patch_body_is_validated(app: FastAPI) -> None:
 def test_patch_rejects_explicit_null_without_mutating(app: FastAPI, field: str) -> None:
     scene = "/api/zones/zigbee_a"
     before = request(app, "GET", "/api/state").json()
-    body = {"power": True, "disabled": ["zigbee_a_1"], field: None}
+    payload = {"power": True, "disabled": ["zigbee_a_1"], **body(**{field: None})}
 
-    rejected = request(app, "PATCH", scene, json=body)
+    rejected = request(app, "PATCH", scene, json=payload)
 
     assert rejected.status_code == 422
-    assert rejected.json()["detail"][0]["loc"] == ["body", field]
+    loc = ["body", field] if field not in PART_FIELDS else ["body", "parts", "1", field]
+    assert rejected.json()["detail"][0]["loc"] == loc
     assert request(app, "GET", "/api/state").json() == before
 
 
@@ -133,11 +138,11 @@ def test_patch_rejects_out_of_range_numbers_without_mutating(
         "PATCH",
         scene,
         headers={"Content-Type": "application/json"},
-        content=f'{{"brightness": {value}, "disabled": ["zigbee_a_1"]}}',
+        content=f'{{"parts": {{"1": {{"brightness": {value}}}}}, "disabled": ["zigbee_a_1"]}}',
     )
 
     assert rejected.status_code == 422
-    assert rejected.json()["detail"][0]["loc"] == ["body", "brightness"]
+    assert rejected.json()["detail"][0]["loc"] == ["body", "parts", "1", "brightness"]
     assert request(app, "GET", "/api/state").json() == before
     assert runtime.library.path.read_bytes() == persisted
 
@@ -145,19 +150,19 @@ def test_patch_rejects_out_of_range_numbers_without_mutating(
 def test_strip_patch_validates_effect(app: FastAPI) -> None:
     path = "/api/zones/strip_a"
     for effect in ("solid", "rainbow", "pulse", "chase", None):
-        response = request(app, "PATCH", path, json={"effect": effect})
+        response = request(app, "PATCH", path, json=body(effect=effect))
         assert response.status_code == 200
-        assert SceneState.model_validate(response.json()).effect == effect
+        assert SceneState.model_validate(response.json()).parts[0].effect == effect
 
-    assert request(app, "PATCH", path, json={"effect": "pulse"}).is_success
-    changed = request(app, "PATCH", path, json={"brightness": 55})
+    assert request(app, "PATCH", path, json=body(effect="pulse")).is_success
+    changed = request(app, "PATCH", path, json=body(brightness=55))
     assert changed.status_code == 200
-    assert changed.json()["effect"] == "pulse"
+    assert changed.json()["parts"][0]["effect"] == "pulse"
 
     before = request(app, "GET", "/api/state").json()
-    rejected = request(app, "PATCH", path, json={"effect": "strobe", "power": True})
+    rejected = request(app, "PATCH", path, json=body(effect="strobe", power=True))
     assert rejected.status_code == 422
-    assert rejected.json()["detail"][0]["loc"] == ["body", "effect"]
+    assert rejected.json()["detail"][0]["loc"] == ["body", "parts", "1", "effect"]
     assert request(app, "GET", "/api/state").json() == before
 
 
@@ -182,8 +187,8 @@ def test_mutations_reject_a_stale_instance(app: FastAPI, runtime: Runtime) -> No
         ("PUT", schedule, {**entry, "time": "01:00"}),
         ("DELETE", schedule, None),
     ]
-    for method, url, body in cases:
-        rejected = request(app, method, url, json=body, headers={header: "previous"})
+    for method, url, payload in cases:
+        rejected = request(app, method, url, json=payload, headers={header: "previous"})
         assert rejected.status_code == 409
         assert rejected.headers[header] == instance
         assert request(app, "GET", "/api/state").json() == before
@@ -217,7 +222,7 @@ def test_lamp_parameters_patch_and_presets(app: FastAPI, runtime: Runtime) -> No
 
 
 def test_presets_save_load_and_clear(app: FastAPI) -> None:
-    request(app, "PATCH", "/api/zones/zigbee_a", json={"hue": 200, "active": ["zigbee_a_2"]})
+    request(app, "PATCH", "/api/zones/zigbee_a", json=body(hue=200, active=["zigbee_a_2"]))
     saved = request(app, "PUT", "/api/zones/zigbee_a/presets/2", json={"name": "night"})
     assert (
         PresetResponse.model_validate(saved.json()).model_dump(exclude_unset=True) == saved.json()
@@ -233,10 +238,14 @@ def test_presets_save_load_and_clear(app: FastAPI) -> None:
             "lamps": {},
         },
     }
-    request(app, "PATCH", "/api/zones/zigbee_a", json={"hue": 10, "active": ["zigbee_a_1"]})
+    request(app, "PATCH", "/api/zones/zigbee_a", json=body(hue=10, active=["zigbee_a_1"]))
     loaded = request(app, "POST", "/api/zones/zigbee_a/presets/2/load").json()
     assert SceneState.model_validate(loaded).model_dump() == loaded
-    assert (loaded["hue"], loaded["active"], loaded["preset"]) == (200.0, ["zigbee_a_2"], 2)
+    assert (loaded["parts"][0]["hue"], loaded["active"], loaded["preset"]) == (
+        200.0,
+        ["zigbee_a_2"],
+        2,
+    )
 
     assert request(app, "PUT", "/api/zones/zigbee_a/presets/1", json={}).status_code == 200
     assert request(app, "DELETE", "/api/zones/zigbee_a/presets/1").status_code == 204
@@ -435,7 +444,7 @@ def test_websocket_sends_state_now_and_after_changes(app: FastAPI, runtime: Runt
             assert StateResponse.model_validate(first).model_dump(exclude_unset=True) == first
             assert first["library"]["schedule"] == schedule
             assert first["zones"]["strip_a"]["power"] is False
-            await runtime.controller.patch("strip_a", ZonePatch(power=True))
+            await runtime.controller.patch("strip_a", zone_patch(power=True))
             changed = json.loads((await outgoing.get())["text"])
             assert changed["zones"]["strip_a"]["power"] is True
             assert changed["sync"]["sequence"] == first["sync"]["sequence"] + 1
@@ -491,7 +500,7 @@ def test_scene_telemetry_keeps_http_and_websocket_consistent(
             assert accepted.pop("type") == "state"
             assert accepted["sync"]["sequence"] == first["sync"]["sequence"] + 1
             reported = accepted["zones"][zone.id]
-            assert (reported["power"], reported["brightness"], reported["pending"]) == (
+            assert (reported["power"], reported["parts"][0]["brightness"], reported["pending"]) == (
                 False,
                 50,
                 False,
@@ -508,21 +517,27 @@ def test_unknown_strip_effect_rejects_whole_report(app: FastAPI, runtime: Runtim
     controller = runtime.controller
     zone = controller.zone("strip_a")
     topic = controller.adapters[zone.id].state_topic
-    controller.handle_report(topic, {"effect": "pulse"})
-    assert zone.effect == "pulse"
+    controller.handle_report(topic, {"strips": {"strip_a_1": {"effect": "pulse"}}})
+    assert zone.parts[0].effect == "pulse"
     zone.pending = True
     zone.errors.status = "previous error"
     zone.online = False
     before = request(app, "GET", "/api/state").json()
 
-    controller.handle_report(topic, {"power": True, "brightness": 90, "effect": "strobe"})
+    controller.handle_report(
+        topic,
+        {"power": True, "strips": {"strip_a_1": {"brightness": 90, "effect": "strobe"}}},
+    )
     assert request(app, "GET", "/api/state").json() == before
 
-    controller.handle_report(topic, {"power": True, "brightness": 90, "effect": None})
+    controller.handle_report(
+        topic,
+        {"power": True, "strips": {"strip_a_1": {"brightness": 90, "effect": None}}},
+    )
     after = request(app, "GET", "/api/state").json()
     assert after["sync"]["sequence"] == before["sync"]["sequence"] + 1
     state = SceneState.model_validate(after["zones"][zone.id])
-    assert (state.power, state.brightness, state.effect) == (True, 90, None)
+    assert (state.power, state.parts[0].brightness, state.parts[0].effect) == (True, 90, None)
     assert (state.online, state.pending, state.error) == (True, False, None)
 
 
@@ -579,7 +594,7 @@ def test_websocket_pings_a_quiet_panel_between_states(runtime: Runtime) -> None:
             assert (await outgoing.get())["type"] == "websocket.accept"
             assert (await frame())["type"] == "state"
             assert await frame() == {"type": "ping"}
-            await runtime.controller.patch("strip_a", ZonePatch(power=True))
+            await runtime.controller.patch("strip_a", zone_patch(power=True))
             changed = await frame()
             assert changed["type"] == "state"
             assert changed["sync"] == runtime.panels.message()["sync"]
@@ -617,8 +632,8 @@ def test_websocket_ping_never_replaces_a_waiting_state(runtime: Runtime) -> None
             async with asyncio.timeout(1):
                 await ping_started.wait()
             # Updates during a slow ping still keep only the latest snapshot.
-            await controller.patch("strip_a", ZonePatch(power=True))
-            await controller.patch("strip_a", ZonePatch(brightness=40))
+            await controller.patch("strip_a", zone_patch(power=True))
+            await controller.patch("strip_a", zone_patch(brightness=40))
             assert mailbox.qsize() == 1
             release_ping.set()
             async with asyncio.timeout(1):

@@ -3,7 +3,13 @@ from typing import Any
 from pydantic import MISSING, ValidationError
 
 from shm.core.errors import InvalidInputError, NotFoundError
-from shm.devices.zones import ZonePatch, ZoneState
+from shm.devices.zones import (
+    PART_FIELDS,
+    STRIP_ONLY_FIELDS,
+    PartPatch,
+    ZonePatch,
+    ZoneState,
+)
 from shm.services.controller import Controller
 from shm.services.library import Library
 
@@ -37,7 +43,7 @@ class PresetService:
         if preset is None:
             raise NotFoundError("Empty slot")
         try:
-            patch = ZonePatch.model_validate(preset.state)
+            patch = self._patch(state, preset.state)
         except ValidationError as error:
             issue = error.errors(include_url=False, include_context=False, include_input=False)[0]
             field = ".".join(map(str, issue["loc"]))
@@ -59,3 +65,17 @@ class PresetService:
         state.preset = slot
         self.controller.panels.broadcast()
         return state
+
+    @staticmethod
+    def _patch(state: ZoneState, saved: dict[str, Any]) -> ZonePatch:
+        """Build the scene change of a preset: its scene values go to every part."""
+        rest = dict(saved)
+        values = {key: rest.pop(key) for key in PART_FIELDS if key in rest}
+        if state.kind != "strip":
+            for key in STRIP_ONLY_FIELDS:
+                values.pop(key, None)
+        part = PartPatch.model_validate(values)
+        patch = ZonePatch.model_validate(rest)
+        if values:
+            patch.parts = {str(number): part for number in range(1, len(state.parts) + 1)}
+        return patch

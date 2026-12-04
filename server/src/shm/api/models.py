@@ -77,6 +77,16 @@ class LampParameters(BaseModel):
     brightness: float | MISSING = MISSING
 
 
+class PartState(BaseModel):
+    """One subscene's parameters; strip parts also carry the effect and Velocity."""
+
+    hue: float
+    saturation: float
+    brightness: float
+    effect: Effect | MISSING = MISSING
+    velocity: float | MISSING = MISSING
+
+
 class SceneState(BaseModel):
     """A full snapshot of one scene."""
 
@@ -89,11 +99,8 @@ class SceneState(BaseModel):
     lamps: dict[str, LampParameters]
     preset: int | None
     power: bool
-    hue: float
-    saturation: float
-    brightness: float
-    effect: Effect
-    velocity: float
+    # One entry per subscene, in the order of the setup's `subscenes`.
+    parts: list[PartState]
     online: bool
     pending: bool
     error: str | None

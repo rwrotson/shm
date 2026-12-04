@@ -1,3 +1,4 @@
+import { partValues } from './parts.ts';
 import type { LampField, SceneLamps, SceneState } from './types.ts';
 
 // Numbers of the lit lamps, 1-based, in device order.
@@ -8,16 +9,19 @@ export const litLamps = (state: Pick<SceneState, 'devices' | 'active' | 'disable
 export const lampList = (numbers: number[]): string =>
   numbers.length ? numbers.join('·') : 'NONE';
 
-// A lamp's hue, saturation and brightness: its own where set, else the scene's (server `effective`).
+// A lamp's hue, saturation and brightness: its own where set, else its part's (server `effective`).
+// `part` is the lamp's part number (from 1).
 export const lampValues = (
-  state: Pick<SceneState, LampField | 'lamps'>,
+  state: Pick<SceneState, 'parts' | 'lamps'>,
   device: string,
+  part = 1,
 ): Record<LampField, number> => {
   const own = state.lamps[device] ?? {};
+  const base = partValues(state, part);
   return {
-    hue: own.hue ?? state.hue,
-    saturation: own.saturation ?? state.saturation,
-    brightness: own.brightness ?? state.brightness,
+    hue: own.hue ?? base.hue,
+    saturation: own.saturation ?? base.saturation,
+    brightness: own.brightness ?? base.brightness,
   };
 };
 

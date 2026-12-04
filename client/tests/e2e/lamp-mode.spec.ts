@@ -51,7 +51,9 @@ eachPanel('LAMP mode edits the lamp under the MASK cursor', [1440, 390], [1], as
   assert(!(await inMode(page, id)), 'Esc leaves LAMP mode');
   await page.press('Shift+ArrowRight');
   await page.waitForPatches(before + 3);
-  assertEquals(Object.keys(page.patches.at(-1)!.patch), ['hue'], 'HUE edits the scene');
+  const { parts, ...rest } = page.patches.at(-1)!.patch as { parts?: Record<string, object> };
+  assertEquals(Object.keys(rest), [], 'HUE edits the scene');
+  assertEquals(Object.keys(parts?.['1'] ?? {}), ['hue'], 'HUE edits part 1');
 
   // The LAMP label toggles the mode with the pointer.
   await page.evaluate(`${card(id)}.querySelector('button.lamp-mode').click()`);

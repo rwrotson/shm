@@ -17,6 +17,7 @@ from shm.devices.zones import (
     normalize_active,
     normalize_disabled,
     normalize_lamps,
+    normalize_parts,
     set_disabled,
 )
 from shm.services.library import Library
@@ -57,10 +58,12 @@ class Controller:
             set_disabled(self.zones[zone_id], devices)
         self.adapters = build_adapters(setup)
 
-        # Transport state reports, by topic.
-        self.report_topics = {
-            adapter.state_topic: zone_id for zone_id, adapter in self.adapters.items()
-        }
+        # Transport state reports by topic: the scene and the part index of a part group's topic.
+        self.report_topics: dict[str, tuple[str, int | None]] = {}
+        for zone_id, adapter in self.adapters.items():
+            self.report_topics[adapter.state_topic] = (zone_id, None)
+            for index, topic in enumerate(adapter.part_state_topics):
+                self.report_topics[topic] = (zone_id, index)
         self.demo = env.shm_demo
         self.mqtt_connected = False
         self.panels = PanelHub(self._panel_body)
@@ -208,10 +211,10 @@ class Controller:
             self.groups.reconcile()
             self.panels.broadcast()
             return
-        zone_id = self.report_topics.get(topic)
-        if zone_id is None or not isinstance(report, dict):
+        target = self.report_topics.get(topic)
+        if target is None or not isinstance(report, dict):
             return
-        self._apply_zone_report(zone_id, report)
+        self._apply_zone_report(*target, report)
 
     def _apply_bridge_state(self, report: object) -> None:
         online = isinstance(report, dict) and report.get("state") == "online"
@@ -227,18 +230,20 @@ class Controller:
             self.groups.reconcile()
         self.panels.broadcast()
 
-    def _apply_zone_report(self, zone_id: str, report: dict[str, Any]) -> None:
+    def _apply_zone_report(self, zone_id: str, part: int | None, report: dict[str, Any]) -> None:
         state = self.zones[zone_id]
         adapter = self.adapters[zone_id]
         group = adapter if isinstance(adapter, ZigbeeGroupAdapter) else None
         # The group may report OFF while lamp-by-lamp commands reach bulbs in different orders, and
-        # its values describe no single lamp while lamps have their own parameters.
+        # its values describe no single lamp while lamps have their own parameters. A part group
+        # reports only its part's values (`part`); the scene group keeps the scene's power.
         changed = apply_report(
             state,
             report,
             values=not self.transport.held(zone_id)
-            and not (group is not None and group.overridden(state)),
+            and not (group is not None and group.overridden(state, part)),
             keep_power=group is not None and group.per_lamp(state),
+            part=part,
         )
         if changed is None:
             return
@@ -301,6 +306,8 @@ class Controller:
                 changes["active"] = normalize_active(state, changes["active"], disabled=disabled)
             if "lamps" in changes:
                 changes["lamps"] = normalize_lamps(state, changes["lamps"])
+            if "parts" in changes:
+                changes["parts"] = normalize_parts(state, changes["parts"])
         except ValueError as error:
             raise InvalidInputError(str(error)) from error
         return disabled
@@ -315,5 +322,3 @@ class Controller:
                     raise ServiceUnavailableError("Zigbee bridge is unavailable")
             elif not self.zones[zone_id].online:
                 raise ServiceUnavailableError("Zigbee group is not ready")
-        if not adapter.effects and {"effect", "velocity"} & patch.model_fields_set:
-            raise InvalidInputError("Effects are only available for strip scenes")

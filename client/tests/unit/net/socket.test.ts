@@ -61,7 +61,7 @@ async function setup() {
     modules.connect();
     socket(0).open();
     socket(0).send({ type: 'state', ...state(20, 1) });
-    await vi.waitFor(() => expect(modules.store.states?.a.brightness).toBe(20));
+    await vi.waitFor(() => expect(modules.store.states?.a.parts[0]!.brightness).toBe(20));
     expect(connection).toEqual(['CONNECTED']);
     connection.length = 0;
     fetch.mockClear();
@@ -90,7 +90,7 @@ describe('socket watchdog', () => {
     socket(1).open();
     socket(1).send(PING);
     expect(connection).toEqual(['RECONNECTING']);
-    expect(store.states?.a.brightness).toBe(20);
+    expect(store.states?.a.parts[0]!.brightness).toBe(20);
 
     // Pings keep a quiet socket alive (hidden, so the HTTP poll stays out of the way).
     document.visibilityState = 'hidden';
@@ -103,7 +103,7 @@ describe('socket watchdog', () => {
 
     socket(1).send({ type: 'state', ...state(30, 2) });
     expect(connection).toEqual(['RECONNECTING', 'CONNECTED']);
-    expect(store.states?.a.brightness).toBe(30);
+    expect(store.states?.a.parts[0]!.brightness).toBe(30);
   });
 
   it('abandons a silent socket and reconnects without waiting for close', async () => {
@@ -143,7 +143,7 @@ describe('socket watchdog', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expect(socket(0).close).toHaveBeenCalledOnce();
     expect(connection).toEqual(['RECONNECTING']);
-    await vi.waitFor(() => expect(store.states?.a.brightness).toBe(70));
+    await vi.waitFor(() => expect(store.states?.a.parts[0]!.brightness).toBe(70));
     expect(fetch.mock.calls.map(([url]) => url)).toContain('/api/state');
   });
 
@@ -186,7 +186,7 @@ describe('socket watchdog', () => {
     await start();
     vi.advanceTimersByTime(POLL_MS);
     expect(fetch.mock.calls.map(([url]) => url)).toContain('/api/state');
-    await vi.waitFor(() => expect(store.states?.a.brightness).toBe(70));
+    await vi.waitFor(() => expect(store.states?.a.parts[0]!.brightness).toBe(70));
 
     fetch.mockClear();
     document.visibilityState = 'hidden';

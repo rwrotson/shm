@@ -87,3 +87,13 @@ def test_quiet_scene_skips_the_pace() -> None:
     assert quiet.final
     assert math.isclose(quiet.delay, 0.1)
     assert math.isclose(plan(window, 0.5, 1, 0, quiet_at=5).delay, 11 / 7 - 0.5)
+
+
+def test_a_cost_beyond_the_spare_window_waits_for_an_empty_window_only() -> None:
+    window = BroadcastWindow(8, 10)
+    # An empty window takes it at once.
+    assert plan(window, 0, 12, -math.inf) == Plan(0)
+    window.add(1, 1)
+    # It waits for the last entry to free, not longer.
+    assert plan(window, 2, 12, -math.inf) == Plan(9)
+    assert plan(window, 11, 12, -math.inf) == Plan(0)

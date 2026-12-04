@@ -1,7 +1,8 @@
 // LOG: the last commands like a terminal, newest at the bottom, as many whole rows as fit, and the RTT stats.
 import { effectName } from '../core/effects.ts';
 import { toMidi } from '../core/midi.ts';
-import type { Field, SceneId, SceneLamps, ScenePatch } from '../core/types.ts';
+import { parsePartKey } from '../core/parts.ts';
+import type { Effect, Field, SceneChange, SceneId, SceneLamps } from '../core/types.ts';
 import { onResize } from '../ui/resize.ts';
 import { on } from '../state/events.ts';
 import { sceneNumbers, store } from '../state/store.ts';
@@ -37,8 +38,8 @@ function formatLamps(devices: string[], lamps: SceneLamps): string {
   return own.length ? own.join(' ') : 'NONE';
 }
 
-// Fields in MIDI positions, lamps by number.
-function formatPatch(id: SceneId, patch: ScenePatch): string {
+// Fields in MIDI positions, lamps by number; values of parts after the first carry `p<n>.`.
+function formatPatch(id: SceneId, patch: SceneChange): string {
   const state = store.states![id];
   return (Object.keys(patch) as Field[])
     .map((key) => {
@@ -47,9 +48,12 @@ function formatPatch(id: SceneId, patch: ScenePatch): string {
         return `mask=${lampList(litLamps({ ...state, active: patch.active! }))}`;
       if (key === 'disabled')
         return `dis=${lampList(state.devices.flatMap((device, i) => (patch.disabled!.includes(device) ? [i + 1] : [])))}`;
-      if (key === 'effect') return `eff=${effectName(patch.effect ?? null)}`;
       if (key === 'lamps') return `lamps=${formatLamps(state.devices, patch.lamps!)}`;
-      return `${logKeys[key]}=${Math.round(toMidi(key, patch[key]!))}`;
+      const { part, field } = parsePartKey(key)!;
+      const prefix = part > 1 ? `p${part}.` : '';
+      const value = patch[key];
+      if (field === 'effect') return `${prefix}eff=${effectName((value ?? null) as Effect)}`;
+      return `${prefix}${logKeys[field]}=${Math.round(toMidi(field, value as number))}`;
     })
     .join(' ');
 }

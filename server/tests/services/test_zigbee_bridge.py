@@ -6,7 +6,7 @@ import pytest
 from shm.core.config import parse_setup
 from shm.core.errors import ServiceUnavailableError
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
-from shm.devices.zones import ZonePatch, initial_zones
+from shm.devices.zones import initial_zones
 from shm.services.controller import Controller
 from shm.services.mqtt import scene_sender
 from shm.services.zigbee_bridge import (
@@ -16,6 +16,7 @@ from shm.services.zigbee_bridge import (
     read_devices,
 )
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, run_live
+from tests.support.parts import zone_patch
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
 
 
@@ -42,7 +43,7 @@ def test_reconnect_requires_both_bridge_lists(
         assert controller.mqtt_connected
         assert not zone.online
         with pytest.raises(ServiceUnavailableError, match="Zigbee group is not ready"):
-            await controller.patch(zone.id, ZonePatch(power=True))
+            await controller.patch(zone.id, zone_patch(power=True))
 
         second_topic = next(topic for topic in reports if topic != first_topic)
         client.report(second_topic, reports[second_topic])
@@ -64,7 +65,7 @@ def test_bridge_restart_requires_fresh_lists_and_only_invalidates_zigbee_command
         BRIDGE_GROUPS: bridge_group_list(controller),
         BRIDGE_DEVICES: BRIDGE_DEVICE_LIST,
     }
-    change = ZonePatch(power=True, brightness=80, hue=30)
+    change = zone_patch(power=True, brightness=80, hue=30)
 
     async def scenario() -> None:
         await controller.patch(zone.id, change)
@@ -114,7 +115,7 @@ def test_fast_bridge_restart_discards_queued_zigbee_change(
         client.report(BRIDGE_STATE, {"state": "online"})
         client.report(BRIDGE_GROUPS, bridge_group_list(controller))
         client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
-        await controller.patch(zone.id, ZonePatch(power=True))
+        await controller.patch(zone.id, zone_patch(power=True))
         await asyncio.sleep(0)
         await idle(controller)
         assert zone.online
@@ -136,13 +137,13 @@ def test_fast_broker_reconnect_discards_waiting_zigbee_command(
     monkeypatch.setattr(scene_sender, "time", Mock(monotonic=clock))
 
     async def scenario() -> None:
-        await controller.patch(zone.id, ZonePatch(power=False))
+        await controller.patch(zone.id, zone_patch(power=False))
         await idle(controller)
         initial = [(adapter.topic, {"state": "OFF"})]
         assert client.published == initial
         free = window.free(clock.return_value)
 
-        await controller.patch(zone.id, ZonePatch(power=True))
+        await controller.patch(zone.id, zone_patch(power=True))
         await asyncio.sleep(0)
         assert zone.pending
         assert client.published == initial
@@ -164,7 +165,7 @@ def test_fast_broker_reconnect_discards_waiting_zigbee_command(
         assert client.published == initial
         assert not zone.pending
 
-        await controller.patch(zone.id, ZonePatch(power=True, brightness=40))
+        await controller.patch(zone.id, zone_patch(power=True, brightness=40))
         await idle(controller)
         assert client.published == [*initial, (adapter.topic, adapter.payload(zone))]
 
@@ -199,7 +200,7 @@ def test_group_readiness_checks_each_member(live: tuple[Controller, FakeMqtt], m
             else "Zigbee group has unexpected members"
         )
         with pytest.raises(ServiceUnavailableError, match="Zigbee group is not ready"):
-            await controller.patch(zone.id, ZonePatch(power=True))
+            await controller.patch(zone.id, zone_patch(power=True))
         assert not client.published
 
     run_live(live, scenario)
@@ -219,7 +220,7 @@ def test_conf_uses_final_group_readiness_for_scene_commands(
             [group_report("zigbee_b", zone.devices[1:])],
         )
         assert not zone.online
-        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        await controller.patch(zone.id, zone_patch(disabled=[lamp]))
         await idle(controller)
         assert zone.online
         assert client.published[0] == off
@@ -228,9 +229,9 @@ def test_conf_uses_final_group_readiness_for_scene_commands(
         ]
 
         # A queued scene change must also stop if CONF makes the group unready.
-        await controller.patch(zone.id, ZonePatch(power=True))
+        await controller.patch(zone.id, zone_patch(power=True))
         published = client.published.copy()
-        await controller.patch(zone.id, ZonePatch(disabled=[]))
+        await controller.patch(zone.id, zone_patch(disabled=[]))
         await idle(controller)
         assert not zone.online
         assert not zone.pending

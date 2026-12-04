@@ -211,6 +211,8 @@ class SceneSender:
             pass
         else:
             return False
+        # A cost beyond the spare window waits for an empty window, never for ever.
+        cost = min(cost, self._holder.window.limit - RESERVE)
         while cost > 0 and self._holder.window.free(now := time.monotonic()) - RESERVE < cost:
             expiry = self._holder.window.next_expiry(now)
             try:

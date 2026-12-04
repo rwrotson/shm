@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
 from shm.core.config import Scene, Setup
@@ -96,6 +96,17 @@ def zigbee_changes(
     return out
 
 
+def raw_on(payload: dict[str, Any], transition: float = 0.0) -> list[dict[str, Any]]:
+    """Return a part group's power ON as a raw level command and a colour: 2 broadcasts, not 3.
+
+    The raw `moveToLevelWithOnOff` switches the lamps on without the Tuya converter's read (see
+    `level_command`); the colour follows, because these lamps ignore colour commands while OFF.
+    Zigbee2MQTT does not see the raw command: the settle correction sends the level through it.
+    """
+    colour: dict[str, Any] = {k: payload[k] for k in ("color", "color_temp") if k in payload}
+    return [level_command(payload["brightness"], transition), {**colour, "transition": transition}]
+
+
 class LightAdapter(Protocol):
     """How one scene's state reaches its devices over MQTT."""
 
@@ -128,6 +139,11 @@ class LightAdapter(Protocol):
         """Topic where the transport reports the scene's state."""
         ...
 
+    @property
+    def part_state_topics(self) -> tuple[str, ...]:
+        """Topics where part groups report, in part order (Zigbee scenes with subscenes)."""
+        ...
+
     def payload(self, state: ZoneState) -> dict[str, Any]:
         """Return the command for the whole scene."""
         ...
@@ -150,11 +166,20 @@ class LightAdapter(Protocol):
         ...
 
 
+# One unit a Zigbee scene is commanded through: a group topic, its lamps and its part's index.
+type Unit = tuple[str, list[str], int]
+
+
 @dataclass(frozen=True)
 class ZigbeeGroupAdapter:
-    """A Zigbee2MQTT group whose lamps can also be addressed one by one (MASK)."""
+    """A Zigbee2MQTT group whose lamps can also be addressed one by one (MASK).
+
+    A scene split into subscenes has a group per part (`parts`: friendly names and lamps); each part
+    then goes through its own group, and the scene group takes only the scene's OFF.
+    """
 
     group: str
+    parts: tuple[tuple[str, tuple[str, ...]], ...] = ()
     effects = False
     # A group command is a Zigbee broadcast. The coordinator (EmberZNet 7.4 on the ZBDongle-E)
     # originates at most 9 broadcasts at a time and keeps each in its table for about 10.6 s
@@ -181,14 +206,40 @@ class ZigbeeGroupAdapter:
         """Topic where the transport reports the scene's state."""
         return zigbee_state_topic(self.group)
 
-    @staticmethod
-    def lit(state: ZoneState) -> bool:
-        """Whether the scene's lamps are on: powered, with a brightness above level 0."""
-        return state.power and not zigbee_dark(state.brightness)
+    @property
+    def part_state_topics(self) -> tuple[str, ...]:
+        """State topics of the part groups, in part order (none without subscenes)."""
+        return tuple(zigbee_state_topic(name) for name, _ in self.parts)
 
-    def payload(self, state: ZoneState, device: str | None = None) -> dict[str, Any]:
-        """Return the group command, or a lamp's command with its own parameters."""
-        hue, saturation, brightness = effective(state, device)
+    def units(self, state: ZoneState) -> list[Unit]:
+        """Return the groups the scene's parts go through: the scene group with one part."""
+        if not self.parts:
+            return [(self.topic, state.devices, 0)]
+        return [
+            (zigbee_command_topic(name), list(lamps), index)
+            for index, (name, lamps) in enumerate(self.parts)
+        ]
+
+    def group_members(self) -> dict[str, list[str] | None]:
+        """Return every group topic with its lamps; None for the scene group (every lamp)."""
+        return {
+            self.topic: None,
+            **{zigbee_command_topic(name): list(lamps) for name, lamps in self.parts},
+        }
+
+    @staticmethod
+    def lit(state: ZoneState, part: int = 0) -> bool:
+        """Whether a part's lamps are on: powered, with a brightness above level 0."""
+        return state.power and not zigbee_dark(state.parts[part].brightness)
+
+    def payload(
+        self,
+        state: ZoneState,
+        device: str | None = None,
+        part: int = 0,
+    ) -> dict[str, Any]:
+        """Return a part's group command, or a lamp's command with its own parameters."""
+        hue, saturation, brightness = effective(state, device, part)
         if not state.power or zigbee_dark(brightness):
             return {"state": "OFF"}
         return {
@@ -203,34 +254,64 @@ class ZigbeeGroupAdapter:
         }
 
     @staticmethod
-    def overridden(state: ZoneState) -> bool:
-        """Whether a powered scene has a lit lamp with its own parameters."""
-        return state.power and any(state.lamps.get(device) for device in state.active)
+    def _overridden(state: ZoneState, lamps: list[str]) -> bool:
+        return state.power and any(
+            state.lamps.get(device) for device in lamps if device in state.active
+        )
 
-    def per_lamp(self, state: ZoneState) -> bool:
-        """Whether the scene is commanded lamp by lamp rather than through its group."""
+    def overridden(self, state: ZoneState, part: int | None = None) -> bool:
+        """Whether a powered scene (or its part) has a lit lamp with its own parameters."""
+        return any(
+            self._overridden(state, lamps)
+            for _, lamps, index in self.units(state)
+            if part is None or index == part
+        )
+
+    def _unit_per_lamp(self, state: ZoneState, lamps: list[str], part: int) -> bool:
         return (
-            bool(state.disabled)
-            or (self.lit(state) and state.active != state.devices)
-            or self.overridden(state)
+            any(device in state.disabled for device in lamps)
+            or (self.lit(state, part) and any(device not in state.active for device in lamps))
+            or self._overridden(state, lamps)
+        )
+
+    def per_lamp(self, state: ZoneState, part: int | None = None) -> bool:
+        """Whether the scene (or its part) is commanded lamp by lamp rather than through a group."""
+        return any(
+            self._unit_per_lamp(state, lamps, index)
+            for _, lamps, index in self.units(state)
+            if part is None or index == part
         )
 
     def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
         """Return the group or per-lamp commands."""
-        # Whole group when no lamp is disabled or has its own parameters and the scene is off or
-        # every lamp is lit; otherwise lamp by lamp, so masked lamps never flash on through a group
-        # ON, disabled lamps get nothing and each lamp gets its own parameters.
-        # Lamps use their config names as Zigbee2MQTT friendly names.
-        if not self.per_lamp(state):
-            return [(self.topic, self.payload(state))]
-        return [
-            (
-                zigbee_command_topic(device),
-                self.payload(state, device) if device in state.active else {"state": "OFF"},
-            )
-            for device in state.devices
-            if device not in state.disabled
-        ]
+        # A part goes through its group (the scene group with one part) when no lamp of it is
+        # disabled or has its own parameters and the part is dark or every lamp of it is lit;
+        # otherwise lamp by lamp, so masked lamps never flash on through a group ON, disabled
+        # lamps get nothing and each lamp gets its own parameters. An off scene is one OFF to the
+        # scene group, unless a lamp is disabled. Lamps use their config names as Zigbee2MQTT
+        # friendly names.
+        if not state.power:
+            if not state.disabled:
+                return [(self.topic, {"state": "OFF"})]
+            return [
+                (zigbee_command_topic(device), {"state": "OFF"})
+                for device in state.devices
+                if device not in state.disabled
+            ]
+        out: list[tuple[str, dict[str, Any]]] = []
+        for topic, lamps, index in self.units(state):
+            if not self._unit_per_lamp(state, lamps, index):
+                out.append((topic, self.payload(state, part=index)))
+                continue
+            out += [
+                (
+                    zigbee_command_topic(device),
+                    self.payload(state, device) if device in state.active else {"state": "OFF"},
+                )
+                for device in lamps
+                if device not in state.disabled
+            ]
+        return out
 
     def commands(
         self,
@@ -239,32 +320,59 @@ class ZigbeeGroupAdapter:
         transition: float = 0.0,
     ) -> list[tuple[str, dict[str, Any]]]:
         """Return the changed parts of the group or per-lamp commands and record them."""
+        groups = self.group_members()
+        part_groups = {
+            zigbee_command_topic(device): topic
+            for topic, members in groups.items()
+            if members is not None
+            for device in members
+        }
         out = []
         for topic, payload in self.messages(state):
             changes = zigbee_changes(sent.get(topic), payload, transition)
+            if groups.get(topic) is not None and changes == [payload] and payload["state"] == "ON":
+                changes = raw_on(payload, transition)
             out += [(topic, change) for change in changes]
-            if topic == self.topic:
-                # A group command reaches every member.
-                for device in state.devices:
+            if topic in groups:
+                # A group command reaches every member, and the scene group every part group.
+                members = groups[topic]
+                for device in state.devices if members is None else members:
                     sent[zigbee_command_topic(device)] = payload
+                if members is None:
+                    for part_topic in groups:
+                        sent[part_topic] = payload
+                else:
+                    sent.pop(self.topic, None)
             else:
-                # The members now differ, so the group's last command no longer describes them.
+                # The members now differ, so the groups' last commands no longer describe them.
                 sent.pop(self.topic, None)
+                if topic in part_groups:
+                    sent.pop(part_groups[topic], None)
             sent[topic] = payload
         return out
 
     def broadcasts(self, commands: list[tuple[str, dict[str, Any]]]) -> int:
         """Return the broadcasts of the group commands; lamp commands are unicast."""
-        return sum(zigbee_broadcasts(payload) for topic, payload in commands if topic == self.topic)
+        groups = self.group_members()
+        return sum(zigbee_broadcasts(payload) for topic, payload in commands if topic in groups)
 
     def lit_topics(self, state: ZoneState) -> list[str]:
         """Return the topics that the scene's current commands switch on."""
         return [topic for topic, payload in self.messages(state) if payload["state"] == "ON"]
 
     def retarget(self, state: ZoneState, levels: RawLevels) -> None:
-        """Carry a pending group level to the still-lit lamps when control becomes individual."""
+        """Carry a pending group level to its still-lit lamps when control becomes individual."""
         if levels:
-            levels.retarget(self.topic, self.lit_topics(state))
+            levels.retarget(
+                {
+                    topic: [
+                        zigbee_command_topic(device)
+                        for device in (state.devices if members is None else members)
+                    ]
+                    for topic, members in self.group_members().items()
+                },
+                self.lit_topics(state),
+            )
 
     def settle(self, state: ZoneState, levels: RawLevels) -> list[tuple[str, dict[str, Any]]]:
         """Correct the cached brightness for topics whose raw level still matches the scene.
@@ -284,7 +392,7 @@ class ZigbeeGroupAdapter:
 
 @dataclass(frozen=True)
 class StripAdapter:
-    """Publish one MQTT command for all strips in a scene."""
+    """Publish one MQTT command for all strips in a scene, with each strip's part values."""
 
     prefix: str
     effects = True
@@ -302,19 +410,21 @@ class StripAdapter:
         return command_topic(self.prefix)
 
     @property
+    def part_state_topics(self) -> tuple[str, ...]:
+        """None: a strip scene reports on one topic."""
+        return ()
+
+    @property
     def state_topic(self) -> str:
         """Topic where the transport reports the scene's state."""
         return strip_state_topic(self.prefix)
 
     def payload(self, state: ZoneState) -> dict[str, Any]:
-        """Return the strip command (see `StripCommand`)."""
+        """Return the strip command (see `StripCommand`): power and each strip's part values."""
+        parts = [asdict(part) for part in state.parts]
         return {
             "power": state.power,
-            "hue": state.hue,
-            "saturation": state.saturation,
-            "brightness": state.brightness,
-            "effect": state.effect,
-            "velocity": state.velocity,
+            "strips": {device: parts[state.part_of(device)] for device in state.devices},
         }
 
     def messages(self, state: ZoneState) -> list[tuple[str, dict[str, Any]]]:
@@ -341,7 +451,12 @@ class StripAdapter:
 
 def adapter_for(scene: Scene) -> LightAdapter:
     """Return the transport adapter of a scene's kind."""
-    return ZigbeeGroupAdapter(scene.topic) if scene.kind == "zigbee" else StripAdapter(scene.topic)
+    if scene.kind == "zigbee":
+        return ZigbeeGroupAdapter(
+            scene.topic,
+            tuple((name, lamps) for name, lamps in scene.part_groups),
+        )
+    return StripAdapter(scene.topic)
 
 
 def build_adapters(setup: Setup) -> dict[str, LightAdapter]:

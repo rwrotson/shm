@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Library, SceneState, StateMessage } from '../../../src/core/types.ts';
-import { sceneState, setupConfig, stateMessage } from '../../support/state.ts';
+import { part1, sceneState, setupConfig, stateMessage } from '../../support/state.ts';
 
 const scene = (brightness: number): SceneState => sceneState({ brightness });
 
@@ -44,10 +44,10 @@ describe('snapshot reconciliation', () => {
     applyState(versioned(20, 2));
     expect(store.states).toBeNull();
     configReply.resolve(json(config));
-    await vi.waitFor(() => expect(store.states?.a.brightness).toBe(20));
+    await vi.waitFor(() => expect(store.states?.a.parts[0]!.brightness).toBe(20));
     getReply.resolve(json(versioned(10, 1)));
     await startup;
-    expect(store.states?.a.brightness).toBe(20);
+    expect(store.states?.a.parts[0]!.brightness).toBe(20);
   });
 
   it('prefers the active socket, switches after reconnect, and discards the retired instance', async () => {
@@ -60,17 +60,17 @@ describe('snapshot reconciliation', () => {
       .mockResolvedValueOnce(json(versioned(40, 0, 'next')));
     vi.stubGlobal('fetch', fetch);
     await load();
-    expect(store.states?.a.brightness).toBe(20);
+    expect(store.states?.a.parts[0]!.brightness).toBe(20);
     const old = load();
     socketClosed();
     applyState(versioned(40, 0, 'next'));
     reply.resolve(json(versioned(25, 10)));
     await old;
-    expect(store.states?.a.brightness).toBe(40);
+    expect(store.states?.a.parts[0]!.brightness).toBe(40);
     socketClosed();
     fetch.mockResolvedValueOnce(json(versioned(50, 0, 'third')));
     await load();
-    expect(store.states?.a.brightness).toBe(50);
+    expect(store.states?.a.parts[0]!.brightness).toBe(50);
   });
 
   it('drops an older GET snapshot and a GET overtaken by the socket', async () => {
@@ -93,12 +93,12 @@ describe('snapshot reconciliation', () => {
     await secondRead;
     old.resolve(json(versioned(10, 1)));
     await firstRead;
-    expect(store.states?.a.brightness).toBe(20);
+    expect(store.states?.a.parts[0]!.brightness).toBe(20);
     const thirdRead = load();
     applyState(versioned(40, 4));
     third.resolve(json(versioned(30, 3)));
     await thirdRead;
-    expect(store.states?.a.brightness).toBe(40);
+    expect(store.states?.a.parts[0]!.brightness).toBe(40);
   });
 
   it('takes the last received fader value one second after release with no new frame', async () => {
@@ -106,15 +106,15 @@ describe('snapshot reconciliation', () => {
     vi.useFakeTimers();
     applySetupConfig(config);
     applyState(versioned(10, 1));
-    heldFields.add('a:brightness');
+    heldFields.add('a:parts.1.brightness');
     applyState(versioned(20, 2));
-    expect(store.states?.a.brightness).toBe(10);
-    expect(store.serverStates?.a.brightness).toBe(20);
+    expect(store.states?.a.parts[0]!.brightness).toBe(10);
+    expect(store.serverStates?.a.parts[0]!.brightness).toBe(20);
     releaseFaders();
     await vi.advanceTimersByTimeAsync(999);
-    expect(store.states?.a.brightness).toBe(10);
+    expect(store.states?.a.parts[0]!.brightness).toBe(10);
     await vi.advanceTimersByTimeAsync(1);
-    expect(store.states?.a.brightness).toBe(20);
+    expect(store.states?.a.parts[0]!.brightness).toBe(20);
   });
 
   it('keeps the newer edit when an old PATCH fails and waits for the acknowledged revision', async () => {
@@ -123,12 +123,12 @@ describe('snapshot reconciliation', () => {
     vi.useFakeTimers();
     applySetupConfig(config);
     applyState(versioned(10, 1));
-    changeScene('a', { brightness: 20 });
+    changeScene('a', { 'parts.1.brightness': 20 });
     const first = localEdits.get('a')!;
-    changeScene('a', { brightness: 30 });
+    changeScene('a', { 'parts.1.brightness': 30 });
     const second = localEdits.get('a')!;
     finishEdits('a', first);
-    expect(store.states?.a.brightness).toBe(30);
+    expect(store.states?.a.parts[0]!.brightness).toBe(30);
     finishEdits('a', second, { instance: 'first', revision: 3 });
     applyState(versioned(15, 2));
     const confirmed = versioned(35, 3);
@@ -136,10 +136,10 @@ describe('snapshot reconciliation', () => {
     const fetch = vi.fn().mockResolvedValueOnce(json(confirmed));
     vi.stubGlobal('fetch', fetch);
     await vi.advanceTimersByTimeAsync(999);
-    expect(store.states?.a.brightness).toBe(30);
+    expect(store.states?.a.parts[0]!.brightness).toBe(30);
     await vi.advanceTimersByTimeAsync(1);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(store.states?.a.brightness).toBe(35);
+    expect(store.states?.a.parts[0]!.brightness).toBe(35);
   });
 
   it('drops old acknowledgements when a new instance sends a full snapshot', async () => {
@@ -148,12 +148,12 @@ describe('snapshot reconciliation', () => {
     vi.useFakeTimers();
     applySetupConfig(config);
     applyState(versioned(10, 1));
-    changeScene('a', { brightness: 30 });
+    changeScene('a', { 'parts.1.brightness': 30 });
     finishEdits('a', localEdits.get('a')!, { instance: 'first', revision: 3 });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(config)));
     applyState(versioned(50, 0, 'next'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(store.states?.a.brightness).toBe(50);
+    expect(store.states?.a.parts[0]!.brightness).toBe(50);
     expect(store.setup).toBe(config);
   });
 
@@ -174,10 +174,10 @@ describe('snapshot reconciliation', () => {
     applyState(versioned(10, 1));
     applyState(versioned(20, 1, 'second'));
     applyState(versioned(30, 1, 'third'));
-    expect(store.states?.a.brightness).toBe(10);
+    expect(store.states?.a.parts[0]!.brightness).toBe(10);
     current.resolve(json(renamed));
     await vi.advanceTimersByTimeAsync(0);
-    expect(store.states?.a.brightness).toBe(30);
+    expect(store.states?.a.parts[0]!.brightness).toBe(30);
     old.resolve(json(config));
     await vi.advanceTimersByTimeAsync(0);
     expect(store.setup).toEqual(renamed);
@@ -200,10 +200,10 @@ describe('snapshot reconciliation', () => {
     applyState(versioned(10, 1));
     applyState(versioned(20, 1, 'next'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(store.states?.a.brightness).toBe(10);
+    expect(store.states?.a.parts[0]!.brightness).toBe(10);
     expect(store.mutationTarget).toBeNull();
     await vi.advanceTimersByTimeAsync(1500);
-    expect(store.states?.a.brightness).toBe(30);
+    expect(store.states?.a.parts[0]!.brightness).toBe(30);
     expect(store.setup).toBe(config);
     expect(store.mutationTarget?.instance).toBe('next');
   });
@@ -218,7 +218,7 @@ describe('library reconciliation', () => {
         slots: 8,
         max_schedule: 6,
         name_length: 12,
-        presets: { a: { '1': { name: 'NIGHT', state: scene(30) } } },
+        presets: { a: { '1': { name: 'NIGHT', state: { power: true, ...part1(scene(30)) } } } },
         schedule: {},
       },
     },

@@ -21,9 +21,16 @@ it('lists active, enabled lamps by their position in the scene', () => {
 });
 
 it("takes a lamp's own values where set and the scene's otherwise", () => {
-  const state = { hue: 30, saturation: 100, brightness: 60, lamps: { b: { hue: 200 } } };
+  const state = {
+    parts: [
+      { hue: 30, saturation: 100, brightness: 60 },
+      { hue: 5, saturation: 6, brightness: 7 },
+    ],
+    lamps: { b: { hue: 200 } },
+  };
   expect(lampValues(state, 'b')).toEqual({ hue: 200, saturation: 100, brightness: 60 });
   expect(lampValues(state, 'a')).toEqual({ hue: 30, saturation: 100, brightness: 60 });
+  expect(lampValues(state, 'b', 2)).toEqual({ hue: 200, saturation: 6, brightness: 7 });
   expect(hasOwnValues(state.lamps, 'b')).toBe(true);
   expect(hasOwnValues({ a: {} }, 'a')).toBe(false);
   expect(hasOwnValues(state.lamps, 'a')).toBe(false);

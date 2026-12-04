@@ -8,7 +8,7 @@ import pytest
 
 from shm.core.config import ConfigError
 from shm.core.errors import InvalidInputError, LibraryWriteError, NotFoundError
-from shm.devices.zones import apply_patch, initial_zones
+from shm.devices.zones import initial_zones
 from shm.services.library import MAX_SCHEDULE, Library, due_entries
 from shm.services.library_models import (
     PRESET_SLOTS,
@@ -16,13 +16,14 @@ from shm.services.library_models import (
     normalize_entry,
     normalize_name,
 )
+from tests.support.parts import apply_part1
 from tests.support.setup import SETUP
 
 
 def test_presets_snapshot_scene_fields_by_kind(tmp_path: Path) -> None:
     library = Library.open(SETUP, tmp_path)
     zones = initial_zones(SETUP)
-    apply_patch(zones["strip_a"], {"power": True, "hue": 200.5, "effect": "pulse", "velocity": 70})
+    apply_part1(zones["strip_a"], {"power": True, "hue": 200.5, "effect": "pulse", "velocity": 70})
     strip = library.store("strip_a", 1, zones["strip_a"].json(), " evening  glow ")
     assert strip == {
         "name": "EVENING GLOW",
@@ -35,7 +36,7 @@ def test_presets_snapshot_scene_fields_by_kind(tmp_path: Path) -> None:
             "velocity": 70,
         },
     }
-    apply_patch(zones["zigbee_a"], {"active": ["zigbee_a_2"]})
+    apply_part1(zones["zigbee_a"], {"active": ["zigbee_a_2"]})
     lamps = library.store("zigbee_a", PRESET_SLOTS, zones["zigbee_a"].json())
     assert lamps["name"] is None
     assert set(lamps["state"]) == {"power", "hue", "saturation", "brightness", "active", "lamps"}

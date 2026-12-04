@@ -17,7 +17,7 @@ from tests.support.setup import FIXTURE
 def test_due_entries_load_presets_or_switch_off(runtime: Runtime, time: str) -> None:
     controller = runtime.controller
     library = runtime.library
-    controller.zones["strip_a"].hue = 123
+    controller.zones["strip_a"].parts[0].hue = 123
     library.store("strip_a", 1, {**controller.zones["strip_a"].json(), "power": True})
     library.load(
         {
@@ -35,7 +35,11 @@ def test_due_entries_load_presets_or_switch_off(runtime: Runtime, time: str) -> 
 
     asyncio.run(runtime.scheduler.run_due(datetime(2026, 10, 5, 7, 30)))
     zones = controller.zones
-    assert (zones["strip_a"].power, zones["strip_a"].hue, zones["strip_a"].preset) == (True, 123, 1)
+    assert (zones["strip_a"].power, zones["strip_a"].parts[0].hue, zones["strip_a"].preset) == (
+        True,
+        123,
+        1,
+    )
     assert zones["strip_b"].power is False
     assert zones["zigbee_a"].error == "TIME 07:30: Empty slot"
 

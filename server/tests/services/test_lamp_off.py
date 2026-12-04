@@ -6,12 +6,12 @@ import paho.mqtt.client as mqtt
 import pytest
 
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
-from shm.devices.zones import ZonePatch
 from shm.main import create_app
 from shm.runtime import Runtime
 from shm.services.controller import Controller
 from shm.services.mqtt import lamp_off
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, open_library, run_live
+from tests.support.parts import zone_patch
 from tests.support.setup import BRIDGE_DEVICE_LIST
 
 
@@ -19,12 +19,12 @@ def test_disabled_lamp_is_switched_off_once(live: tuple[Controller, FakeMqtt]) -
     controller, client = live
 
     async def scenario() -> None:
-        await controller.patch("zigbee_b", ZonePatch(power=True))
+        await controller.patch("zigbee_b", zone_patch(power=True))
         await idle(controller)
-        await controller.patch("zigbee_b", ZonePatch(disabled=["zigbee_b_2"]))
+        await controller.patch("zigbee_b", zone_patch(disabled=["zigbee_b_2"]))
         await idle(controller)
         assert controller.zone("zigbee_b").online
-        await controller.patch("zigbee_b", ZonePatch(hue=5))
+        await controller.patch("zigbee_b", zone_patch(hue=5))
         await idle(controller)
 
     run_live(live, scenario)
@@ -50,13 +50,13 @@ def test_conf_off_retries_and_can_be_cancelled(
 
     async def scenario() -> None:
         client.rc = mqtt.MQTT_ERR_NO_CONN
-        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        await controller.patch(zone.id, zone_patch(disabled=[lamp]))
         assert controller.library.disabled[zone.id] == [lamp]
         assert lamp not in zone.active
         controller.handle_report("zigbee2mqtt/zigbee_b", {"state": "OFF"})
         assert zone.error
         assert lamp in zone.error
-        await controller.patch(zone.id, ZonePatch(hue=60))
+        await controller.patch(zone.id, zone_patch(hue=60))
         assert zone.error
         assert lamp in zone.error
         await idle(controller)
@@ -64,16 +64,16 @@ def test_conf_off_retries_and_can_be_cancelled(
         await asyncio.sleep(0.06)
         assert client.published.count(off) == 2
         assert zone.error == mqtt.error_string(mqtt.MQTT_ERR_NO_CONN)
-        await controller.patch(zone.id, ZonePatch(hue=60))
+        await controller.patch(zone.id, zone_patch(hue=60))
         await idle(controller)
         assert zone.error is None
 
-        await controller.patch(zone.id, ZonePatch(disabled=[], active=[lamp]))
+        await controller.patch(zone.id, zone_patch(disabled=[], active=[lamp]))
         await idle(controller)
         client.rc = mqtt.MQTT_ERR_NO_CONN
-        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        await controller.patch(zone.id, zone_patch(disabled=[lamp]))
         client.rc = mqtt.MQTT_ERR_SUCCESS
-        await controller.patch(zone.id, ZonePatch(disabled=[], active=[lamp]))
+        await controller.patch(zone.id, zone_patch(disabled=[], active=[lamp]))
         await idle(controller)
         await asyncio.sleep(0.06)
         assert client.published.count(off) == 3
@@ -95,14 +95,14 @@ def test_disabling_mid_drag_excludes_group_and_lamp_from_settle(
     lamp_topic = f"zigbee2mqtt/{lamp}/set"
 
     async def scenario() -> None:
-        await controller.patch("zigbee_a", ZonePatch(power=True))
+        await controller.patch("zigbee_a", zone_patch(power=True))
         await idle(controller)
-        await controller.patch("zigbee_a", ZonePatch(brightness=20))
+        await controller.patch("zigbee_a", zone_patch(brightness=20))
         while len(client.published) < 2:  # noqa: ASYNC110 - polling the fake transport
             await asyncio.sleep(0.005)
-        await controller.patch("zigbee_a", ZonePatch(disabled=[lamp]))
+        await controller.patch("zigbee_a", zone_patch(disabled=[lamp]))
         if new_brightness is not None:
-            await controller.patch("zigbee_a", ZonePatch(brightness=new_brightness))
+            await controller.patch("zigbee_a", zone_patch(brightness=new_brightness))
         await idle(controller)
 
     run_live(live, scenario)
@@ -127,7 +127,7 @@ def test_reconnect_retries_pending_off_when_bridge_reports_online(
 
     async def scenario() -> None:
         client.rc = mqtt.MQTT_ERR_NO_CONN
-        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        await controller.patch(zone.id, zone_patch(disabled=[lamp]))
         await idle(controller)
         assert client.published.count(off) == 1
         assert zone.error
@@ -151,7 +151,7 @@ def test_reconnect_retries_pending_off_when_bridge_reports_online(
         client.report(BRIDGE_GROUPS, bridge_group_list(controller))
         client.report(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
         await asyncio.sleep(0)
-        await controller.patch(zone.id, ZonePatch(power=True))
+        await controller.patch(zone.id, zone_patch(power=True))
         await idle(controller)
         assert zone.error is None
 
@@ -174,12 +174,12 @@ def test_pending_off_after_api_restart(
     async def disable() -> None:
         controller.handle_report(BRIDGE_GROUPS, [])
         client.rc = mqtt.MQTT_ERR_NO_CONN
-        await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+        await controller.patch(zone.id, zone_patch(disabled=[lamp]))
         assert client.published == [off]
         assert zone.errors.conf_off == f"CONF OFF {lamp}: {mqtt.error_string(client.rc)}"
         assert open_library(runtime).pending_off == {zone.id: [lamp]}
         if cancel:
-            await controller.patch(zone.id, ZonePatch(disabled=[]))
+            await controller.patch(zone.id, zone_patch(disabled=[]))
             assert zone.errors.conf_off is None
             assert client.published == [off]
 
@@ -233,7 +233,7 @@ def test_conf_retries_failed_off_cleanup_without_resending(
             wraps=os.replace,
             side_effect=[DEFAULT, OSError("disk unavailable")],
         ):
-            await controller.patch(zone.id, ZonePatch(disabled=[lamp]))
+            await controller.patch(zone.id, zone_patch(disabled=[lamp]))
         assert client.published == [off]
         assert zone.errors.conf_off == f"CONF OFF {lamp}: Could not save the scene library"
         assert open_library(runtime).pending_off == {zone.id: [lamp]}

@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 
@@ -23,16 +23,23 @@ class RawLevels:
             elif "brightness" in payload or payload.get("state") == "OFF":
                 self._levels.pop(topic, None)
 
-    def retarget(self, group_topic: str, lit_topics: list[str]) -> None:
-        """Carry a pending group level to the still-lit lamps when control becomes individual."""
+    def retarget(self, groups: Mapping[str, Iterable[str]], lit_topics: list[str]) -> None:
+        """Carry a pending group level to its still-lit members when control becomes individual.
+
+        `groups` maps each group topic to its members' topics.
+        """
         if not self._levels:
             return
-        if group_topic not in lit_topics:
+        lit = set(lit_topics)
+        for group_topic, members in groups.items():
+            if group_topic in lit:
+                continue
             group_level = self._levels.pop(group_topic, None)
             if group_level is not None:
-                for topic in lit_topics:
-                    self._levels.setdefault(topic, group_level)
-        for topic in self._levels.keys() - set(lit_topics):
+                for topic in members:
+                    if topic in lit:
+                        self._levels.setdefault(topic, group_level)
+        for topic in self._levels.keys() - lit:
             del self._levels[topic]
 
     def corrections(self, desired: Mapping[str, int]) -> list[tuple[str, dict[str, Any]]]:

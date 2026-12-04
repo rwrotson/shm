@@ -1,7 +1,7 @@
 // PSU: the estimated current of the [psu] strip scenes on a 0–meter_max scale, with ticks at the strips'
 // current limits and the supply rating (placed by the scale observer). Hidden without a [psu].
 import { markup } from '../ui/html.ts';
-import { stripCurrentMa } from '../core/current.ts';
+import { sceneCurrentMa } from '../core/current.ts';
 import type { Effect, PsuConfig, SceneId, StripSceneConfig } from '../core/types.ts';
 import { observeScale, relayoutScale } from '../ui/scale-observer.ts';
 import { on } from '../state/events.ts';
@@ -70,15 +70,15 @@ function updatePsu(psu: HTMLElement): void {
   setTimer(
     psu,
     config.scenes.some((id) => {
-      const { power, effect } = states[id];
-      return power && effect !== null && ANIMATED_EFFECTS.has(effect);
+      const { power, parts } = states[id];
+      return power && parts.some(({ effect }) => !!effect && ANIMATED_EFFECTS.has(effect));
     }),
   );
   const seconds = performance.now() / 1000;
   // Each fed strip scene, capped by its configured current limit.
   const parts = config.scenes.map((id) => {
     const scene = fedScene(id);
-    const ma = stripCurrentMa(states[id], scene.leds, seconds);
+    const ma = sceneCurrentMa(states[id], scene, seconds);
     return { id, ma: scene.current_limit_ma ? Math.min(ma, scene.current_limit_ma) : ma };
   });
   const total = parts.reduce((sum, part) => sum + part.ma, 0);

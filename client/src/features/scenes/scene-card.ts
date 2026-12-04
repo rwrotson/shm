@@ -6,6 +6,7 @@ import { isWhite, sceneHex } from '../../core/color.ts';
 import { effectRate } from '../../core/current.ts';
 import { effectGlyphs, effectOptions } from '../../core/effects.ts';
 import { hasOwnValues, lampValues } from '../../core/lamps.ts';
+import { partValues } from '../../core/parts.ts';
 import type { Effect, ParameterField, SceneId, SceneState } from '../../core/types.ts';
 import { pixelText } from '../../ui/pixel-label.ts';
 import { stopResizeWithin } from '../../ui/resize.ts';
@@ -128,7 +129,8 @@ class SceneCardView {
     const zigbee = !isDynamic(this.id);
     // In LAMP mode the square shows the edited lamp's colour.
     const lamp = zigbee ? editedLamp(state, card) : null;
-    const { hue, saturation } = lamp ? lampValues(state, lamp) : state;
+    const part = partValues(state);
+    const { hue, saturation } = lamp ? lampValues(state, lamp) : part;
     const color = sceneHex(zigbee, hue, saturation);
     element.classList.toggle('is-lamp-mode', lamp !== null);
     if (this.#lampMode && this.#lampTarget) {
@@ -143,11 +145,11 @@ class SceneCardView {
     element.classList.toggle('is-white', isWhite(zigbee, saturation));
     element.style.setProperty('--scene-color', color);
     this.#hex.textContent = color.toUpperCase();
-    const activeEffect = isDynamic(this.id) && state.power ? state.effect : null;
+    const activeEffect = isDynamic(this.id) && state.power ? part.effect : null;
     this.#orb.classList.toggle('is-animated', activeEffect !== null);
     this.#orb.style.setProperty(
       '--flicker-duration',
-      `${(1 / effectRate(state.velocity)).toFixed(3)}s`,
+      `${(1 / effectRate(part.velocity)).toFixed(3)}s`,
     );
     if (activeEffect !== this.#glyph) {
       this.#glyph = activeEffect;

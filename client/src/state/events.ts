@@ -1,6 +1,6 @@
 // Panel events: the state layer announces changes, the features draw them. Listeners run in the order
 // they were added, synchronously.
-import type { SceneEdits, SceneId, ScenePatch, SetupConfig } from '../core/types.ts';
+import type { SceneChange, SceneEdits, SceneId, SetupConfig } from '../core/types.ts';
 
 export type MutationTarget = { readonly instance: string | null };
 
@@ -23,7 +23,8 @@ export type PanelEvents = {
     id: SceneId | null;
     verb: string;
     body: string | null;
-    patch: ScenePatch | null;
+    // The local change by edit key (`parts.<n>.<field>` for part values).
+    patch: SceneChange | null;
     elapsed: number;
     error: string | null;
   };

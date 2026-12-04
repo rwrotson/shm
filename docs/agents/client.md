@@ -9,7 +9,7 @@ The panel uses TypeScript, CSS, Vite and pnpm. Low latency is the priority. Use 
 
 Imports go down through `main → input → features → net → state → ui → core`. ESLint checks layer boundaries and cycles.
 
-- `core/` holds data shapes and calculations without DOM access. The strip current estimate in `current.ts` follows the Python implementation in [strip.py](../../server/src/shm/devices/strip.py). MASK and LOG share lamp-number helpers in `lamps.ts`.
+- `core/` holds data shapes and calculations without DOM access. The strip current estimate in `current.ts` follows the Python implementation in [strip.py](../../server/src/shm/devices/strip.py): `stripCurrentMa` per strip with its part's values (`render_strip`), `sceneCurrentMa` sums a scene's strips. MASK and LOG share lamp-number helpers in `lamps.ts`.
 - `ui/` holds reusable UI primitives. Use the existing `markup` template for escaped attributes and `text()` or `pixelText` for text content derived from data. Share the `ResizeObserver` in `resize.ts` for whole-pixel layout.
 - Use `showMarkup` for tab screen replacements. It unregisters resize observations on the old children before replacing them and restores focus by control key when possible.
 - `state/` holds server and card state. Use `changeScene` for local edits sent to the server and `touchScene` for UI-only changes. Events are synchronous and listeners run in registration order.
@@ -31,6 +31,7 @@ Imports go down through `main → input → features → net → state → ui �
 ## API and synchronization
 
 - Use scene names in client code (`SceneId`, `SceneState`, `.scene-card`, `data-scene`). The API keeps its `zones` field and `/api/zones/` paths. A fader zone is a segment of a control.
+- Scene parameters live in `state.parts` (one per subscene, `core/parts.ts`). Local edits, held faders and the PATCH queue use edit keys: `power`, `active`, `disabled`, `lamps` and `parts.<n>.<field>` (n from 1), so each part's fields merge and reconcile on their own; `toPatch` turns them into the server's sparse `parts` map. Until the CTRL columns exist the faders, colour square and LOG edit and show part 1 (`partValues`), and `lampValues(state, device, part)` defaults to part 1.
 - Preserve the PATCH queue behavior in `net/patch-queue.ts`. The first edit goes out immediately. Adjacent ordinary edits merge. PATCH requests go out at most once every 40 ms with one request in flight per scene. [Backend](server.md#sending-to-devices) covers device pacing.
 - Each CONF edit sends its own disabled-only PATCH in the same scene queue and splits the surrounding batches. An incomplete Zigbee group can accept CONF even when earlier ordinary edits fail.
 - SAVE, LOAD and preset DEL share the scene's queue with PATCH. They wait for earlier commands to finish and start a new batch for later edits. Other scenes keep sending independently.

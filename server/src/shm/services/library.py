@@ -176,9 +176,14 @@ class Library:
         state: dict[str, Any],
         name: object = None,
     ) -> dict[str, Any]:
-        """Snapshot the scene's parameters into a slot."""
+        """Snapshot the scene's parameters into a slot.
+
+        Until presets store values per device, a preset keeps part 1's values as the scene's.
+        """
         check_slot(slot)
         fields = STRIP_FIELDS if self.setup.scene(zone_id).kind == "strip" else ZIGBEE_FIELDS
+        if state.get("parts"):
+            state = {**state["parts"][0], **state}
         preset = Preset(normalize_name(name), {key: state[key] for key in fields})
         slots = {**self.presets.get(zone_id, {}), slot: preset}
         self._save_presets(zone_id, slots)

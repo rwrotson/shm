@@ -68,6 +68,9 @@ def plan_send(  # noqa: PLR0913 - the inputs of one decision
     earliest = max(now, last_sent + interval)
     if cost == 0:
         return Plan(earliest - now)
+    # A change larger than the spare window could never be paced: it waits for an empty window
+    # at most. Adapters keep their batches within it (see `ZigbeeGroupAdapter`).
+    cost = min(cost, window.limit - RESERVE)
     free = window.free(now)
     spare = free - RESERVE
     oldest = window.next_expiry(now)

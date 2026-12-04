@@ -4,8 +4,9 @@ Runs where the API and MQTT are reachable, e.g. inside the API container:
 
     docker compose exec -T api python - --scene main < server/scripts/measure_drag.py
 
-It sends a series of brightness PATCH requests, records commands for the scene's MQTT group and
-its active lamps, then reads each active lamp back and prints a JSON summary.
+It sends a series of brightness PATCH requests to one part (--part, default 1) of the scene, records
+commands for the scene's MQTT group, the part's group and the part's active lamps, then reads each
+of those lamps back and prints a JSON summary.
 Use --group if the Zigbee2MQTT group name differs from the scene ID.
 Count `Failed to send ... BUSY` in the Zigbee2MQTT log over the same window separately.
 """
@@ -57,6 +58,7 @@ def main() -> None:  # noqa: C901, PLR0915 - a linear measurement script
     parser.add_argument("--scene", default="main")
     parser.add_argument("--group", help="Zigbee2MQTT group name (defaults to the scene ID)")
     parser.add_argument("--field", default="brightness", choices=["brightness"])
+    parser.add_argument("--part", type=int, default=1, help="subscene number (from 1)")
     parser.add_argument("--start", type=float, default=20)
     parser.add_argument("--end", type=float, default=80)
     parser.add_argument("--steps", type=int, default=30)
@@ -68,14 +70,22 @@ def main() -> None:  # noqa: C901, PLR0915 - a linear measurement script
     time.sleep(args.pause)
     with urllib.request.urlopen(f"{args.api}/api/state", timeout=5) as response:  # noqa: S310
         scene = json.load(response)["zones"][args.scene]
-    lamps: list[str] = scene["active"]
+    with urllib.request.urlopen(f"{args.api}/api/config", timeout=5) as response:  # noqa: S310
+        config = next(s for s in json.load(response)["scenes"] if s["id"] == args.scene)
+    subscenes: list[list[str]] = config["subscenes"]
+    if not 1 <= args.part <= len(subscenes):
+        parser.exit(1, f"Scene {args.scene} has no part {args.part}.\n")
+    lamps: list[str] = [lamp for lamp in scene["active"] if lamp in subscenes[args.part - 1]]
     if not scene["power"]:
         parser.exit(1, f"Scene {args.scene} is off.\n")
     if not lamps:
-        parser.exit(1, f"Scene {args.scene} has no active lamps.\n")
+        parser.exit(1, f"Scene {args.scene} has no active lamps in part {args.part}.\n")
     group = args.group or args.scene
+    groups = {group, f"{group}_part{args.part}"} if len(subscenes) > 1 else {group}
     report_topics = {f"zigbee2mqtt/{lamp}" for lamp in lamps}
-    command_topics = {f"{topic}/set" for topic in report_topics} | {f"zigbee2mqtt/{group}/set"}
+    command_topics = {f"{topic}/set" for topic in report_topics} | {
+        f"zigbee2mqtt/{name}/set" for name in groups
+    }
     events: list[tuple[float, str, dict[str, Any]]] = []
     lock = threading.Lock()
 
@@ -102,7 +112,7 @@ def main() -> None:  # noqa: C901, PLR0915 - a linear measurement script
     rtts = []
     started = time.monotonic()
     for i, value in enumerate(values):
-        rtts.append(patch(args.api, args.scene, {args.field: value}))
+        rtts.append(patch(args.api, args.scene, {"parts": {str(args.part): {args.field: value}}}))
         delay = started + (i + 1) * args.duration / args.steps - time.monotonic()
         if delay > 0:
             time.sleep(delay)
@@ -176,6 +186,7 @@ def main() -> None:  # noqa: C901, PLR0915 - a linear measurement script
         json.dumps(
             {
                 "field": args.field,
+                "part": args.part,
                 "patches": len(values),
                 "patch_rtt_ms_max": round(max(rtts) * 1000, 1),
                 "mqtt_commands": len(commands),

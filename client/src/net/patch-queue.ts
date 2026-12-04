@@ -1,7 +1,8 @@
 // Sends the scene changes made here (the `patch` event): the first change of a scene at once, then
 // merged and sent at most every 40 ms, one request in flight per scene (`throttle.ts`); the server
 // paces the devices. A failed command is logged, shown and undone by reloading the state.
-import type { SceneEdits, SceneId, ScenePatch } from '../core/types.ts';
+import { toPatch } from '../core/parts.ts';
+import type { SceneChange, SceneEdits, SceneId } from '../core/types.ts';
 import { notify } from '../ui/toast.ts';
 import { emit, on, type MutationTarget } from '../state/events.ts';
 import { store } from '../state/store.ts';
@@ -16,13 +17,13 @@ type Batch = { target: MutationTarget; edits: SceneEdits };
 async function send(id: SceneId, { target, edits }: Batch): Promise<void> {
   if (store.mutationTarget !== target) return;
   // A later edit may already be visible locally. Send each batch in its original queue order.
-  const patch: ScenePatch = Object.fromEntries(
-    Object.entries(edits).map(([field, edit]) => [field, edit.value]),
-  );
+  const patch = Object.fromEntries(
+    Object.entries(edits).flatMap(([field, edit]) => (edit ? [[field, edit.value]] : [])),
+  ) as SceneChange;
   if (!Object.keys(patch).length) return;
   const started = performance.now();
   try {
-    const reply = await patchScene(id, patch, target.instance);
+    const reply = await patchScene(id, toPatch(patch), target.instance);
     if (store.mutationTarget !== target) return;
     finishEdits(id, edits, { ...reply, instance: reply.instance ?? target.instance });
     emit('sent', {

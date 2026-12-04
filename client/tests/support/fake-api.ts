@@ -49,6 +49,19 @@ const PRESET_FIELDS: Record<Scene['kind'], string[]> = {
   strip: ['power', 'hue', 'saturation', 'brightness', 'effect', 'velocity'],
   zigbee: ['power', 'hue', 'saturation', 'brightness', 'active'],
 };
+const PART_FIELDS = new Set(['hue', 'saturation', 'brightness', 'effect', 'velocity']);
+type Parts = Record<string, unknown>[];
+
+// Applies a PATCH like the server: `parts` ({"<n>": fields}) merge field by field.
+function applyPatch(scene: Scene, patch: Record<string, unknown>): void {
+  const { parts, ...rest } = patch;
+  Object.assign(scene, rest);
+  const current = scene.parts as Parts;
+  for (const [number, values] of Object.entries((parts ?? {}) as Record<string, object>)) {
+    const index = Number(number) - 1;
+    current[index] = { ...current[index], ...values };
+  }
+}
 
 // The library endpoints, simplified: presets and schedule entries.
 function library(
@@ -65,7 +78,13 @@ function library(
   if (slot?.[1] && method === 'PUT') {
     const preset = {
       name: typeof body?.name === 'string' && body.name ? body.name.toUpperCase() : null,
-      state: Object.fromEntries(PRESET_FIELDS[scene.kind].map((key) => [key, scene[key]])),
+      // Like the server until presets store values per device: part 1 as the scene's values.
+      state: Object.fromEntries(
+        PRESET_FIELDS[scene.kind].map((key) => [
+          key,
+          PART_FIELDS.has(key) ? (scene.parts as Parts)[0]?.[key] : scene[key],
+        ]),
+      ),
     };
     (presets[zone] ??= {})[slot[1]] = preset;
     return preset;
@@ -75,7 +94,13 @@ function library(
     return {};
   }
   if (slot?.[1] && slot[2] && method === 'POST') {
-    Object.assign(scene, presets[zone]?.[slot[1]]?.state, { preset: Number(slot[1]) });
+    const saved = (presets[zone]?.[slot[1]]?.state ?? {}) as Record<string, unknown>;
+    const values = Object.fromEntries(
+      Object.entries(saved).filter(([key]) => PART_FIELDS.has(key)),
+    );
+    const rest = Object.fromEntries(Object.entries(saved).filter(([key]) => !PART_FIELDS.has(key)));
+    Object.assign(scene, rest, { preset: Number(slot[1]) });
+    scene.parts = (scene.parts as Parts).map((part) => ({ ...part, ...values }));
     scene.revision += 1;
     return scene;
   }
@@ -329,7 +354,8 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
     if (zone && scene && method === 'PATCH') {
       const patch = parse(await readBody(request)) ?? {};
       patches.push({ zone, patch });
-      Object.assign(scene, patch, { preset: null });
+      applyPatch(scene, patch);
+      scene.preset = null;
       scene.revision += 1;
       sequence += 1;
       return json(response, scene);

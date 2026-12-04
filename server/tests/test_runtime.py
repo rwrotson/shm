@@ -11,9 +11,10 @@ from starlette.websockets import WebSocket
 from shm.api.ws import routes as ws_routes
 from shm.core.config import SETUP_FILE, load_setup
 from shm.core.errors import InvalidInputError, LibraryWriteError
-from shm.devices.zones import LampOverride, ZonePatch
+from shm.devices.zones import LampOverride
 from shm.runtime import Runtime, RuntimeHost
 from shm.services.setup_editor import create_scene, delete_scene, edit_scene
+from tests.support.parts import zone_patch
 from tests.support.setup import SETUP
 
 # Monday 2026-11-30 07:30.
@@ -26,17 +27,17 @@ def test_replace_keeps_the_state_of_surviving_scenes(runtime: Runtime, tmp_path:
     async def scenario() -> None:
         await host.start()
         controller = runtime.controller
-        await controller.patch("strip_a", ZonePatch(power=True, hue=200, effect="pulse"))
+        await controller.patch("strip_a", zone_patch(power=True, hue=200, effect="pulse"))
         await controller.patch(
             "zigbee_a",
-            ZonePatch(
+            zone_patch(
                 power=True,
                 saturation=40,
                 active=["zigbee_a_1", "zigbee_a_2"],
                 lamps={"zigbee_a_2": LampOverride(hue=90), "zigbee_a_5": LampOverride(hue=10)},
             ),
         )
-        await controller.patch("zigbee_b", ZonePatch(power=True, disabled=["zigbee_b_3"]))
+        await controller.patch("zigbee_b", zone_patch(power=True, disabled=["zigbee_b_3"]))
         new_setup = edit_scene(
             delete_scene(SETUP, "zigbee_c"),
             "zigbee_a",
@@ -48,9 +49,14 @@ def test_replace_keeps_the_state_of_surviving_scenes(runtime: Runtime, tmp_path:
         zones = replaced.controller.zones
         assert set(zones) == {"strip_a", "strip_b", "zigbee_a", "zigbee_b"}
         strip = zones["strip_a"]
-        assert (strip.power, strip.hue, strip.effect, strip.online) == (True, 200, "pulse", True)
+        assert (strip.power, strip.parts[0].hue, strip.parts[0].effect, strip.online) == (
+            True,
+            200,
+            "pulse",
+            True,
+        )
         zigbee = zones["zigbee_a"]
-        assert (zigbee.power, zigbee.saturation) == (True, 40)
+        assert (zigbee.power, zigbee.parts[0].saturation) == (True, 40)
         # The new lamp is lit, the removed lamp's values are gone.
         assert zigbee.active == ["zigbee_a_1", "zigbee_a_2", "zigbee_c_1"]
         assert zigbee.lamps == {"zigbee_a_2": {"hue": 90}}
@@ -81,7 +87,7 @@ def test_a_scene_that_changes_kind_starts_fresh(runtime: Runtime) -> None:
     host = RuntimeHost(runtime)
 
     async def scenario() -> None:
-        await runtime.controller.patch("zigbee_c", ZonePatch(power=True))
+        await runtime.controller.patch("zigbee_c", zone_patch(power=True))
         without = delete_scene(SETUP, "zigbee_c")
         await host.replace(create_scene(without, "Again", "strip", "zigbee_c"))
         assert host.runtime.controller.zones["zigbee_c"].power is False
@@ -114,11 +120,11 @@ def test_replace_keeps_executed_schedule_entries(runtime: Runtime) -> None:
     runtime.library.add_entry("strip_a", {"time": "07:30", "days": [0], "action": {"power": False}})
 
     async def scenario() -> None:
-        await runtime.controller.patch("strip_a", ZonePatch(power=True))
+        await runtime.controller.patch("strip_a", zone_patch(power=True))
         await runtime.scheduler.run_due(MONDAY)
         assert runtime.controller.zone("strip_a").power is False
         replaced = await host.replace(edit_scene(SETUP, "strip_a", {"name": "Renamed"}))
-        await replaced.controller.patch("strip_a", ZonePatch(power=True))
+        await replaced.controller.patch("strip_a", zone_patch(power=True))
         await replaced.scheduler.run_due(MONDAY)
         assert replaced.controller.zone("strip_a").power is True
 

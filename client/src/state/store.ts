@@ -5,14 +5,15 @@ import {
   EMPTY_LIBRARY,
   type DeviceInfo,
   type Field,
+  type SceneChange,
   type SceneEdits,
   type SceneConfig,
   type SceneId,
   type SceneKind,
-  type ScenePatch,
   type SceneState,
   type SetupConfig,
 } from '../core/types.ts';
+import { fieldValue, withField } from '../core/parts.ts';
 import { requireUniqueShortcuts, type ShortcutSpec } from '../ui/shortcut.ts';
 import { emit, type MutationTarget } from './events.ts';
 
@@ -85,17 +86,6 @@ export const sceneNumbers = new Map<SceneId, ShortcutSpec>();
 // Names in caps.
 export const names = new Map<SceneId, string>();
 export const LOCAL_EDIT_MS = 1000;
-export const fields: Field[] = [
-  'power',
-  'hue',
-  'saturation',
-  'brightness',
-  'effect',
-  'velocity',
-  'active',
-  'disabled',
-  'lamps',
-];
 export const localEdits = new Map<SceneId, SceneEdits>();
 let version = 0;
 export const heldFields = new Set<string>();
@@ -167,16 +157,26 @@ export function applySetupConfig(config: SetupConfig): void {
   );
 }
 
+// The edit keys of a scene that are edited, held or just released here.
+function localKeys(id: SceneId, edits: SceneEdits | undefined): Set<Field> {
+  const keys = new Set(Object.keys(edits ?? {}) as Field[]);
+  const prefix = `${id}:`;
+  for (const key of [...heldFields, ...releasedFields.keys()]) {
+    if (key.startsWith(prefix)) keys.add(key.slice(prefix.length) as Field);
+  }
+  return keys;
+}
+
 export function visibleScene(id: SceneId): SceneState {
-  const state = { ...store.serverStates![id] };
+  let state = { ...store.serverStates![id] };
   const current = store.states?.[id];
   const edits = localEdits.get(id);
-  for (const field of fields) {
+  for (const field of localKeys(id, edits)) {
     const edit = edits?.[field];
     const key = `${id}:${field}`;
-    if (edit) Object.assign(state, { [field]: edit.value });
+    if (edit) state = withField(state, field, edit.value);
     else if (current && (heldFields.has(key) || releasedFields.has(key))) {
-      Object.assign(state, { [field]: current[field] });
+      state = withField(state, field, fieldValue(current, field));
     }
   }
   state.active = state.active.filter((device) => !state.disabled.includes(device));
@@ -184,7 +184,7 @@ export function visibleScene(id: SceneId): SceneState {
 }
 
 // A change made here: shown at once and sent to the light server.
-export function changeScene(id: SceneId, patch: ScenePatch): void {
+export function changeScene(id: SceneId, patch: SceneChange): void {
   const target = store.mutationTarget;
   if (!target || !store.states || !scenes.has(id)) return;
   const edits: SceneEdits = {};

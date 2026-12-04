@@ -317,6 +317,36 @@ export interface components {
       preset: number;
     };
     /**
+     * PartPatch
+     * @description A change to one part's parameters; unset fields stay as they are, `effect: null` clears.
+     */
+    PartPatch: {
+      /** Brightness */
+      brightness?: number;
+      effect?: components['schemas']['Effect'];
+      /** Hue */
+      hue?: number;
+      /** Saturation */
+      saturation?: number;
+      /** Velocity */
+      velocity?: number;
+    };
+    /**
+     * PartState
+     * @description One subscene's parameters; strip parts also carry the effect and Velocity.
+     */
+    PartState: {
+      /** Brightness */
+      brightness: number;
+      effect?: components['schemas']['Effect'];
+      /** Hue */
+      hue: number;
+      /** Saturation */
+      saturation: number;
+      /** Velocity */
+      velocity?: number;
+    };
+    /**
      * PowerOffAction
      * @description Switch the scene off at the scheduled time.
      */
@@ -428,17 +458,12 @@ export interface components {
     SceneState: {
       /** Active */
       active: string[];
-      /** Brightness */
-      brightness: number;
       /** Devices */
       devices: string[];
       /** Disabled */
       disabled: string[];
-      effect: components['schemas']['Effect'];
       /** Error */
       error: string | null;
-      /** Hue */
-      hue: number;
       /** Id */
       id: string;
       /**
@@ -454,6 +479,8 @@ export interface components {
       name: string;
       /** Online */
       online: boolean;
+      /** Parts */
+      parts: components['schemas']['PartState'][];
       /** Pending */
       pending: boolean;
       /** Power */
@@ -462,10 +489,6 @@ export interface components {
       preset: number | null;
       /** Revision */
       revision: number;
-      /** Saturation */
-      saturation: number;
-      /** Velocity */
-      velocity: number;
     };
     /**
      * ScheduleEntry
@@ -619,23 +642,18 @@ export interface components {
     ZonePatch: {
       /** Active */
       active?: string[];
-      /** Brightness */
-      brightness?: number;
       /** Disabled */
       disabled?: string[];
-      effect?: components['schemas']['Effect'];
-      /** Hue */
-      hue?: number;
       /** Lamps */
       lamps?: {
         [key: string]: components['schemas']['LampOverride'];
       };
+      /** Parts */
+      parts?: {
+        [key: string]: components['schemas']['PartPatch'];
+      };
       /** Power */
       power?: boolean;
-      /** Saturation */
-      saturation?: number;
-      /** Velocity */
-      velocity?: number;
     };
   };
   responses: never;

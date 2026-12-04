@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { SceneState } from '../../../src/core/types.ts';
+import type { PartState, SceneState } from '../../../src/core/types.ts';
 import { sceneState, setupConfig, stateMessage } from '../../support/state.ts';
 
-const remote = (overrides: Partial<SceneState>, sequence: number) =>
+const remote = (overrides: Partial<SceneState> & Partial<PartState>, sequence: number) =>
   stateMessage({ zones: { a: sceneState(overrides) }, sequence });
 
 async function setup() {
@@ -25,11 +25,11 @@ describe('held fader field', () => {
     applySetupConfig(setupConfig);
     applyState(remote({}, 1));
     expect(heldField('a', 'mask')).toBe('active');
-    expect(heldField('a', 'hue')).toBe('hue');
+    expect(heldField('a', 'hue')).toBe('parts.1.hue');
     cardState('a').lampMode = true;
     expect(heldField('a', 'hue')).toBe('lamps');
     expect(heldField('a', 'brightness')).toBe('lamps');
-    expect(heldField('a', 'velocity')).toBe('velocity');
+    expect(heldField('a', 'velocity')).toBe('parts.1.velocity');
   });
 
   it('keeps the edited lamp while its fader is held still and lets a remote scene hue through', async () => {
@@ -47,6 +47,6 @@ describe('held fader field', () => {
     await vi.advanceTimersByTimeAsync(1500);
     applyState(remote({ hue: 99, lamps: { a_1: { hue: 70 } }, revision: 2 }, 2));
     expect(store.states?.a.lamps).toEqual({ a_1: { hue: 50 } });
-    expect(store.states?.a.hue).toBe(99);
+    expect(store.states?.a.parts[0]!.hue).toBe(99);
   });
 });

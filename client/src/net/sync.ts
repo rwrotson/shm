@@ -1,10 +1,9 @@
 // HTTP and WebSocket share one stream of accepted snapshots. The panel projects its local edits
 // over the latest snapshot until the server revision and the fader's protection allow reconciliation.
-import type { SceneEdits, SceneId, SetupConfig, StateMessage } from '../core/types.ts';
+import type { Field, SceneEdits, SceneId, SetupConfig, StateMessage } from '../core/types.ts';
 import { emit, on, type MutationTarget } from '../state/events.ts';
 import {
   applySetupConfig,
-  fields,
   heldFields,
   LOCAL_EDIT_MS,
   localEdits,
@@ -182,9 +181,9 @@ function reconcile(): void {
   let reload = false;
   for (const [id, edits] of localEdits) {
     const revision = store.serverStates[id].revision;
-    const seriesFinished = Object.values(edits).every((edit) => edit.ack);
+    const seriesFinished = Object.values(edits).every((edit) => edit?.ack);
     let checkScene = false;
-    for (const field of fields) {
+    for (const field of Object.keys(edits) as Field[]) {
       const edit = edits[field];
       if (!edit?.ack) continue;
       const key = `${id}:${field}`;
@@ -200,7 +199,7 @@ function reconcile(): void {
     }
     if (checkScene) {
       for (const edit of Object.values(edits)) {
-        if (edit.ack) edit.ack.checked = true;
+        if (edit?.ack) edit.ack.checked = true;
       }
       reload = true;
     }
@@ -223,7 +222,7 @@ export function finishEdits(
 ): void {
   const edits = localEdits.get(id);
   if (!edits) return;
-  for (const field of fields) {
+  for (const field of Object.keys(sent) as Field[]) {
     const edit = edits[field];
     if (!edit || edit.version !== sent[field]?.version) continue;
     if (reply && !(reply.instance && retired.has(reply.instance))) {

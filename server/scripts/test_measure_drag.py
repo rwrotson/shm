@@ -21,9 +21,20 @@ class MeasureDragTest(unittest.TestCase):
         self.patch_scene = self.enterContext(patch.object(measure_drag, "patch", return_value=0.01))
         self.mqtt = self.enterContext(patch("measure_drag.mqtt.Client"))
 
-    def stub_state(self, *, power: bool, lamps: list[str]) -> None:
+    def stub_state(
+        self,
+        *,
+        power: bool,
+        lamps: list[str],
+        subscenes: list[list[str]] | None = None,
+    ) -> None:
         state = {"zones": {"main": {"power": power, "active": lamps}}}
-        self.urlopen.return_value = io.StringIO(json.dumps(state))
+        config = {"scenes": [{"id": "main", "subscenes": subscenes or [["one", "two", "three"]]}]}
+
+        def reply(url: str, **_kwargs: Any) -> io.StringIO:
+            return io.StringIO(json.dumps(config if url.endswith("/api/config") else state))
+
+        self.urlopen.side_effect = reply
 
     def test_exits_before_patch_for_off_scene_or_empty_mask(self) -> None:
         for power, lamps, message in [(False, ["one"], "is off"), (True, [], "no active lamps")]:
@@ -37,6 +48,33 @@ class MeasureDragTest(unittest.TestCase):
                 self.assertIn(message, self.stderr.getvalue())
                 self.patch_scene.assert_not_called()
                 self.mqtt.assert_not_called()
+
+    def test_drags_one_part_through_its_part_group(self) -> None:
+        self.stub_state(
+            power=True,
+            lamps=["one", "two", "three"],
+            subscenes=[["one"], ["two", "three"]],
+        )
+        client = self.mqtt.return_value
+        with patch("sys.argv", ["measure_drag.py", "--steps", "2", "--part", "2"]):
+            measure_drag.main()
+        body = self.patch_scene.call_args.args[2]
+        self.assertEqual(set(body["parts"]), {"2"})
+        topics = {topic for topic, _ in client.subscribe.call_args.args[0]}
+        self.assertIn("zigbee2mqtt/main_part2/set", topics)
+        self.assertNotIn("zigbee2mqtt/one", topics)
+        summary = json.loads(self.stdout.getvalue())
+        self.assertEqual((summary["part"], set(summary["read_back"])), (2, {"two", "three"}))
+
+    def test_rejects_unknown_part(self) -> None:
+        self.stub_state(power=True, lamps=["one"])
+        with (
+            patch("sys.argv", ["measure_drag.py", "--part", "2"]),
+            self.assertRaises(SystemExit) as exited,
+        ):
+            measure_drag.main()
+        self.assertEqual(exited.exception.code, 1)
+        self.patch_scene.assert_not_called()
 
     def test_readback_requires_commands_and_matching_reports_from_every_lamp(self) -> None:
         for commands, second_value, expected_ok in [

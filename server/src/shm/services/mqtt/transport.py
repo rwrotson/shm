@@ -25,7 +25,11 @@ class MqttTransport:
     ) -> None:
         self.adapters = adapters
         self.callbacks = callbacks
-        topics = [adapter.state_topic for adapter in adapters.values()]
+        topics = [
+            topic
+            for adapter in adapters.values()
+            for topic in (adapter.state_topic, *adapter.part_state_topics)
+        ]
         self.connection = MqttConnection(
             env,
             [*topics, *BRIDGE_TOPICS, GROUP_RESPONSES],

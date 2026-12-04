@@ -26,16 +26,14 @@ async function checkOffScene(page: Panel, scene: SceneConfig): Promise<void> {
     `${name}: off before the change`,
   );
 
-  // Shift+Right on BRIGHTNESS: one MIDI position, the patch carries brightness only.
+  // Shift+Right on BRIGHTNESS: one MIDI position, the patch carries part 1's brightness only.
   let before = page.patches.length;
   await page.evaluate(`${card(scene.id)}.querySelector('input[data-field=brightness]').focus()`);
   await page.press('Shift+ArrowRight');
   await page.waitForPatches(before + 1);
-  assertEquals(
-    Object.keys(page.patches.at(-1)!.patch),
-    ['brightness'],
-    `${name}: brightness patch`,
-  );
+  const { parts, ...rest } = page.patches.at(-1)!.patch as { parts?: Record<string, object> };
+  assertEquals(Object.keys(rest), [], `${name}: brightness patch`);
+  assertEquals(Object.keys(parts?.['1'] ?? {}), ['brightness'], `${name}: brightness patch`);
   assert(
     !(await isOn(page, scene.id)) && (await isOffCard(page, scene.id)),
     `${name}: still off after brightness`,
@@ -47,7 +45,11 @@ async function checkOffScene(page: Panel, scene: SceneConfig): Promise<void> {
   await page.evaluate(`(() => { const input = ${card(scene.id)}.querySelector('input[data-field=effect]');
     input.value = "64"; input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await page.waitForPatches(before + 1);
-  assertEquals(page.patches.at(-1)!.patch, { effect: 'rainbow' }, `${name}: effect patch`);
+  assertEquals(
+    page.patches.at(-1)!.patch,
+    { parts: { 1: { effect: 'rainbow' } } },
+    `${name}: effect patch`,
+  );
   assert(
     !(await isOn(page, scene.id)) && (await isOffCard(page, scene.id)),
     `${name}: still off after effect`,
