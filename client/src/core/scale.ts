@@ -1,6 +1,6 @@
 // Bar scales: 8px square bars with 3px gaps, an integer number of bars per track. Zone ticks
 // (effect boundaries) sit in the middle pixel of a gap. No DOM access here, so tests can import it.
-// styles/tokens.css holds the same sizes as --bar and --bar-gap (checked by scale_unit_test.ts).
+// styles/tokens.css holds the same sizes as --bar and --bar-gap (checked by tests/unit/core/scale.test.ts).
 
 export const SCALE_BAR_SIZE = 8;
 export const SCALE_BAR_GAP = 3;

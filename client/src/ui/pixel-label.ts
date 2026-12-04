@@ -7,7 +7,7 @@ import { escapeHtml } from './html.ts';
 
 export const CAP_HEIGHT = 10;
 export const MARK_HEIGHT = 8;
-// The mark (bitmap, gap, underline) is lowered this far below the cap top (style.css: .pixel-mark, .pixel-key::after).
+// The mark (bitmap, gap, underline) is lowered this far below the cap top (ui/pixel-label.css: .pixel-mark, .pixel-key::after).
 export const MARK_DROP = 1;
 // Every Silkscreen glyph at 16px has 2px of empty space on each side of its ink.
 export const SIDE_BEARING = 2;

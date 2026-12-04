@@ -109,7 +109,8 @@ async function fetchBody(url: string, options?: RequestInit) {
     response = await fetch(url, { ...options, signal: abort.signal });
     text = await response.text();
   } catch {
-    if (abort.signal.aborted) throw new RequestError('timeout', 'Request timed out (3 s)');
+    if (abort.signal.aborted)
+      throw new RequestError('timeout', `Request timed out (${HTTP_TIMEOUT_MS / 1000} s)`);
     throw new RequestError('network', 'Network error reaching the light server');
   } finally {
     clearTimeout(timer);
