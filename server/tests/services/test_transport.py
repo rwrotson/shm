@@ -432,6 +432,12 @@ def test_paho_client_caps_the_reconnect_backoff() -> None:
     assert client._reconnect_max_delay == RECONNECT_MAX_S
 
 
+def test_paho_clients_get_unique_ids_with_the_prefix() -> None:
+    first, second = paho_client(), paho_client()
+    assert first._client_id != second._client_id
+    assert first._client_id.startswith(b"shm-api-")
+
+
 class MqttMessageSink:
     """Collects what `MqttConnection` dispatches, with a fake Paho client behind it."""
 

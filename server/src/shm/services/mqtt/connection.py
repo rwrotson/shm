@@ -5,6 +5,7 @@ import json
 from collections.abc import Callable
 from functools import partial
 from typing import Any
+from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
@@ -23,8 +24,8 @@ RECONNECT_MAX_S = 5
 
 
 def paho_client() -> mqtt.Client:
-    """Create the broker client with the callback API used by this transport."""
-    client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="shm-api")
+    """Create the broker client; a unique id keeps two instances from kicking each other off."""
+    client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id=f"shm-api-{uuid4().hex[:8]}")
     client.reconnect_delay_set(1, RECONNECT_MAX_S)
     return client
 
