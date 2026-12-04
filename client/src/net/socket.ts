@@ -77,13 +77,15 @@ export function connect(): void {
   socket.onmessage = (event) => {
     if (current !== socket || socket.readyState !== WebSocket.OPEN) return;
     lastFrameAt = Date.now();
+    let message: (StateMessage & { type?: string }) | undefined;
     try {
-      const message = JSON.parse(event.data as string) as StateMessage & { type?: string };
-      if (message?.type === 'ping') return;
-      if (typeof message?.mqtt_connected === 'boolean' && message.zones) applyState(message);
+      message = JSON.parse(event.data as string) as StateMessage & { type?: string };
     } catch {
-      /* ignore malformed update */
+      return; // ignore malformed update
     }
+    if (message?.type === 'ping') return;
+    // Outside the try: render errors must surface, not silently freeze the panel.
+    if (typeof message?.mqtt_connected === 'boolean' && message.zones) applyState(message);
   };
   socket.onclose = () => closed(socket);
 }

@@ -165,6 +165,14 @@ describe('socket watchdog', () => {
     expect(FakeSocket.sockets).toHaveLength(2);
   });
 
+  it('lets render errors surface while still ignoring malformed frames', async () => {
+    const { start } = await setup();
+    await start();
+    expect(() => socket(0).onmessage?.({ data: 'not json' })).not.toThrow();
+    const broken = { type: 'state', ...state(20, 2), zones: { a: null } };
+    expect(() => socket(0).send(broken)).toThrow();
+  });
+
   it('resyncs once when returning fires several events, and on pageshow alone', async () => {
     const { document, fetch, start, window } = await setup();
     await start();
