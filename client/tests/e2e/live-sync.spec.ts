@@ -112,12 +112,13 @@ test('startup retries a failed config request while the original socket stays op
 test('CONF shows individual LED counts from the live API', async ({ page, demoUrl }) => {
   const card = page.locator('.scene-card[data-scene="strip_b"]');
   const conf = card.locator('button[data-screen="conf"]');
-  const rows = card.locator('.device-row.is-static');
+  const rows = card.locator('.screen-conf .device-row:has([data-action="leds"])');
 
   await page.goto(demoUrl);
   await conf.click();
   await expect(rows.locator('.row-name')).toHaveText(['STRIP_B_1', 'STRIP_B_2']);
-  await expect(rows.locator('.row-value')).toHaveText(['280 LED', '320 LED']);
+  await expect(rows.nth(0).locator('[data-action="leds"]')).toHaveValue('280');
+  await expect(rows.nth(1).locator('[data-action="leds"]')).toHaveValue('320');
 });
 
 for (const restart of [false, true]) {

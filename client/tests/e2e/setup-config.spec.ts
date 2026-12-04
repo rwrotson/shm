@@ -29,6 +29,7 @@ const KEYS = [
   'PARAMETER',
   'SCENE / SAME PARAMETER',
   'ADJUST',
+  'MOVE LAMP',
   'ADJUST',
   'CLOSE',
 ];

@@ -41,5 +41,3 @@ export const swatch = (color: string): string =>
 
 export const hint = (text: string): string =>
   markup`<div class="screen-hint">${pixelText(text)}</div>`;
-export const heading = (text: string): string =>
-  markup`<div class="screen-heading">${pixelText(text)}</div>`;

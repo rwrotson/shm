@@ -3,6 +3,7 @@
 import {
   type Action,
   EMPTY_LIBRARY,
+  type DeviceInfo,
   type Field,
   type SceneEdits,
   type SceneConfig,
@@ -28,6 +29,9 @@ export type Draft = {
   enabled: boolean;
 };
 
+// The CONF lamp picker: the free lights once the bridge answered, else a message while it is waited for.
+export type Picker = { devices: DeviceInfo[] | null; message: string };
+
 // Client-side state of one scene card.
 export type CardState = {
   // The open tab screen.
@@ -43,6 +47,10 @@ export type CardState = {
   // The SAVE name being typed and its input revision.
   saveName: string;
   saveNameRevision: number;
+  // The CONF name being typed (null: the scene's name).
+  confName: string | null;
+  // The CONF lamp picker when open.
+  picker: Picker | null;
   // The last markup of the open screen.
   markup: string | null;
 };
@@ -57,6 +65,8 @@ export const store = {
   library: EMPTY_LIBRARY,
   selectedSceneId: null as SceneId | null,
   brokerOnline: false,
+  // The tab screens open when the setup was replaced, to reopen them on the rebuilt cards.
+  carriedScreens: new Map<SceneId, ScreenName>(),
 };
 
 export const scenes = new Map<SceneId, SceneConfig>();
@@ -107,6 +117,8 @@ export function cardState(id: SceneId): CardState {
       draft: null,
       saveName: '',
       saveNameRevision: 0,
+      confName: null,
+      picker: null,
       markup: null,
     };
     cards.set(id, card);
@@ -119,6 +131,11 @@ export function applySetupConfig(config: SetupConfig): void {
   store.serverStates = null;
   store.mutationTarget = null;
   store.selectedSceneId = null;
+  store.carriedScreens = new Map(
+    [...cards].flatMap(([id, card]) =>
+      card.screen === 'ctrl' ? [] : [[id, card.screen] as const],
+    ),
+  );
   for (const card of cards.values()) clearTimeout(card.armTimer);
   cards.clear();
   localEdits.clear();

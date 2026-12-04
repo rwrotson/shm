@@ -21,11 +21,6 @@
   gap: 3px;
   padding-bottom: 19px;
 }
-.screen-heading {
-  height: 20px;
-  padding-top: 5px;
-  color: var(--muted);
-}
 .screen-hint {
   height: 20px;
   padding-top: 5px;
@@ -38,4 +33,12 @@
 }
 .time-editor .row-line {
   gap: 3px;
+}
+/* CONF can list more rows than CTRL is high: it keeps the height of the cell (CTRL) and scrolls inside it. */
+.screen-conf {
+  height: 0;
+  min-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }

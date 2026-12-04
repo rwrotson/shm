@@ -36,6 +36,7 @@ export function setScreen(id: SceneId, name: ScreenName, focusTab = false): void
   const card = cardState(id);
   card.screen = name;
   card.draft = null;
+  card.picker = null;
   if (name !== 'ctrl') card.lampMode = false;
   disarm(card);
   const view = cardView(id);

@@ -163,6 +163,38 @@ export const cardKeys: Binding[] = [
       void screenAction(remove);
     },
   },
+  // Delete or Backspace on a CONF lamp or strip asks to delete it.
+  {
+    match: ({ event, target }) =>
+      !!sceneOf(target) &&
+      plain(event) &&
+      isKey(event, 'Delete', 'Backspace') &&
+      target.matches('.screen-conf [data-action="device"]'),
+    run: ({ event, target }) => {
+      event.preventDefault();
+      void screenAction(
+        target.parentElement!.querySelector<HTMLElement>('[data-action="remove"]')!,
+      );
+    },
+  },
+  // Shift+↑/↓ on a CONF lamp moves it in the scene (the MASK order).
+  {
+    match: ({ event, target }) =>
+      !!target.closest('.screen-conf .row-line')?.querySelector('[data-action="up"]') &&
+      noCommand(event) &&
+      event.shiftKey &&
+      isKey(event, 'ArrowDown', 'ArrowUp'),
+    run: ({ event, target }) => {
+      event.preventDefault();
+      const move = target
+        .closest('.row-line')!
+        .querySelector<HTMLButtonElement>(
+          `[data-action="${event.key === 'ArrowUp' ? 'up' : 'down'}"]`,
+        )!;
+      if (!move.disabled) void screenAction(move);
+    },
+    help: { rank: 12.5, key: () => 'SHIFT + ↑ ↓', label: 'MOVE LAMP' },
+  },
   {
     match: ({ event, target }) =>
       target.matches(NAVIGABLE) && plain(event) && isKey(event, 'ArrowDown', 'ArrowUp'),

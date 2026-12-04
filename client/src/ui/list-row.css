@@ -78,7 +78,8 @@ button.list-row:hover:not(:disabled) {
   background: var(--accent);
   color: var(--display);
 }
-.slot-row.is-armed {
+.slot-row.is-armed,
+.device-row.is-armed {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -107,6 +108,13 @@ button.list-row:hover:not(:disabled) {
   line-height: 0.5625;
   text-transform: uppercase;
   -webkit-font-smoothing: none;
+}
+/* A number field in a CONF row: 5 digits of 8px and the right edge aligned like row values. */
+.num-input {
+  flex: none;
+  width: 56px;
+  margin-left: auto;
+  text-align: right;
 }
 .name-input::placeholder {
   color: var(--line-strong);

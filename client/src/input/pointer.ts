@@ -33,12 +33,23 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
     if (!(input instanceof HTMLInputElement)) return;
     if (input.classList.contains('name-input')) {
       const card = cardState(input.closest<HTMLElement>('.scene-card')!.dataset.scene!);
-      card.saveName = input.value;
-      card.saveNameRevision++;
+      if (input.classList.contains('num-input')) input.value = input.value.replace(/\D/g, '');
+      else if (input.dataset.action === 'rename') card.confName = input.value;
+      else {
+        card.saveName = input.value;
+        card.saveNameRevision++;
+      }
       return;
     }
     if (input.type !== 'range') return;
     setSlider(input, input.valueAsNumber);
+  });
+
+  // A CONF field commits on Enter or when it loses focus.
+  root.addEventListener('change', (event) => {
+    const input = event.target;
+    if (input instanceof HTMLInputElement && input.matches('.screen [data-action]'))
+      void screenAction(input);
   });
 
   root.addEventListener('click', (event) => {
@@ -72,6 +83,9 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
   root.addEventListener('focusin', (event) => {
     const card = (event.target as HTMLElement).closest<HTMLElement>('.scene-card');
     if (!card) return;
+    // A long CONF list scrolls inside its cell.
+    if ((event.target as HTMLElement).closest('.screen:not(.controls)'))
+      (event.target as HTMLElement).scrollIntoView({ block: 'nearest' });
     root.querySelector<HTMLElement>('.scene-card.is-selected')?.classList.remove('is-selected');
     store.selectedSceneId = card.dataset.scene!;
     card.classList.add('is-selected');

@@ -6,12 +6,39 @@ import { on } from '../../state/events.ts';
 import { cardState, store } from '../../state/store.ts';
 import { repaintMaskBars } from './mask.ts';
 import { cardView, clearSceneCards, mountSceneCard } from './scene-card.ts';
-import { renderScreen } from './screens/controller.ts';
+import { renderScreen, setScreen } from './screens/controller.ts';
 
 function redraw(id: SceneId): void {
   if (!store.states) return;
   cardView(id).update(store.states[id], cardState(id));
   renderScreen(id);
+}
+
+// The control with focus before the cards are rebuilt: its scene and data-key.
+function focusedControl(root: HTMLElement): { id: SceneId; key: string | undefined } | null {
+  const active = document.activeElement;
+  const id =
+    active instanceof HTMLElement && root.contains(active)
+      ? active.closest<HTMLElement>('.scene-card')?.dataset.scene
+      : undefined;
+  return id ? { id, key: (active as HTMLElement).dataset.key } : null;
+}
+
+// After a setup edit the server rebuilds and the cards are drawn again: reopen the tab screens that
+// were open and put the focus back on the same control, or on the tab when it is gone.
+function reopenScreens(focus: ReturnType<typeof focusedControl>): void {
+  for (const [id, name] of store.carriedScreens) {
+    if (store.ids.includes(id)) setScreen(id, name);
+  }
+  store.carriedScreens.clear();
+  if (!focus || !store.ids.includes(focus.id)) return;
+  const card = cardView(focus.id);
+  const control = focus.key
+    ? card.element.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus.key)}"]`)
+    : null;
+  (control ?? card.element.querySelector<HTMLElement>('.scene-tab[aria-pressed="true"]'))?.focus({
+    preventScroll: true,
+  });
 }
 
 export function createScenes(root: HTMLElement): void {
@@ -22,10 +49,14 @@ export function createScenes(root: HTMLElement): void {
   );
   on('state', ({ first }) => {
     if (first) {
+      const focus = focusedControl(root);
       clearSceneCards(root);
       for (const id of store.ids) {
         mountSceneCard(root, id, store.states![id].devices.length);
       }
+      store.ids.forEach(redraw);
+      reopenScreens(focus);
+      return;
     }
     store.ids.forEach(redraw);
   });
