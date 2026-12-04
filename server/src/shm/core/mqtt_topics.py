@@ -5,6 +5,12 @@ BRIDGE_STATE = f"{ZIGBEE_BASE}/bridge/state"
 BRIDGE_GROUPS = f"{ZIGBEE_BASE}/bridge/groups"
 BRIDGE_DEVICES = f"{ZIGBEE_BASE}/bridge/devices"
 BRIDGE_TOPICS = (BRIDGE_STATE, BRIDGE_GROUPS, BRIDGE_DEVICES)
+STRIP_BASE = "shm/strip"
+
+
+def strip_prefix(scene_id: str) -> str:
+    """Return the default topic prefix for a strip scene ID."""
+    return f"{STRIP_BASE}/{scene_id}"
 
 
 def command_topic(prefix: str) -> str:

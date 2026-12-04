@@ -11,6 +11,7 @@ from typing import Any, Literal
 from shm.core.mqtt_topics import (
     BRIDGE_TOPICS,
     command_topic,
+    strip_prefix,
     strip_state_topic,
     zigbee_command_topic,
     zigbee_state_topic,
@@ -207,7 +208,7 @@ def _strip_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> S
         if not isinstance(strip, dict) or set(strip) != {"id", "leds"}:
             raise ConfigError(f"{where}: each strip must be {{ id, leds }}")
         strips.append(Strip(_text(strip, "id", where), _positive(strip, "leds", where)))
-    topic = _text(raw, "topic", where) if "topic" in raw else f"shm/strip/{scene_id}"
+    topic = _text(raw, "topic", where) if "topic" in raw else strip_prefix(scene_id)
     limit = _positive(raw, "current_limit_ma", where) if "current_limit_ma" in raw else None
     return Scene(
         scene_id,
