@@ -6,6 +6,7 @@ import { expect, test as base } from '@playwright/test';
 
 import { DIST, type FakeApi, type Initial, panelState, startFakeApi } from './fake-api.ts';
 import { PAGE_HELPERS, Panel } from './panel.ts';
+import { withParts } from './parts.ts';
 
 export const test = base.extend<{ api: FakeApi; panel: Panel }, { initial: Initial }>({
   // The Python export runs once per worker; each test serves its own copy.
@@ -57,23 +58,35 @@ export const test = base.extend<{ api: FakeApi; panel: Panel }, { initial: Initi
   },
 });
 
+/** The same panel for the fixture setup with subscenes (tests/support/parts.ts). */
+export const partsTest = test.extend<object, { initial: Initial }>({
+  initial: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring
+    async ({}, use) => {
+      await use(withParts(panelState()));
+    },
+    { scope: 'worker' },
+  ],
+});
+
 /** One test per viewport width and device scale, each against a freshly opened panel. */
 export function eachPanel(
   title: string,
   viewports: readonly number[],
   scales: readonly number[],
   check: (panel: Panel) => Promise<void>,
+  runner: typeof test = test,
 ): void {
-  test.describe(title, () => {
+  runner.describe(title, () => {
     for (const width of viewports) {
       for (const dpr of scales) {
-        test.describe(() => {
+        runner.describe(() => {
           // Narrow viewports stack the cards; their height keeps the whole panel in the layout viewport.
-          test.use({
+          runner.use({
             viewport: { width, height: width < 620 ? 2800 : 1000 },
             deviceScaleFactor: dpr,
           });
-          test(`${String(width)}px @${String(dpr)}x`, ({ panel }) => check(panel));
+          runner(`${String(width)}px @${String(dpr)}x`, ({ panel }) => check(panel));
         });
       }
     }

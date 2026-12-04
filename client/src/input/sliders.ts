@@ -9,7 +9,7 @@ export function setSlider(input: HTMLInputElement, position: number): void {
     screenFaderInput(id, field, position);
     return;
   }
-  applyCardFader(id, field, position);
+  applyCardFader(id, field, position, Number(input.dataset.part ?? 1));
 }
 
 export function adjustSlider(input: HTMLInputElement, step: number): void {

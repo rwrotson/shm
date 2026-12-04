@@ -28,7 +28,7 @@ const KEYS = [
   'LAMP IN MASK',
   'LAMP RESET',
   'PARAMETER',
-  'SCENE / SAME PARAMETER',
+  'COLUMN / SCENE',
   'ADJUST',
   'MOVE LAMP',
   'ADJUST',

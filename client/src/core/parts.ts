@@ -58,3 +58,45 @@ export function toPatch(change: SceneChange): ScenePatch {
   }
   return patch;
 }
+
+// The part (from 1) that holds a device, 1 when no part lists it.
+export const partOfDevice = (subscenes: readonly (readonly string[])[], device: string): number =>
+  subscenes.findIndex((devices) => devices.includes(device)) + 1 || 1;
+
+// The scene numbers (from 1, the MASK numbering) of a part's devices.
+export const partNumbers = (devices: readonly string[], part: readonly string[]): number[] =>
+  devices.flatMap((device, i) => (part.includes(device) ? [i + 1] : []));
+
+// The column left (-1) or right (+1) of a part in a row of `count` columns, or null at the edge.
+export function stepPart(part: number, count: number, step: number): number | null {
+  const next = part + step;
+  return next >= 1 && next <= count ? next : null;
+}
+
+// The column a move lands on when it enters a row from the left (step 1) or right (-1).
+export const entryPart = (count: number, step: number): number => (step > 0 ? 1 : count);
+
+// Vertical keyboard move through a card's controls in DOM order. `rows[i]` names the part row that
+// holds control i (null: a control alone in its row). Controls of one row are its columns; the move
+// goes to the previous or next row, same column (the last one when that row has fewer).
+export function moveVertically(
+  rows: readonly (string | null)[],
+  index: number,
+  step: number,
+): number | undefined {
+  const bounds = (at: number): [number, number] => {
+    const key = rows[at];
+    let start = at;
+    let end = at;
+    if (key !== null) {
+      while (start > 0 && rows[start - 1] === key) start--;
+      while (end < rows.length - 1 && rows[end + 1] === key) end++;
+    }
+    return [start, end];
+  };
+  const [start, end] = bounds(index);
+  const edge = step > 0 ? end + 1 : start - 1;
+  if (edge < 0 || edge >= rows.length) return undefined;
+  const [nextStart, nextEnd] = bounds(edge);
+  return Math.min(nextStart + (index - start), nextEnd);
+}

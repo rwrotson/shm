@@ -16,9 +16,9 @@ export function bindPointer(root: HTMLElement, keymap: Keymap): void {
   root.addEventListener('pointerdown', (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.type !== 'range') return;
-    const { scene, field } = input.dataset;
+    const { scene, field, part } = input.dataset;
     if (store.mutationTarget && scene && field && !input.closest('.screen-time'))
-      heldFields.add(`${scene}:${heldField(scene, field)}`);
+      heldFields.add(`${scene}:${heldField(scene, field, Number(part ?? 1))}`);
   });
   window.addEventListener('pointerup', releaseFaders);
   window.addEventListener('pointercancel', releaseFaders);

@@ -15,6 +15,8 @@ export type SliderProps = {
   step?: 'any' | number;
   // Zone ticks over the scale (zoneTicks).
   ticks?: string;
+  // The CTRL column (part number from 1) of a scene with several parts.
+  part?: number;
 };
 
 export function sliderRow({
@@ -25,11 +27,13 @@ export function sliderRow({
   max = MIDI_MAX,
   step = 'any',
   ticks = '',
+  part,
 }: SliderProps): string {
+  const column = part === undefined ? '' : `:${part}`;
   return markup`<label class="slider-row slider-${field}"><span class="slider-label">${label}</span>
     <span class="slider-readout"><span class="slider-value" data-value="${field}"></span></span>
     <span class="scale-track" aria-hidden="true"></span>${ticks}
-    <input type="range" min="0" max="${max}" step="${step}" data-scene="${scene}" data-field="${field}" data-key="field:${field}" aria-label="${ariaLabel}"></label>`;
+    <input type="range" min="0" max="${max}" step="${step}" data-scene="${scene}" data-field="${field}"${part === undefined ? '' : ` data-part="${part}"`} data-key="field:${field}${column}" aria-label="${ariaLabel}"></label>`;
 }
 
 // Ticks at the boundaries of `count` equal zones; the scale observer places them in the gaps between bars.

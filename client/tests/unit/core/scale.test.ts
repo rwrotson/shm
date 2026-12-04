@@ -5,6 +5,9 @@ import { expect, it } from 'vitest';
 
 import {
   gapTickLefts,
+  PART_GAP_MIN,
+  PART_MIN_BARS,
+  partColumns,
   SCALE_BAR_GAP,
   SCALE_BAR_SIZE,
   SCALE_PITCH,
@@ -132,4 +135,25 @@ it('matches the CSS bar tokens to the scale geometry', () => {
   const px = (name: string) => Number(new RegExp(`--${name}: (\\d+)px;`).exec(tokens)?.[1]);
   expect(px('bar'), '--bar').toBe(SCALE_BAR_SIZE);
   expect(px('bar-gap'), '--bar-gap').toBe(SCALE_BAR_GAP);
+});
+
+it('lays CTRL columns out in whole bars with equal whole-pixel gaps, and keeps room for effect ticks', () => {
+  // Card content widths: 268 at 320, 1493 and 621 px viewports, 308 at 360, 323 at 375, 568 at 620, 678 at 1440.
+  for (const width of [268, 269, 291, 308, 323, 568, 678, 1000]) {
+    for (const count of [2, 3]) {
+      const { bars, gap } = partColumns(width, count);
+      expect(Number.isInteger(gap), `${width}/${count}`).toBe(true);
+      expect(gap).toBeGreaterThanOrEqual(PART_GAP_MIN);
+      // Five effects need four gaps, so five bars.
+      expect(bars).toBeGreaterThanOrEqual(PART_MIN_BARS);
+      expect(() => gapTickLefts(zoneBoundaries(5), bars)).not.toThrow();
+      // The columns and gaps fit the width, and one more bar would not.
+      expect(count * trackWidth(bars) + (count - 1) * gap).toBeLessThanOrEqual(width);
+      expect(count * trackWidth(bars + 1) + (count - 1) * PART_GAP_MIN).toBeGreaterThan(width);
+    }
+  }
+  // The narrowest supported card: three columns of 8 bars (85 px) with 6 px gaps.
+  expect(partColumns(268, 3)).toEqual({ bars: 8, gap: 6 });
+  expect(partColumns(268, 2)).toEqual({ bars: 12, gap: 10 });
+  expect(partColumns(100, 3).bars).toBe(PART_MIN_BARS);
 });

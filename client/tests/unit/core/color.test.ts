@@ -77,7 +77,7 @@ describe('colour', () => {
       )
       .join(', ');
     expect(css).toContain(
-      `.is-white .slider-hue .scale-track {\n  background: linear-gradient(to right, ${stops});`,
+      `.slider-hue.is-white .scale-track {\n  background: linear-gradient(to right, ${stops});`,
     );
   });
 });

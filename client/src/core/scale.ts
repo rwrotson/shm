@@ -60,3 +60,23 @@ export function zoneSegments(
     end: i === count - 1 ? width : gaps[i] * SCALE_PITCH - SCALE_BAR_GAP,
   }));
 }
+
+// CTRL columns (the parts of a scene) side by side in `width` px: every column is a whole-bar track
+// of the same `bars` (each scale looks like a single one), the gaps between them whole pixels, at
+// least PART_GAP_MIN and equal; the pixels left over after whole bars go to the gaps. At least
+// PART_MIN_BARS bars, so the five effect ticks (they need four gaps) always have their own gap:
+// from 268 px of card content (320 px viewport, the narrowest supported) three columns get 8 bars.
+export const PART_GAP_MIN = 6;
+export const PART_MIN_BARS = 5;
+
+export function partColumns(width: number, count: number): { bars: number; gap: number } {
+  const fit = Math.floor(
+    (width - (count - 1) * PART_GAP_MIN + count * SCALE_BAR_GAP) / (count * SCALE_PITCH),
+  );
+  const bars = Math.max(PART_MIN_BARS, fit);
+  const gap =
+    count > 1
+      ? Math.max(PART_GAP_MIN, Math.floor((width - count * trackWidth(bars)) / (count - 1)))
+      : 0;
+  return { bars, gap };
+}

@@ -122,6 +122,23 @@ h2 .pixel-label {
     animation: none;
   }
 }
+/* Several parts: one square per part at the end of the row, 3px apart like the bars; the hex readout
+   lists every part (`#FF8000/#550055`) and drops to 8px when it does not fit (ui/whole-pixel.ts fitHex). */
+.is-parted .color-preview {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+}
+.color-orbs {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-items: center;
+  gap: 3px;
+}
+.preview-hex.is-compact {
+  font-size: 8px;
+  line-height: 21.6px;
+}
 /* An off scene shows its scales as the on scene's, in greys (fills, MASK zones and the HUE rainbow). */
 .scene-card.is-off .scale-track {
   filter: grayscale(1);
@@ -183,7 +200,11 @@ h2 .pixel-label {
   outline-offset: 5px;
 }
 .lamp-target,
-.is-lamp-mode :is(.slider-hue, .slider-saturation, .slider-brightness) .slider-value {
+.is-lamp-mode:not(.is-parted)
+  :is(.slider-hue, .slider-saturation, .slider-brightness)
+  .slider-value,
+.is-parted .is-lamp-part .slider-value,
+.is-parted .part-head.is-lamp-part {
   color: var(--accent);
 }
 

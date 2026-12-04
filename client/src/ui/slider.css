@@ -100,7 +100,8 @@ input[type='range'] {
 }
 /* Zigbee white (saturation 0): HUE is the colour temperature, coolest left, warmest right
    (sceneHex in core/color.ts at 153, 326 and 500 mired). */
-.is-white .slider-hue .scale-track {
+.is-white .slider-hue .scale-track,
+.slider-hue.is-white .scale-track {
   background: linear-gradient(to right, #fffffb, #ffb373, #ff890e);
 }
 .zone-ticks {
@@ -151,4 +152,40 @@ input[type='range']::-moz-range-thumb {
   border: 1px solid var(--bright);
   border-radius: 0;
   background: var(--bright);
+}
+
+/* CTRL columns, one per part of a scene (features/scenes/scene-card.ts): the faders of a row side by
+   side, whole-bar columns with whole-pixel gaps (--part-columns and --part-gap from partColumns in
+   core/scale.ts), no borders. Every column is a complete fader row; its label and readout sit 4px
+   apart. The scene-number header floats in the 16px row gap above the first row, so the rows of a
+   scene with parts stay level with its neighbours'; the outline offset is smaller than a lone row's
+   so the focus outline stays clear of it. */
+.part-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--part-columns, repeat(auto-fit, minmax(0, 1fr)));
+  column-gap: var(--part-gap, 6px);
+}
+.part-row .slider-row {
+  column-gap: 4px;
+}
+.part-row .slider-row:focus-within {
+  outline-offset: 2px;
+}
+.part-heads {
+  position: absolute;
+  top: -14px;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: var(--part-columns, repeat(auto-fit, minmax(0, 1fr)));
+  column-gap: var(--part-gap, 6px);
+  height: 10px;
+  pointer-events: none;
+}
+.part-head {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  white-space: nowrap;
 }

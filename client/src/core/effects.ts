@@ -9,6 +9,15 @@ const effects: Record<Exclude<Effect, null>, string> = {
   chase: 'Chase',
 };
 export const effectOptions: Effect[] = [null, ...(Object.keys(effects) as Exclude<Effect, null>[])];
+// Three-letter readouts of the CTRL columns (a column of a scene with several parts is too narrow for the names).
+const effectCodes: Record<Exclude<Effect, null>, string> = {
+  solid: 'SOL',
+  rainbow: 'RBW',
+  pulse: 'PLS',
+  chase: 'CHS',
+};
+export const effectCode = (effect: Effect): string =>
+  effect === null ? 'NUL' : effectCodes[effect];
 export const effectName = (effect: Effect): string =>
   effect === null ? 'NULL' : effects[effect].toUpperCase();
 // 12×12 pixel glyphs drawn over the colour square while an effect runs.

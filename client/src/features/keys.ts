@@ -2,6 +2,7 @@
 // card scope gets keys inside a scene card first; the global scope then gets every key on the page.
 // Bindings with `help` are the rows of the KEYS menu, in `help.rank` order, so the menu always lists
 // the keys that work.
+import { entryPart, moveVertically, stepPart } from '../core/parts.ts';
 import type { SceneId } from '../core/types.ts';
 import { shortcutCharacter, shortcutCode } from '../ui/shortcut.ts';
 import {
@@ -69,26 +70,66 @@ function focusables(element: HTMLElement): HTMLElement[] {
   ];
 }
 
-// The same control in the next scene, or else the control in the same CTRL row (MASK ↔ EFFECT), or the same position.
+// The CTRL row of a control: a row of columns (a scene with several parts) or a full-width fader.
+const controlRows = (element: HTMLElement): HTMLElement[] => [
+  ...element.querySelectorAll<HTMLElement>('.controls > .slider-row, .controls > .part-row'),
+];
+// The control of a row a horizontal move enters: its first column from the left, its last from the right.
+const enter = (row: HTMLElement | null | undefined, step: number): HTMLElement | undefined => {
+  const inputs = row?.querySelectorAll<HTMLElement>('input[type=range]');
+  return inputs?.[entryPart(inputs.length, step) - 1];
+};
+
+// ← →: the next CTRL column of the row, then (like one continuous grid) the same parameter of the
+// adjacent scene, entering at its nearest column; else the control in the same CTRL row (MASK ↔
+// EFFECT), or the same position.
 function moveAcross({ event, target }: KeyContext): void {
   event.preventDefault();
-  const { ids } = store;
-  const nextId = ids[ids.indexOf(sceneOf(target)!) + (event.key === 'ArrowRight' ? 1 : -1)];
-  if (!nextId) return;
+  const step = event.key === 'ArrowRight' ? 1 : -1;
   const current = target.closest<HTMLElement>('.scene-card')!;
+  const part = Number(target.dataset.part);
+  if (part) {
+    const columns = target.closest('.part-row')!.querySelectorAll<HTMLElement>('input[type=range]');
+    const next = stepPart(part, columns.length, step);
+    if (next !== null) {
+      columns[next - 1].focus({ preventScroll: true });
+      return;
+    }
+  }
+  const { ids } = store;
+  const nextId = ids[ids.indexOf(sceneOf(target)!) + step];
+  if (!nextId) return;
   const nextCard = sceneCardElement(nextId);
-  const rows = (element: HTMLElement) => [
-    ...element.querySelectorAll<HTMLElement>('.controls > .slider-row'),
-  ];
-  const row = rows(current).indexOf(target.closest<HTMLElement>('.slider-row')!);
+  const row = controlRows(current).indexOf(
+    target.closest<HTMLElement>('.controls > .slider-row, .controls > .part-row')!,
+  );
   const others = focusables(nextCard);
+  const { field } = target.dataset;
+  // The same parameter in the card's columns: the one nearest to where the move comes from.
+  const columns =
+    field === undefined ? [] : others.filter((control) => control.dataset.field === field);
   const next =
-    others.find((control) => control.dataset.key === target.dataset.key) ??
+    (field === undefined
+      ? others.find((control) => control.dataset.key === target.dataset.key)
+      : columns[entryPart(columns.length, step) - 1]) ??
     (row >= 0 && nextCard.querySelector('.controls.is-active')
-      ? rows(nextCard)[row]?.querySelector<HTMLElement>('input[type=range]')
+      ? enter(controlRows(nextCard)[row], step)
       : undefined) ??
     others[Math.min(focusables(current).indexOf(target), others.length - 1)];
   next?.focus({ preventScroll: true });
+}
+
+// ↑ ↓: the previous or next control of the card; in a row of columns, the same column.
+function moveVerticalFocus({ event, target }: KeyContext): void {
+  const controls = focusables(target.closest<HTMLElement>('.scene-card')!);
+  // Controls of one part row share its index among the CTRL rows; every other control is alone.
+  const rows = controls.map((control) => {
+    const row = control.closest<HTMLElement>('.part-row');
+    return row ? String(controlRows(row.parentElement!).indexOf(row)) : null;
+  });
+  const next = moveVertically(rows, controls.indexOf(target), event.key === 'ArrowDown' ? 1 : -1);
+  event.preventDefault();
+  if (next !== undefined) controls[next].focus({ preventScroll: true });
 }
 
 const ADJUST_KEYS = ['+', '=', '-'];
@@ -211,12 +252,7 @@ export const cardKeys: Binding[] = [
   {
     match: ({ event, target }) =>
       target.matches(NAVIGABLE) && plain(event) && isKey(event, 'ArrowDown', 'ArrowUp'),
-    run: ({ event, target }) => {
-      const controls = focusables(target.closest<HTMLElement>('.scene-card')!);
-      const next = controls[controls.indexOf(target) + (event.key === 'ArrowDown' ? 1 : -1)];
-      event.preventDefault();
-      next?.focus({ preventScroll: true });
-    },
+    run: moveVerticalFocus,
     help: { rank: 10, key: () => '↑ ↓', label: 'PARAMETER' },
   },
   {
@@ -240,7 +276,7 @@ export const cardKeys: Binding[] = [
       isKey(event, 'ArrowLeft', 'ArrowRight') &&
       plain(event),
     run: moveAcross,
-    help: { rank: 11, key: () => '← →', label: 'SCENE / SAME PARAMETER' },
+    help: { rank: 11, key: () => '← →', label: 'COLUMN / SCENE' },
   },
 ];
 
@@ -255,8 +291,11 @@ function focusControl(
   control.focus({ preventScroll: true });
 }
 
-const fader = (id: SceneId | null | undefined, field: string) =>
-  id ? sceneFader(id, field) : undefined;
+const fader = (id: SceneId | null | undefined, field: string, part = 1) =>
+  id ? sceneFader(id, field, part) : undefined;
+// The CTRL column of the focused control when it is in the scene, else the first column.
+const currentPart = (target: HTMLElement, id: SceneId | undefined): number =>
+  id !== undefined && sceneOf(target) === id ? Number(target.dataset.part ?? 1) : 1;
 const sceneByCode = (code: string): SceneId | undefined =>
   store.ids.find((id) => shortcutCode(sceneNumbers.get(id)!) === code);
 const isTextInput = (target: HTMLElement): boolean =>
@@ -361,7 +400,7 @@ export const globalKeys: Binding[] = [
             ? selected
             : firstOfKind('strip')
           : (selected ?? store.ids[0]);
-      focusControl(fader(id, field), context);
+      focusControl(fader(id, field, currentPart(context.target, id)), context);
     },
     help: {
       rank: 3 + i,

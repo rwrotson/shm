@@ -2,7 +2,12 @@
 import { expect, it } from 'vitest';
 
 import {
+  entryPart,
   fieldValue,
+  moveVertically,
+  partNumbers,
+  partOfDevice,
+  stepPart,
   parsePartKey,
   partKey,
   partValues,
@@ -54,4 +59,45 @@ it('turns part keys into the sparse parts map of the PATCH body', () => {
     parts: { 1: { hue: 3, brightness: 4 }, 2: { effect: null } },
   });
   expect(toPatch({ power: false })).toEqual({ power: false });
+});
+
+it('finds the part of a device and the scene numbers of a part', () => {
+  const subscenes = [
+    ['a', 'b', 'c'],
+    ['d', 'e'],
+  ];
+  expect(partOfDevice(subscenes, 'a')).toBe(1);
+  expect(partOfDevice(subscenes, 'e')).toBe(2);
+  expect(partOfDevice(subscenes, 'unknown')).toBe(1);
+  expect(partNumbers(['a', 'b', 'c', 'd', 'e'], ['d', 'e'])).toEqual([4, 5]);
+  expect(partNumbers(['a', 'b', 'c', 'd', 'e'], ['a', 'c'])).toEqual([1, 3]);
+});
+
+it('steps through the columns of a row and enters the next scene at its nearest column', () => {
+  expect(stepPart(1, 3, 1)).toBe(2);
+  expect(stepPart(2, 3, 1)).toBe(3);
+  expect(stepPart(3, 3, 1)).toBeNull();
+  expect(stepPart(1, 3, -1)).toBeNull();
+  expect(stepPart(3, 3, -1)).toBe(2);
+  expect(stepPart(1, 1, 1)).toBeNull();
+  // Moving right enters from the left edge, moving left from the right edge.
+  expect(entryPart(3, 1)).toBe(1);
+  expect(entryPart(3, -1)).toBe(3);
+  expect(entryPart(1, -1)).toBe(1);
+});
+
+it('moves up and down through the rows of a card staying in the column', () => {
+  // power, MASK, LAMP, HUE p1 p2, SAT p1 p2, BRI p1 p2, tabs (two controls here).
+  const rows = [null, null, null, 'h', 'h', 's', 's', 'b', 'b', null, null];
+  expect(moveVertically(rows, 3, 1)).toBe(5);
+  expect(moveVertically(rows, 4, 1)).toBe(6);
+  expect(moveVertically(rows, 6, -1)).toBe(4);
+  expect(moveVertically(rows, 8, 1)).toBe(9);
+  expect(moveVertically(rows, 3, -1)).toBe(2);
+  expect(moveVertically(rows, 2, 1)).toBe(3);
+  expect(moveVertically(rows, 0, -1)).toBeUndefined();
+  expect(moveVertically(rows, 10, 1)).toBeUndefined();
+  // A row with fewer columns takes its last one.
+  expect(moveVertically([null, 'x', 'x', 'x', 'y'], 3, 1)).toBe(4);
+  expect(moveVertically(['x', 'x', 'x', 'y'], 3, -1)).toBe(0);
 });

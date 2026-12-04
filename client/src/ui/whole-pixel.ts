@@ -28,3 +28,11 @@ export function fitTitle(label: HTMLElement): void {
 // Refits the title (an h2 pixel label inside `container`) whenever the container resizes.
 export const observeTitle = (container: HTMLElement): void =>
   onResize(container, () => fitTitle(container.querySelector<HTMLElement>('h2 .pixel-label')!));
+
+// The hex readout of a scene with several parts (`#FF8000/#550055`) keeps its 18px size while it fits
+// beside the colour squares; when it does not (three parts, or two on the narrowest cards) it drops
+// to Silkscreen 8px (the .is-compact class), where it is a third as wide.
+export function fitHex(hex: HTMLElement): void {
+  hex.classList.remove('is-compact');
+  if (hex.scrollWidth > hex.clientWidth) hex.classList.add('is-compact');
+}

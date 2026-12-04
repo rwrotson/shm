@@ -43,8 +43,9 @@ export const MAX_SCENES = 9;
 export type CardState = {
   // The open tab screen.
   screen: ScreenName;
-  // Fader positions that are not the scene's value: EFFECT and ACTION within their zone, the MASK cursor.
-  positions: { effect?: number; mask?: number; action?: number };
+  // Fader positions that are not the scene's value: EFFECT (by part number) and ACTION within their
+  // zone, the MASK cursor.
+  positions: { effect?: Partial<Record<number, number>>; mask?: number; action?: number };
   // LAMP mode (Zigbee): HUE, SATURATION and BRIGHTNESS edit the lamp under the MASK cursor.
   lampMode: boolean;
   // The slot waiting for a second press, and its expiry.
