@@ -196,10 +196,11 @@ def test_replace_leaves_everything_when_the_library_cannot_be_opened(runtime: Ru
         await host.start()
         before = path.read_bytes() if path.exists() else None
         for error in (ConfigError("bad library"), PermissionError("denied")):
-            with patch("shm.runtime.Library.open", side_effect=error):
-                expected = ConfigError if isinstance(error, ConfigError) else LibraryWriteError
-                with pytest.raises(expected):
-                    await host.replace(new_setup)
+            with (
+                patch("shm.runtime.Library.open", side_effect=error),
+                pytest.raises(LibraryWriteError),
+            ):
+                await host.replace(new_setup)
             assert host.runtime is runtime
             assert runtime.setup == SETUP
             assert host.started
