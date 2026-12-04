@@ -1,7 +1,7 @@
 import type { Library, SceneState, SetupConfig, StateMessage } from '../../src/core/types.ts';
 
 export const setupConfig: SetupConfig = {
-  scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'] }],
+  scenes: [{ id: 'a', name: 'A', kind: 'zigbee', devices: ['a_1'], subscenes: [['a_1']] }],
   psu: null,
 };
 

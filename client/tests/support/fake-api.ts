@@ -167,13 +167,14 @@ function addScene(
   const template = Object.values(state.zones).find((zone) => zone.kind === kind)!;
   const empty = { devices: [], active: [], disabled: [], lamps: {}, revision: 0, preset: null };
   state.zones[id] = { ...structuredClone(template), id, name, ...empty };
-  if (kind === 'zigbee') config.scenes.push({ id, name, kind, devices: [] });
+  if (kind === 'zigbee') config.scenes.push({ id, name, kind, devices: [], subscenes: [[]] });
   else
     config.scenes.push({
       id,
       name,
       kind,
       devices: [],
+      subscenes: [[]],
       leds: 0,
       strips: [],
       current_limit_ma: null,

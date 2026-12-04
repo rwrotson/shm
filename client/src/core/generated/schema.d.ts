@@ -410,6 +410,8 @@ export interface components {
       psu?: boolean;
       /** Strips */
       strips?: components['schemas']['StripInput'][];
+      /** Subscenes */
+      subscenes?: string[][];
     };
     /**
      * SceneOrder
@@ -575,6 +577,8 @@ export interface components {
       name: string;
       /** Strips */
       strips: components['schemas']['StripConfig'][];
+      /** Subscenes */
+      subscenes: string[][];
     };
     /** ValidationError */
     ValidationError: {
@@ -605,6 +609,8 @@ export interface components {
       kind: 'zigbee';
       /** Name */
       name: string;
+      /** Subscenes */
+      subscenes: string[][];
     };
     /**
      * ZonePatch

@@ -5,12 +5,19 @@ import { sceneState } from '../../support/state.ts';
 
 const config: SetupConfig = {
   scenes: [
-    { id: 'z', name: 'Z', kind: 'zigbee', devices: ['l1', 'l2', 'l3'] },
+    {
+      id: 'z',
+      name: 'Z',
+      kind: 'zigbee',
+      devices: ['l1', 'l2', 'l3'],
+      subscenes: [['l1', 'l2', 'l3']],
+    },
     {
       id: 's',
       name: 'S',
       kind: 'strip',
       devices: ['s_1', 's_2'],
+      subscenes: [['s_1', 's_2']],
       leds: 150,
       strips: [
         { id: 's_1', leds: 100 },

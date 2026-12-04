@@ -37,6 +37,7 @@ def test_create_scene_derives_a_unique_id(app: FastAPI, runtime: Runtime, tmp_pa
         "name": "Strip A",
         "kind": "strip",
         "devices": [],
+        "subscenes": [[]],
         "leds": 0,
         "strips": [],
         "current_limit_ma": None,
@@ -54,7 +55,13 @@ def test_create_scene_derives_a_unique_id(app: FastAPI, runtime: Runtime, tmp_pa
         "/api/setup/scenes",
         json={"name": "Desk", "kind": "zigbee", "id": "desk"},
     ).json()
-    assert scenes(zigbee)["desk"] == {"id": "desk", "name": "Desk", "kind": "zigbee", "devices": []}
+    assert scenes(zigbee)["desk"] == {
+        "id": "desk",
+        "name": "Desk",
+        "kind": "zigbee",
+        "devices": [],
+        "subscenes": [[]],
+    }
     # The group of a new Zigbee scene is its id, which must not be a lamp's name.
     clash = request(app, "POST", "/api/setup/scenes", json={"name": "Zigbee A 2", "kind": "zigbee"})
     assert clash.status_code == 422
@@ -266,3 +273,44 @@ def test_devices_come_from_the_bridge(tmp_path: Path) -> None:
 
     controller.handle_report(BRIDGE_STATE, {"state": "offline"})
     assert request(app, "GET", "/api/devices").status_code == 503
+
+
+def test_edit_subscenes_keeps_the_partition_consistent(app: FastAPI) -> None:
+    url = "/api/setup/scenes/zigbee_a"
+    lamps = [f"zigbee_a_{n}" for n in range(1, 6)]
+
+    def patch(**changes: Any) -> dict[str, Any]:
+        response = request(app, "PATCH", url, json=changes)
+        assert response.status_code == 200, response.text
+        return scenes(response.json())["zigbee_a"]
+
+    scene = patch(subscenes=[lamps[:2], lamps[2:]])
+    assert scene["subscenes"] == [lamps[:2], lamps[2:]]
+    assert [name for name, _ in current(app).setup.scene("zigbee_a").part_groups] == [
+        "group_a_part1",
+        "group_a_part2",
+    ]
+    # A removed lamp leaves its part; a new lamp joins part 1.
+    scene = patch(lamps=[*lamps[1:], "fresh"])
+    assert scene["subscenes"] == [[lamps[1], "fresh"], lamps[2:]]
+    # A part that loses its last lamp vanishes; one part left means no split.
+    scene = patch(lamps=[lamps[1], "fresh"])
+    assert scene["subscenes"] == [[lamps[1], "fresh"]]
+    assert "subscenes" not in current(app).setup.to_data()["scenes"][2]
+    # Without a split a lamp change leaves no partition either.
+    assert patch(lamps=["fresh"])["subscenes"] == [["fresh"]]
+    # Subscenes and lamps in one request are validated together.
+    scene = patch(lamps=["a", "b", "c"], subscenes=[["a"], ["b"], ["c"]])
+    assert scene["subscenes"] == [["a"], ["b"], ["c"]]
+    assert patch(lamps=[])["subscenes"] == [[]]
+    for bad in ([["x"]], [["a"], []], [["a"], ["b"], ["c"], ["d"]]):
+        response = request(app, "PATCH", url, json={"subscenes": bad})
+        assert response.status_code == 422
+
+
+def test_edit_subscenes_of_a_strip_scene(app: FastAPI) -> None:
+    url = "/api/setup/scenes/strip_b"
+    body = request(app, "PATCH", url, json={"subscenes": [["strip_b_1"], ["strip_b_2"]]}).json()
+    assert scenes(body)["strip_b"]["subscenes"] == [["strip_b_1"], ["strip_b_2"]]
+    body = request(app, "PATCH", url, json={"strips": [{"id": "n", "leds": 5}]}).json()
+    assert scenes(body)["strip_b"]["subscenes"] == [["n"]]

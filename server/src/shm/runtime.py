@@ -140,4 +140,10 @@ class RuntimeHost:
 
 
 def _zigbee_groups(setup: Setup) -> set[str]:
-    return {scene.topic for scene in setup.scenes if scene.kind == "zigbee"}
+    """Every Zigbee2MQTT group the setup wants: scene groups and part groups."""
+    return {
+        group
+        for scene in setup.scenes
+        if scene.kind == "zigbee"
+        for group in (scene.topic, *(name for name, _ in scene.part_groups))
+    }

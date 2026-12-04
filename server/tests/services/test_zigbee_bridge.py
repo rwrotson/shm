@@ -278,3 +278,56 @@ def test_read_devices_keeps_models_and_lights() -> None:
     assert [device.name for device in bridge.light_devices() or []] == ["bulb"]
     bridge.reset()
     assert bridge.devices is None
+
+
+def test_part_groups_decide_readiness() -> None:
+    lamps = ["l1", "l2", "l3"]
+    setup = parse_setup(
+        {
+            "scenes": [
+                {
+                    "id": "g",
+                    "name": "G",
+                    "kind": "zigbee",
+                    "lamps": lamps,
+                    "subscenes": [["l1"], ["l2", "l3"]],
+                },
+            ],
+        },
+    )
+    scene = setup.scene("g")
+    zone = initial_zones(setup)["g"]
+    devices = [
+        {"ieee_address": f"0x{n}", "friendly_name": name} for n, name in enumerate(lamps, start=1)
+    ]
+    bridge = ZigbeeBridge()
+    bridge.online = True
+    bridge.handle(BRIDGE_DEVICES, devices)
+
+    def members(*names: str) -> list[dict[str, object]]:
+        return [{"ieee_address": f"0x{lamps.index(name) + 1}"} for name in names]
+
+    def check(part1: list[str] | None, part2: list[str] | None, scene_group: str = "g") -> None:
+        report = [{"friendly_name": "g", "members": members(*lamps)}]
+        for name, held in (("g_part1", part1), ("g_part2", part2)):
+            if held is not None:
+                report.append({"friendly_name": name, "members": members(*held)})
+        bridge.handle(BRIDGE_GROUPS, report)
+        bridge.update_status(zone, scene_group, scene.part_groups)
+
+    check(["l1"], ["l2", "l3"])
+    assert zone.error is None
+    check(None, ["l2", "l3"])
+    assert not zone.online
+    assert zone.error == "Part 1 group: Zigbee group is missing"
+    check(["l1"], ["l2"])
+    assert zone.error == "Part 2 group: Bulbs in group: 1/2"
+    check(["l1"], ["l2", "l3", "l1"])
+    assert zone.error == "Part 2 group: Zigbee group has unexpected members"
+    # A disabled lamp need not be in its part group.
+    zone.disabled = ["l3"]
+    check(["l1"], ["l2"])
+    assert zone.error is None
+    # The scene group is checked first.
+    check(["l1"], ["l2"], scene_group="missing")
+    assert zone.error == "Zigbee group is missing"

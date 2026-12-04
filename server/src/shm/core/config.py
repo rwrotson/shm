@@ -7,7 +7,7 @@ import os
 import re
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,6 +16,7 @@ from shm.core.mqtt_topics import (
     BRIDGE_TOPICS,
     command_topic,
     is_group_response,
+    part_group_name,
     strip_prefix,
     strip_state_topic,
     zigbee_command_topic,
@@ -31,6 +32,8 @@ SETUP_FILE = "setup.json"
 KINDS = ("strip", "zigbee")
 # The panel numbers scenes with the digit keys 1–9.
 MAX_SCENES = 9
+# A scene splits into at most this many subscenes (parts), each with its own H/S/B.
+MAX_PARTS = 3
 _ID = re.compile(r"^[a-z0-9_]+$")
 
 Kind = Literal["strip", "zigbee"]
@@ -61,6 +64,24 @@ class Scene:
     topic: str
     strips: tuple[Strip, ...] = ()
     current_limit_ma: int | None = None
+    # The partition of `devices` into 2..MAX_PARTS non-empty parts, each in scene order; empty
+    # when the scene is not split (use `parts`).
+    subscenes: tuple[tuple[str, ...], ...] = ()
+
+    @property
+    def parts(self) -> tuple[tuple[str, ...], ...]:
+        """The effective partition of the devices: the subscenes, or all devices as one part."""
+        return self.subscenes or (self.devices,)
+
+    @property
+    def part_groups(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """Zigbee: each part's group friendly name and lamps; empty with fewer than two parts."""
+        if self.kind != "zigbee":
+            return ()
+        return tuple(
+            (part_group_name(self.topic, number), part)
+            for number, part in enumerate(self.subscenes, start=1)
+        )
 
     @property
     def leds(self) -> int:
@@ -100,6 +121,7 @@ class Setup:
                     "name": scene.name,
                     "kind": scene.kind,
                     "devices": list(scene.devices),
+                    "subscenes": [list(part) for part in scene.parts],
                     **(
                         {
                             "leds": scene.leds,
@@ -138,11 +160,14 @@ class Setup:
 def _scene_data(scene: Scene) -> dict[str, Any]:
     data: dict[str, Any] = {"id": scene.id, "name": scene.name, "kind": scene.kind}
     if scene.kind == "zigbee":
-        return {**data, "group": scene.topic, "lamps": list(scene.devices)}
-    data["topic"] = scene.topic
-    if scene.current_limit_ma is not None:
-        data["current_limit_ma"] = scene.current_limit_ma
-    data["strips"] = [{"id": strip.id, "leds": strip.leds} for strip in scene.strips]
+        data |= {"group": scene.topic, "lamps": list(scene.devices)}
+    else:
+        data["topic"] = scene.topic
+        if scene.current_limit_ma is not None:
+            data["current_limit_ma"] = scene.current_limit_ma
+        data["strips"] = [{"id": strip.id, "leds": strip.leds} for strip in scene.strips]
+    if scene.subscenes:
+        data["subscenes"] = [list(part) for part in scene.subscenes]
     return data
 
 
@@ -213,16 +238,32 @@ def _validate_mqtt_topics(scenes: tuple[Scene, ...]) -> None:
         owners[topic] = owner
 
     for scene in scenes:
-        owner = f"scene {scene.id!r}"
-        if scene.kind == "zigbee":
-            group = f"{owner} Zigbee group {scene.topic!r}"
-            claim(zigbee_command_topic(scene.topic), f"{group} command")
-            claim(zigbee_state_topic(scene.topic), f"{group} state")
-            for lamp in scene.devices:
-                claim(zigbee_command_topic(lamp), f"{owner} Zigbee lamp {lamp!r} command")
-        else:
-            claim(command_topic(scene.topic), f"{owner} strip command")
-            claim(strip_state_topic(scene.topic), f"{owner} strip state")
+        for topic, owner in _scene_topics(scene):
+            claim(topic, owner)
+
+
+def _scene_topics(scene: Scene) -> list[tuple[str, str]]:
+    """The MQTT topics a scene uses, each with its owner for error messages."""
+    owner = f"scene {scene.id!r}"
+    if scene.kind == "strip":
+        return [
+            (command_topic(scene.topic), f"{owner} strip command"),
+            (strip_state_topic(scene.topic), f"{owner} strip state"),
+        ]
+    groups = [(scene.topic, f"{owner} Zigbee group")]
+    groups += [
+        (name, f"{owner} part {number} Zigbee group")
+        for number, (name, _) in enumerate(scene.part_groups, start=1)
+    ]
+    topics = []
+    for name, label in groups:
+        topics.append((zigbee_command_topic(name), f"{label} {name!r} command"))
+        topics.append((zigbee_state_topic(name), f"{label} {name!r} state"))
+    topics += [
+        (zigbee_command_topic(lamp), f"{owner} Zigbee lamp {lamp!r} command")
+        for lamp in scene.devices
+    ]
+    return topics
 
 
 def _scene(raw: object) -> Scene:
@@ -236,13 +277,42 @@ def _scene(raw: object) -> Scene:
     kind = raw.get("kind")
     if kind not in KINDS:
         raise ConfigError(f"{where}: kind must be one of {', '.join(KINDS)}")
-    if kind == "zigbee":
-        return _zigbee_scene(raw, scene_id, name, where)
-    return _strip_scene(raw, scene_id, name, where)
+    scene = (
+        _zigbee_scene(raw, scene_id, name, where)
+        if kind == "zigbee"
+        else _strip_scene(raw, scene_id, name, where)
+    )
+    if "subscenes" not in raw:
+        return scene
+    return replace(scene, subscenes=_subscenes(raw["subscenes"], scene.devices, where))
+
+
+def _subscenes(
+    raw: object,
+    devices: tuple[str, ...],
+    where: str,
+) -> tuple[tuple[str, ...], ...]:
+    if not isinstance(raw, list) or not all(isinstance(part, list) for part in raw):
+        raise ConfigError(f"{where}: subscenes must be a list of lists of device ids")
+    if not 1 <= len(raw) <= MAX_PARTS:
+        raise ConfigError(f"{where}: subscenes must have 1 to {MAX_PARTS} parts, got {len(raw)}")
+    if not all(part for part in raw):
+        raise ConfigError(f"{where}: a subscene must not be empty")
+    placed = [device for part in raw for device in part]
+    for device in placed:
+        if device not in devices:
+            raise ConfigError(f"{where}: subscenes name unknown device {device!r}")
+    _unique(placed, f"{where} subscene device")
+    missing = [device for device in devices if device not in placed]
+    if missing:
+        raise ConfigError(f"{where}: device {missing[0]!r} is in no subscene")
+    if len(raw) == 1:
+        return ()
+    return tuple(tuple(device for device in devices if device in part) for part in raw)
 
 
 def _zigbee_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> Scene:
-    _only(raw, {"id", "name", "kind", "group", "lamps"}, where)
+    _only(raw, {"id", "name", "kind", "group", "lamps", "subscenes"}, where)
     # A new scene starts without lamps; it stays offline until lamps are added.
     lamps = raw.get("lamps")
     if not isinstance(lamps, list) or not all(isinstance(lamp, str) and lamp for lamp in lamps):
@@ -252,7 +322,7 @@ def _zigbee_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> 
 
 
 def _strip_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> Scene:
-    _only(raw, {"id", "name", "kind", "topic", "current_limit_ma", "strips"}, where)
+    _only(raw, {"id", "name", "kind", "topic", "current_limit_ma", "strips", "subscenes"}, where)
     raw_strips = raw.get("strips")
     if not isinstance(raw_strips, list):
         raise ConfigError(f"{where}: strips must be a list of {{ id, leds }}")

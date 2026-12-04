@@ -27,6 +27,11 @@ def strip_state_topic(prefix: str) -> str:
     return f"{prefix}/state"
 
 
+def part_group_name(group: str, number: int) -> str:
+    """Return the Zigbee2MQTT friendly name of a scene group's part group (number from 1)."""
+    return f"{group}_part{number}"
+
+
 def zigbee_state_topic(name: str) -> str:
     """Return the Zigbee2MQTT state topic for a friendly name."""
     return f"{ZIGBEE_BASE}/{name}"

@@ -5,9 +5,9 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from shm.core.config import Setup
 from shm.core.logs import get_logger
 from shm.core.mqtt_topics import group_request_topic
-from shm.devices.adapters import LightAdapter, ZigbeeGroupAdapter
 from shm.devices.zones import ZoneState
 from shm.services.zigbee_bridge import ZigbeeBridge
 
@@ -26,8 +26,9 @@ MEMBER_REMOVE = "members/remove"
 class ZigbeeGroups:
     """Send the group, member add and member remove requests the setup needs, each once.
 
-    Only groups of the setup's Zigbee scenes (and groups queued by `drop`) are touched. A request
-    is not repeated until the group's member list changes in `bridge/groups` or `timeout` passes.
+    Only groups of the setup's Zigbee scenes and their part groups (and groups queued by `drop`)
+    are touched. A request is not repeated until the group's member list changes in
+    `bridge/groups` or `timeout` passes.
     """
 
     timeout = 10.0
@@ -36,17 +37,19 @@ class ZigbeeGroups:
         self,
         bridge: ZigbeeBridge,
         zones: Mapping[str, ZoneState],
-        adapters: Mapping[str, LightAdapter],
+        setup: Setup,
         publish: Publish,
         ready: Callable[[], bool],
     ) -> None:
         self._bridge = bridge
         self._zones = zones
-        self._groups = {
-            adapter.group: zone_id
-            for zone_id, adapter in adapters.items()
-            if isinstance(adapter, ZigbeeGroupAdapter)
-        }
+        # Every group the setup wants (scene groups and part groups): its scene and its lamps.
+        self._groups: dict[str, tuple[str, tuple[str, ...]]] = {}
+        for scene in setup.scenes:
+            if scene.kind == "zigbee":
+                self._groups[scene.topic] = (scene.id, scene.devices)
+                for part_group, lamps in scene.part_groups:
+                    self._groups[part_group] = (scene.id, lamps)
         self._publish = publish
         self._ready = ready
         self.sent: dict[Request, float] = {}
@@ -93,7 +96,8 @@ class ZigbeeGroups:
             ),
             None,
         )
-        zone = self._zones.get(self._groups.get(group, "")) if group is not None else None
+        owner = self._groups.get(group) if group is not None else None
+        zone = self._zones.get(owner[0]) if owner is not None else None
         if report.get("status") == "error":
             message = report.get("error")
             message = message if isinstance(message, str) and message else "Group request failed"
@@ -115,20 +119,20 @@ class ZigbeeGroups:
         current = bridge.group_members
         paired = set(bridge.device_names.values())
         wanted: list[Request] = []
-        for group, zone_id in self._groups.items():
+        for group, (zone_id, lamps_of_group) in self._groups.items():
             zone = self._zones[zone_id]
             members = current.get(group)
             if members is None:
-                if zone.devices:
+                if lamps_of_group:
                     wanted.append((group, None, ADD))
                 continue
             present = {self._name(address): address for address in members}
             for name, address in present.items():
-                if name not in zone.devices:
+                if name not in lamps_of_group:
                     wanted.append((group, name or address, MEMBER_REMOVE))
             wanted.extend(
                 (group, lamp, MEMBER_ADD)
-                for lamp in zone.devices
+                for lamp in lamps_of_group
                 if lamp not in zone.disabled and lamp in paired and lamp not in present
             )
             if not any(request[0] == group for request in wanted):

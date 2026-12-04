@@ -47,12 +47,47 @@ def edit_scene(setup: Setup, scene_id: str, changes: dict[str, Any]) -> Setup:
             raise InvalidInputError(f"{key} is only available for {kind} scenes")
     if "name" in changes:
         scene["name"] = changes["name"].strip()
+    before = _devices(scene)
     if "lamps" in changes:
         scene["lamps"] = list(changes["lamps"])
     _edit_strips(scene, changes)
+    _edit_subscenes(scene, before, changes.get("subscenes"))
     if "psu" in changes:
         _feed(data, scene_id, fed=changes["psu"])
     return _parse(data)
+
+
+def _devices(scene: dict[str, Any]) -> list[str]:
+    if scene["kind"] == "zigbee":
+        return list(scene["lamps"])
+    return [strip["id"] for strip in scene["strips"]]
+
+
+def _edit_subscenes(
+    scene: dict[str, Any],
+    before: list[str],
+    given: list[list[str]] | None,
+) -> None:
+    """Keep the partition consistent with the devices unless the change gives a new one.
+
+    Removed devices drop out of their part, parts left empty vanish, and new devices join part 1.
+    """
+    if given is not None:
+        scene["subscenes"] = [list(part) for part in given]
+        return
+    parts: list[list[str]] | None = scene.get("subscenes")
+    if parts is None:
+        return
+    devices = _devices(scene)
+    kept = [[device for device in part if device in devices] for part in parts]
+    kept = [part for part in kept if part]
+    added = [device for device in devices if device not in before]
+    if added and kept:
+        kept[0].extend(added)
+    if len(kept) > 1:
+        scene["subscenes"] = kept
+    else:
+        scene.pop("subscenes")
 
 
 def _edit_strips(scene: dict[str, Any], changes: dict[str, Any]) -> None:

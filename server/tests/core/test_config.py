@@ -44,6 +44,7 @@ def test_fixture_defaults_and_public_view() -> None:
         "name": "Strip Alpha",
         "kind": "strip",
         "devices": ["strip_a_1"],
+        "subscenes": [["strip_a_1"]],
         "leds": 432,
         "strips": [{"id": "strip_a_1", "leds": 432}],
         "current_limit_ma": 8000,
@@ -53,6 +54,7 @@ def test_fixture_defaults_and_public_view() -> None:
         "name": "Zigbee Alpha",
         "kind": "zigbee",
         "devices": [f"zigbee_a_{n}" for n in range(1, 6)],
+        "subscenes": [[f"zigbee_a_{n}" for n in range(1, 6)]],
     }
     assert public["psu"] == {
         "rating_ma": 10000,
@@ -320,3 +322,90 @@ def test_broken_stored_setup_names_the_file(tmp_path: Path, text: str, message: 
     with pytest.raises(ConfigError, match=re.escape(f"{stored}: ")) as error:
         load_setup(FIXTURE, stored)
     assert message in str(error.value)
+
+
+def split(scene_id: str, parts: list[list[str]]) -> dict[str, Any]:
+    data = fixture_data()
+    next(scene for scene in data["scenes"] if scene["id"] == scene_id)["subscenes"] = parts
+    return data
+
+
+def test_subscenes_default_to_one_part_and_follow_scene_order() -> None:
+    setup = load_setup(FIXTURE)
+    assert setup.scene("zigbee_b").subscenes == ()
+    assert setup.scene("zigbee_b").parts == (setup.scene("zigbee_b").devices,)
+    assert setup.scene("zigbee_b").part_groups == ()
+    assert setup.scene("strip_b").part_groups == ()
+    assert parse_setup(empty_scenes_data()).scene("zigbee_b").parts == ((),)
+    # One explicit part is the same as none.
+    one = parse_setup(split("zigbee_b", [["zigbee_b_3", "zigbee_b_1", "zigbee_b_2"]]))
+    assert one.scene("zigbee_b") == setup.scene("zigbee_b")
+    assert "subscenes" not in one.to_data()["scenes"][3]
+
+
+def test_subscenes_split_zigbee_and_strip_scenes() -> None:
+    data = split("zigbee_b", [["zigbee_b_3", "zigbee_b_1"], ["zigbee_b_2"]])
+    next(s for s in data["scenes"] if s["id"] == "strip_b")["subscenes"] = [
+        ["strip_b_2"],
+        ["strip_b_1"],
+    ]
+    setup = parse_setup(data)
+    zigbee = setup.scene("zigbee_b")
+    assert zigbee.parts == (("zigbee_b_1", "zigbee_b_3"), ("zigbee_b_2",))
+    assert zigbee.part_groups == (
+        ("zigbee_b_part1", ("zigbee_b_1", "zigbee_b_3")),
+        ("zigbee_b_part2", ("zigbee_b_2",)),
+    )
+    assert setup.scene("strip_b").parts == (("strip_b_2",), ("strip_b_1",))
+    assert setup.scene("strip_b").part_groups == ()
+    public = setup.public()["scenes"]
+    assert public[3]["subscenes"] == [["zigbee_b_1", "zigbee_b_3"], ["zigbee_b_2"]]
+    assert public[1]["subscenes"] == [["strip_b_2"], ["strip_b_1"]]
+    assert setup.to_data()["scenes"][3]["subscenes"] == [
+        ["zigbee_b_1", "zigbee_b_3"],
+        ["zigbee_b_2"],
+    ]
+    assert parse_setup(json.loads(json.dumps(setup.to_data()))) == setup
+
+
+@pytest.mark.parametrize(
+    ("parts", "message"),
+    [
+        ([["zigbee_b_1", "zigbee_b_2"]] * 2, "duplicate scene zigbee_b subscene device"),
+        ([["zigbee_b_1"], ["zigbee_b_2"]], "device 'zigbee_b_3' is in no subscene"),
+        ([["zigbee_b_1"], ["zigbee_b_2"], ["zigbee_b_3"], []], "1 to 3 parts, got 4"),
+        ([["zigbee_b_1", "zigbee_b_2", "zigbee_b_3"], []], "a subscene must not be empty"),
+        ([], "1 to 3 parts, got 0"),
+        ([["zigbee_b_1", "zigbee_b_2"], ["zigbee_b_3", "ghost"]], "unknown device 'ghost'"),
+        ("zigbee_b_1", "list of lists"),
+        ([["zigbee_b_1", "zigbee_b_2", "zigbee_b_3"], "x"], "list of lists"),
+    ],
+)
+def test_invalid_subscenes_are_rejected(parts: Any, message: str) -> None:
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        parse_setup(split("zigbee_b", parts))
+
+
+def test_four_parts_are_rejected_even_when_complete() -> None:
+    data = split("zigbee_a", [[f"zigbee_a_{n}"] for n in range(1, 5)] + [["zigbee_a_5"]])
+    with pytest.raises(ConfigError, match="1 to 3 parts, got 5"):
+        parse_setup(data)
+
+
+def test_part_groups_claim_their_topics() -> None:
+    data = split("zigbee_b", [["zigbee_b_1"], ["zigbee_b_2", "zigbee_b_3"]])
+    scenes = {scene["id"]: scene for scene in data["scenes"]}
+    scenes["zigbee_c"]["group"] = "zigbee_b_part2"
+    with pytest.raises(ConfigError) as error:
+        parse_setup(data)
+    assert str(error.value) == (
+        "MQTT topic 'zigbee2mqtt/zigbee_b_part2/set' is shared by "
+        "scene 'zigbee_b' part 2 Zigbee group 'zigbee_b_part2' command and "
+        "scene 'zigbee_c' Zigbee group 'zigbee_b_part2' command"
+    )
+    # A lamp may not take a part group's name either.
+    data = split("zigbee_b", [["zigbee_b_1"], ["zigbee_b_2", "zigbee_b_3"]])
+    scenes = {scene["id"]: scene for scene in data["scenes"]}
+    scenes["zigbee_c"]["lamps"][0] = "zigbee_b_part1"
+    with pytest.raises(ConfigError, match="zigbee_b_part1"):
+        parse_setup(data)

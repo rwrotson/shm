@@ -44,6 +44,8 @@ class SceneEdit(BaseModel):
     # Zigbee lamp friendly names in MASK order.
     lamps: list[Name] | MISSING = MISSING
     strips: list[StripInput] | MISSING = MISSING
+    # The partition of the scene's devices into 1-3 parts, as lamp names or strip ids.
+    subscenes: list[list[Name]] | MISSING = MISSING
     # null removes the limit.
     current_limit_ma: StrictInt | MISSING | None = MISSING
     # Whether the power supply feeds this strip scene.

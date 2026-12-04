@@ -83,7 +83,7 @@ class Controller:
         self.groups = ZigbeeGroups(
             self.bridge,
             self.zones,
-            self.adapters,
+            setup,
             self.transport.request,
             lambda: not self.demo and self.mqtt_connected and self.bridge.online,
         )
@@ -117,7 +117,7 @@ class Controller:
             self.panels.close()
 
     def drop_groups(self, groups: set[str]) -> None:
-        """Remove the Zigbee2MQTT groups of deleted scenes as soon as the bridge is reachable."""
+        """Remove Zigbee2MQTT groups (scene and part groups) the setup dropped, once reachable."""
         self.groups.drop(groups)
         self.groups.reconcile()
 
@@ -202,7 +202,7 @@ class Controller:
                 self.panels.broadcast()
             return
         if self.bridge.handle(topic, report):
-            self.bridge.update_all(self.zones, self.adapters)
+            self.bridge.update_all(self.zones, self.adapters, self.setup)
             if topic == BRIDGE_GROUPS:
                 self.groups.groups_changed()
             self.groups.reconcile()
@@ -221,7 +221,7 @@ class Controller:
         if online != was_online:
             log.info("Zigbee2MQTT bridge %s", "online" if online else "offline")
         self.bridge.online = online
-        self.bridge.update_all(self.zones, self.adapters)
+        self.bridge.update_all(self.zones, self.adapters, self.setup)
         if online and not was_online:
             self.transport.retry_pending_off()
             self.groups.reconcile()
@@ -246,7 +246,7 @@ class Controller:
             state.preset = None
             self.transport.invalidate_sent(zone_id)
         if group is not None and report.get("online") is not False and not report.get("error"):
-            self.bridge.update_all(self.zones, self.adapters)
+            self.bridge.update_all(self.zones, self.adapters, self.setup)
         self.panels.broadcast()
 
     def zone(self, zone_id: str) -> ZoneState:
@@ -278,7 +278,11 @@ class Controller:
         apply_patch(state, changes)
         adapter = self.adapters[zone_id]
         if not self.demo and has_conf and isinstance(adapter, ZigbeeGroupAdapter):
-            self.bridge.update_status(state, adapter.group)
+            self.bridge.update_status(
+                state,
+                adapter.group,
+                self.setup.scene(zone_id).part_groups,
+            )
             self.transport.disable_lamps(zone_id, newly_disabled)
         if self.demo or (isinstance(adapter, ZigbeeGroupAdapter) and not state.online):
             state.pending = False

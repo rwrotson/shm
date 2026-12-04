@@ -1,6 +1,7 @@
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
+from shm.core.config import Setup
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS
 from shm.devices.adapters import LightAdapter, ZigbeeGroupAdapter
 from shm.devices.zones import ZoneState
@@ -53,14 +54,22 @@ class ZigbeeBridge:
         self,
         zones: Mapping[str, ZoneState],
         adapters: Mapping[str, LightAdapter],
+        setup: Setup,
     ) -> None:
         """Recheck the readiness of every Zigbee group scene."""
         for zone_id, adapter in adapters.items():
             if isinstance(adapter, ZigbeeGroupAdapter):
-                self.update_status(zones[zone_id], adapter.group)
+                self.update_status(zones[zone_id], adapter.group, setup.scene(zone_id).part_groups)
 
-    def update_status(self, zone: ZoneState, group: str) -> None:
-        """Set a Zigbee scene online when its group holds exactly its enabled lamps."""
+    def update_status(
+        self,
+        zone: ZoneState,
+        group: str,
+        parts: Sequence[tuple[str, Sequence[str]]] = (),
+    ) -> None:
+        """Set a Zigbee scene online when its group, and each part group, hold exactly the
+        enabled lamps. `parts` lists the part groups and their lamps (none for an unsplit scene).
+        """
         zone.online = False
         zone.errors.status = None
         zone.errors.group = None
@@ -69,22 +78,35 @@ class ZigbeeBridge:
             return
         if not self.online or self.group_members is None or self.device_names is None:
             return
-        members = self.group_members.get(group)
+        error = self._group_error(group, zone.devices, zone.disabled)
+        for number, (part_group, lamps) in enumerate(parts, start=1):
+            if error is not None:
+                break
+            part_error = self._group_error(part_group, lamps, zone.disabled)
+            if part_error is not None:
+                error = f"Part {number} group: {part_error}"
+        zone.errors.group = error
+        zone.online = error is None
+
+    def _group_error(
+        self,
+        group: str,
+        devices: Sequence[str],
+        disabled: Collection[str],
+    ) -> str | None:
+        """Return why the group does not hold exactly the enabled devices, or None."""
+        members = (self.group_members or {}).get(group)
         if members is None:
-            zone.errors.group = "Zigbee group is missing"
-            return
-        names = {
-            self.device_names.get(address) if address is not None else None for address in members
-        }
-        if names.difference(zone.devices):
-            zone.errors.group = "Zigbee group has unexpected members"
-            return
-        enabled = set(zone.devices).difference(zone.disabled)
+            return "Zigbee group is missing"
+        device_names = self.device_names or {}
+        names = {device_names.get(address) if address is not None else None for address in members}
+        if names.difference(devices):
+            return "Zigbee group has unexpected members"
+        enabled = set(devices).difference(disabled)
         count = len(enabled.intersection(names))
         if count < len(enabled):
-            zone.errors.group = f"Bulbs in group: {count}/{len(enabled)}"
-            return
-        zone.online = True
+            return f"Bulbs in group: {count}/{len(enabled)}"
+        return None
 
 
 def read_group_members(report: object) -> dict[str, list[str | None]] | None:

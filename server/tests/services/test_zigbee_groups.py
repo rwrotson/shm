@@ -8,6 +8,7 @@ from shm.core.config import Setup
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE, group_request_topic
 from shm.runtime import Runtime, RuntimeHost
 from shm.services.controller import Controller
+from shm.services.setup_editor import edit_scene
 from shm.services.zigbee_groups import ZigbeeGroups
 from tests.support.mqtt import FakeMqtt
 from tests.support.setup import BRIDGE_DEVICE_LIST, SETUP, group_report
@@ -238,3 +239,76 @@ def test_demo_mode_publishes_nothing(runtime: Runtime) -> None:
     controller.handle_report(BRIDGE_GROUPS, [])
     controller.drop_groups({GROUP_A})
     assert controller.groups.sent == {}
+
+
+PART1, PART2 = f"{GROUP_A}_part1", f"{GROUP_A}_part2"
+
+
+def split_controller(runtime: Runtime, client: FakeMqtt) -> Controller:
+    setup = edit_scene(SETUP, "zigbee_a", {"subscenes": [list(LAMPS_A[:2]), list(LAMPS_A[2:])]})
+    env = runtime.env.model_copy(update={"shm_demo": False})
+    return Controller(setup, runtime.library, env, mqtt_factory=client.factory)
+
+
+def test_part_groups_are_added_and_synced(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller = split_controller(runtime, live[1])
+    groups = [
+        *full_groups(controller),
+        # Part 1 lacks a lamp and holds a foreign one; part 2 does not exist yet.
+        group_report(PART1, [LAMPS_A[0], LAMPS_A[3]]),
+    ]
+
+    async def scenario(controller: Controller, client: FakeMqtt) -> None:
+        assert sorted(requests(client), key=str) == sorted(
+            [
+                (MEMBER_ADD, {"group": PART1, "device": LAMPS_A[1]}),
+                (MEMBER_REMOVE, {"group": PART1, "device": LAMPS_A[3]}),
+                (ADD, {"friendly_name": PART2}),
+            ],
+            key=str,
+        )
+        # A failed part request is shown on the scene.
+        client.report(
+            "zigbee2mqtt/bridge/response/group/add",
+            {"status": "error", "error": "No", "data": {"friendly_name": PART2}},
+        )
+        await asyncio.sleep(0)
+        assert controller.zone("zigbee_a").errors.sync == "No"
+
+    run((controller, live[1]), groups, scenario)
+
+
+def test_part_group_skips_disabled_lamps(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller = split_controller(runtime, live[1])
+    controller.zone("zigbee_a").disabled = [LAMPS_A[2]]
+    groups = [*full_groups(controller), group_report(PART1, list(LAMPS_A[:2]))]
+    groups.append(group_report(PART2, list(LAMPS_A[3:])))
+
+    async def scenario(controller: Controller, client: FakeMqtt) -> None:
+        assert requests(client) == []
+
+    run((controller, live[1]), groups, scenario)
+
+
+def test_host_replace_queues_dropped_part_groups(runtime: Runtime) -> None:
+    split = edit_scene(SETUP, "zigbee_a", {"subscenes": [list(LAMPS_A[:2]), list(LAMPS_A[2:])]})
+    three = edit_scene(split, "zigbee_a", {"subscenes": [[a] for a in LAMPS_A[:2]] + [LAMPS_A[2:]]})
+    host = RuntimeHost(runtime)
+
+    async def main() -> None:
+        # Splitting adds groups and drops none.
+        assert (await host.replace(split)).controller.groups.dropped == set()
+        assert (await host.replace(three)).controller.groups.dropped == set()
+        # Two parts again: part 3 is gone. Then no split: both part groups are gone.
+        fewer = await host.replace(split)
+        assert fewer.controller.groups.dropped == {f"{GROUP_A}_part3"}
+        whole = await host.replace(SETUP)
+        assert whole.controller.groups.dropped == {PART1, PART2}
+
+    asyncio.run(main())

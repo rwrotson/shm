@@ -21,6 +21,8 @@ class StripSceneConfig(BaseModel):
     name: str
     kind: Literal["strip"]
     devices: list[str]
+    # The partition of the devices into 1-3 subscenes (one part with every device when not split).
+    subscenes: list[list[str]]
     leds: int
     strips: list[StripConfig]
     current_limit_ma: int | None
@@ -33,6 +35,8 @@ class ZigbeeSceneConfig(BaseModel):
     name: str
     kind: Literal["zigbee"]
     devices: list[str]
+    # The partition of the lamps into 1-3 subscenes (one part with every lamp when not split).
+    subscenes: list[list[str]]
 
 
 SceneConfig = Annotated[StripSceneConfig | ZigbeeSceneConfig, Field(discriminator="kind")]
