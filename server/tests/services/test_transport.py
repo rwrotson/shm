@@ -1,17 +1,22 @@
 import asyncio
+import logging
+import time
 from collections.abc import Coroutine
 from typing import Any
 from unittest.mock import Mock
 
 import paho.mqtt.client as mqtt
 import pytest
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.reasoncodes import ReasonCode
 
+from shm.core.env import EnvSettings
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS
 from shm.devices.adapters import ZigbeeGroupAdapter, level_command
 from shm.devices.zones import ZonePatch
 from shm.services.controller import Controller
 from shm.services.mqtt import scene_sender
-from shm.services.mqtt.connection import RECONNECT_MAX_S, paho_client
+from shm.services.mqtt.connection import RECONNECT_MAX_S, MqttConnection, paho_client
 from shm.services.pacing import BroadcastWindow, Plan, plan_send
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, run_live
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
@@ -197,6 +202,56 @@ def test_reserved_broadcast_waits_for_the_fader_to_rest(
     assert final["transtime"] <= 1
 
 
+def test_settle_waits_for_broadcast_capacity_beyond_the_reserve(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    group = "zigbee2mqtt/group_a/set"
+    # Power on (3) and the raw level (1) leave 1 free: the settle's 2 need 3 with the reserve.
+    controller.transport.window = BroadcastWindow(5, 0.3)
+    window = controller.transport.window
+
+    async def scenario() -> None:
+        await controller.patch("zigbee_a", ZonePatch(power=True))
+        await asyncio.sleep(0)
+        await controller.patch("zigbee_a", ZonePatch(brightness=20))
+        async with asyncio.timeout(1):
+            while len(client.published) < 2:  # noqa: ASYNC110 - polling the fake transport
+                await asyncio.sleep(0.005)
+        # Past the settle delay the correction still waits for the window.
+        await asyncio.sleep(ZigbeeGroupAdapter.settle_delay * 2)
+        assert len(client.published) == 2
+        assert window.free(time.monotonic()) - 1 < 2
+        await idle(controller)
+
+    run_live(live, scenario)
+    assert client.published[2:] == [(group, {"brightness": 51, "transition": 0})]
+
+
+def test_change_during_the_settle_capacity_wait_goes_first(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    controller.transport.window = BroadcastWindow(5, 0.3)
+
+    async def scenario() -> None:
+        await controller.patch("zigbee_a", ZonePatch(power=True))
+        await asyncio.sleep(0)
+        await controller.patch("zigbee_a", ZonePatch(brightness=20))
+        async with asyncio.timeout(1):
+            while len(client.published) < 2:  # noqa: ASYNC110 - polling the fake transport
+                await asyncio.sleep(0.005)
+        await asyncio.sleep(ZigbeeGroupAdapter.settle_delay * 2)
+        assert len(client.published) == 2
+        await controller.patch("zigbee_a", ZonePatch(hue=100))
+        await idle(controller)
+
+    run_live(live, scenario)
+    colour, sync = (payload for _, payload in client.published[2:])
+    assert colour["color"] == {"hue": 100, "saturation": 100}
+    assert sync == {"brightness": 51, "transition": 0}
+
+
 @pytest.mark.parametrize("interval_elapsed", [True, False])
 def test_mask_replans_a_waiting_group_send_with_a_full_window(
     live: tuple[Controller, FakeMqtt],
@@ -375,3 +430,108 @@ def test_paho_client_caps_the_reconnect_backoff() -> None:
     client = paho_client()
     assert RECONNECT_MAX_S == 5
     assert client._reconnect_max_delay == RECONNECT_MAX_S
+
+
+class MqttMessageSink:
+    """Collects what `MqttConnection` dispatches, with a fake Paho client behind it."""
+
+    def __init__(self, env: EnvSettings | None = None) -> None:
+        self.client = FakeMqtt()
+        self.reports: list[tuple[str, object]] = []
+        self.connection = MqttConnection(env or EnvSettings(), [], self.client.factory)
+
+    async def start(self) -> None:
+        self.connection.start(
+            connection=lambda _connected: None,
+            report=lambda topic, report: self.reports.append((topic, report)),
+        )
+        self.client.client.loop_start.assert_called_once()
+
+
+@pytest.mark.parametrize("payload", [b"\xff\xfe", b"{not json"], ids=["utf8", "json"])
+def test_invalid_payload_is_dropped_with_a_warning(
+    payload: bytes,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    sink = MqttMessageSink()
+
+    async def scenario() -> None:
+        await sink.start()
+        message = mqtt.MQTTMessage(topic=b"zigbee2mqtt/group_a")
+        message.payload = payload
+        with caplog.at_level(logging.WARNING, logger="shm"):
+            sink.client.client.on_message(sink.client.client, None, message)
+        await asyncio.sleep(0)
+        sink.connection.stop_events()
+
+    asyncio.run(scenario())
+    assert sink.reports == []
+    assert "Invalid MQTT payload on zigbee2mqtt/group_a" in caplog.text
+
+
+def test_publish_returns_paho_result_and_exception_errors() -> None:
+    sink = MqttMessageSink()
+
+    async def scenario() -> None:
+        await sink.start()
+        publish = sink.connection.publish
+        sink.client.rc = mqtt.MQTT_ERR_QUEUE_SIZE
+        assert publish("t", {"a": 1}, qos=0, retain=False) == mqtt.error_string(
+            mqtt.MQTT_ERR_QUEUE_SIZE,
+        )
+        for error in (OSError("socket closed"), ValueError("bad topic")):
+            sink.client.client.publish = Mock(side_effect=error)
+            assert publish("t", {"a": 1}, qos=0, retain=False) == str(error)
+        sink.connection.stop_events()
+
+    asyncio.run(scenario())
+
+
+def test_credentials_are_set_when_a_username_is_configured() -> None:
+    sink = MqttMessageSink(EnvSettings(mqtt_username="shm", mqtt_password="secret"))  # noqa: S106
+
+    async def scenario() -> None:
+        await sink.start()
+        sink.connection.stop_events()
+
+    asyncio.run(scenario())
+    sink.client.client.username_pw_set.assert_called_once_with("shm", "secret")
+
+
+def test_disconnect_while_a_strip_send_waits_reports_the_broker_unavailable(
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    controller, client = live
+    zone = controller.zone("strip_a")
+
+    async def scenario() -> None:
+        await controller.patch(zone.id, ZonePatch(power=True))
+        await asyncio.sleep(0)
+        assert len(client.published) == 1
+        await controller.patch(zone.id, ZonePatch(brightness=30))
+        client.disconnect_event()
+        await asyncio.sleep(0)
+        assert not controller.transport.connection.connected
+        await idle(controller)
+        assert len(client.published) == 1
+
+    run_live(live, scenario)
+
+
+def test_refused_connection_is_not_subscribed_and_publish_needs_a_client(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    sink = MqttMessageSink()
+    assert sink.connection.publish("t", {}, qos=0, retain=False) == "MQTT broker is unavailable"
+
+    async def scenario() -> None:
+        await sink.start()
+        refused = ReasonCode(PacketTypes.CONNACK, "Not authorized")
+        with caplog.at_level(logging.WARNING, logger="shm"):
+            sink.client.client.on_connect(sink.client.client, None, None, refused, None)
+        await asyncio.sleep(0)
+        sink.connection.stop_events()
+
+    asyncio.run(scenario())
+    assert not sink.connection.connected
+    assert "MQTT connection refused" in caplog.text
