@@ -8,6 +8,7 @@ import { rowButton, rowCell } from '../../ui/list-row.ts';
 import { pixelText } from '../../ui/pixel-label.ts';
 import { observeTitle } from '../../ui/whole-pixel.ts';
 import type { SceneKind } from '../../core/types.ts';
+import { errorMessage } from '../../net/http.ts';
 import { createScene } from '../../net/setup.ts';
 import { on } from '../../state/events.ts';
 import { MAX_SCENES, store } from '../../state/store.ts';
@@ -72,8 +73,13 @@ async function create(): Promise<void> {
   }
   busy = true;
   show();
-  await createScene(name, draft.kind);
-  busy = false;
+  try {
+    await createScene(name, draft.kind);
+  } catch (error) {
+    notify(errorMessage(error));
+  } finally {
+    busy = false;
+  }
   // On success the draft is already gone (`created`); a refusal keeps it for another try.
   if (store.newScene) {
     show();
