@@ -209,3 +209,15 @@ def test_replace_leaves_everything_when_the_library_cannot_be_opened(runtime: Ru
         await host.stop()
 
     asyncio.run(scenario())
+
+
+def test_replace_keeps_the_broadcast_window(runtime: Runtime) -> None:
+    host = RuntimeHost(runtime)
+    window = runtime.controller.transport.window
+
+    async def scenario() -> None:
+        replaced = await host.replace(edit_scene(SETUP, "strip_a", {"name": "Renamed"}))
+        assert replaced is not runtime
+        assert replaced.controller.transport.window is window
+
+    asyncio.run(scenario())

@@ -47,6 +47,7 @@ class Runtime:
             env,
             mqtt_factory=mqtt_factory,
             previous=None if previous is None else previous.controller.zones,
+            window=None if previous is None else previous.controller.transport.window,
         )
         self.panels = self.controller.panels
         self.presets = PresetService(self.controller, library)

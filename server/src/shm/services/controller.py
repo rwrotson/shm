@@ -28,6 +28,7 @@ from shm.services.mqtt import (
     MqttTransport,
     paho_client,
 )
+from shm.services.pacing import BroadcastWindow
 from shm.services.panels import PanelHub
 from shm.services.zigbee_bridge import ZigbeeBridge
 from shm.services.zigbee_groups import ZigbeeGroups
@@ -38,7 +39,7 @@ log = get_logger(__name__)
 class Controller:
     """Scene state, device reports and scene changes; owns the panel hub and the Zigbee bridge."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the replaced runtime carries state and window
         self,
         setup: Setup,
         library: Library,
@@ -46,8 +47,12 @@ class Controller:
         *,
         mqtt_factory: MqttFactory = paho_client,
         previous: Mapping[str, ZoneState] | None = None,
+        window: BroadcastWindow | None = None,
     ) -> None:
-        """`previous` holds the scenes of a replaced runtime whose state carries over."""
+        """`previous` holds the scenes of a replaced runtime whose state carries over.
+
+        `window` is the replaced runtime's broadcast window.
+        """
         self.setup = setup
         self.zones = initial_zones(setup)
         for zone_id, state in self.zones.items():
@@ -82,6 +87,7 @@ class Controller:
                 off_accepted=self.library.clear_pending_off,
             ),
             mqtt_factory,
+            window,
         )
         self.groups = ZigbeeGroups(
             self.bridge,

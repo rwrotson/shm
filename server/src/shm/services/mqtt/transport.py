@@ -22,6 +22,7 @@ class MqttTransport:
         adapters: dict[str, LightAdapter],
         callbacks: MqttCallbacks,
         client_factory: MqttFactory,
+        window: BroadcastWindow | None = None,
     ) -> None:
         self.adapters = adapters
         self.callbacks = callbacks
@@ -36,7 +37,7 @@ class MqttTransport:
             client_factory,
         )
         # Shared by every scene; senders read it through `self` so it may be replaced.
-        self.window = BroadcastWindow(
+        self.window = window or BroadcastWindow(
             ZigbeeGroupAdapter.broadcast_limit,
             ZigbeeGroupAdapter.broadcast_lifetime,
         )
