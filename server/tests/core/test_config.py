@@ -409,3 +409,17 @@ def test_part_groups_claim_their_topics() -> None:
     scenes["zigbee_c"]["lamps"][0] = "zigbee_b_part1"
     with pytest.raises(ConfigError, match="zigbee_b_part1"):
         parse_setup(data)
+
+
+def test_zigbee_groups_list_scene_and_part_groups_in_scene_order() -> None:
+    plain = load_setup(FIXTURE)
+    assert list(plain.zigbee_groups()) == [s.topic for s in plain.scenes if s.kind == "zigbee"]
+    setup = parse_setup(split("zigbee_b", [["zigbee_b_3", "zigbee_b_1"], ["zigbee_b_2"]]))
+    zigbee_b = setup.scene("zigbee_b")
+    groups = setup.zigbee_groups()
+    assert groups[zigbee_b.topic] == ("zigbee_b", zigbee_b.devices)
+    assert groups["zigbee_b_part1"] == ("zigbee_b", ("zigbee_b_1", "zigbee_b_3"))
+    assert groups["zigbee_b_part2"] == ("zigbee_b", ("zigbee_b_2",))
+    names = list(groups)
+    assert names.index("zigbee_b_part1") == names.index(zigbee_b.topic) + 1
+    assert not any(s.topic in groups for s in setup.scenes if s.kind != "zigbee")

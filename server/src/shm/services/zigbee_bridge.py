@@ -1,7 +1,7 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from shm.core.config import Setup
+from shm.core.config import Scene, Setup
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS
 from shm.devices.adapters import LightAdapter, ZigbeeGroupAdapter
 from shm.devices.zones import ZoneState
@@ -59,7 +59,11 @@ class ZigbeeBridge:
         """Recheck the readiness of every Zigbee group scene."""
         for zone_id, adapter in adapters.items():
             if isinstance(adapter, ZigbeeGroupAdapter):
-                self.update_status(zones[zone_id], adapter.group, setup.scene(zone_id).part_groups)
+                self.update_scene(zones[zone_id], adapter, setup.scene(zone_id))
+
+    def update_scene(self, zone: ZoneState, adapter: ZigbeeGroupAdapter, scene: Scene) -> None:
+        """Recheck the readiness of one Zigbee group scene."""
+        self.update_status(zone, adapter.group, scene.part_groups)
 
     def update_status(
         self,

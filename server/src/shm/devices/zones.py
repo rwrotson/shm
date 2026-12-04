@@ -34,6 +34,10 @@ LAMP_FIELDS = ("hue", "saturation", "brightness")
 
 
 # Fields of a subscene (part); strip parts also take `effect` and `velocity`.
+DEFAULT_HUE = 30.0
+DEFAULT_SATURATION = 100.0
+DEFAULT_BRIGHTNESS = 60.0
+DEFAULT_VELOCITY = 50.0
 PART_FIELDS = ("hue", "saturation", "brightness", "effect", "velocity")
 STRIP_ONLY_FIELDS = ("effect", "velocity")
 
@@ -87,11 +91,11 @@ class ZoneErrors:
 class Part:
     """The parameters of one subscene (part) of a scene; Zigbee parts ignore effect and Velocity."""
 
-    hue: float = 30.0
-    saturation: float = 100.0
-    brightness: float = 60.0
+    hue: float = DEFAULT_HUE
+    saturation: float = DEFAULT_SATURATION
+    brightness: float = DEFAULT_BRIGHTNESS
     effect: Effect = None
-    velocity: float = 50.0
+    velocity: float = DEFAULT_VELOCITY
 
     def json(self, kind: Kind) -> dict[str, Any]:
         """Return the part as sent to the panel: strip parts also carry effect and Velocity."""

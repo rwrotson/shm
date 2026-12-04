@@ -7,10 +7,9 @@ from dataclasses import dataclass
 from typing import Any, Self
 
 from shm.core.errors import InvalidInputError
+from shm.devices.zones import PART_FIELDS
 
 PRESET_SLOTS = 8
-# The values a preset keeps per device (strips also keep the last two).
-PRESET_VALUE_FIELDS = ("hue", "saturation", "brightness", "effect", "velocity")
 NAME_LENGTH = 12
 _NAME = re.compile(r"^[A-Z0-9 .\-]*$")
 SCHEDULE_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
@@ -101,7 +100,7 @@ class Preset:
         """
         state = self.state
         if self.legacy:
-            scene = {key: state[key] for key in PRESET_VALUE_FIELDS if key in state}
+            scene = {key: state[key] for key in PART_FIELDS if key in state}
             lamps = state.get("lamps") or {}
             values = {device: {**scene, **lamps.get(device, {})} for device in devices}
         else:

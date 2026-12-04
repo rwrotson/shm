@@ -112,6 +112,16 @@ class Setup:
                 return scene
         raise KeyError(scene_id)
 
+    def zigbee_groups(self) -> dict[str, tuple[str, tuple[str, ...]]]:
+        """Every Zigbee2MQTT group the setup wants, in scene order: its scene id and lamps."""
+        groups: dict[str, tuple[str, tuple[str, ...]]] = {}
+        for scene in self.scenes:
+            if scene.kind == "zigbee":
+                groups[scene.topic] = (scene.id, scene.devices)
+                for name, lamps in scene.part_groups:
+                    groups[name] = (scene.id, lamps)
+        return groups
+
     def public(self) -> dict[str, Any]:
         """What the panel needs to draw the setup."""
         return {

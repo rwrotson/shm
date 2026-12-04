@@ -49,12 +49,7 @@ class ZigbeeGroups:
         self._bridge = bridge
         self._zones = zones
         # Every group the setup wants (scene groups and part groups): its scene and its lamps.
-        self._groups: dict[str, tuple[str, tuple[str, ...]]] = {}
-        for scene in setup.scenes:
-            if scene.kind == "zigbee":
-                self._groups[scene.topic] = (scene.id, scene.devices)
-                for part_group, lamps in scene.part_groups:
-                    self._groups[part_group] = (scene.id, lamps)
+        self._groups = setup.zigbee_groups()
         self._publish = publish
         self._ready = ready
         self._changed = changed

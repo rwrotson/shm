@@ -293,11 +293,7 @@ class Controller:
         apply_patch(state, changes)
         adapter = self.adapters[zone_id]
         if not self.demo and has_conf and isinstance(adapter, ZigbeeGroupAdapter):
-            self.bridge.update_status(
-                state,
-                adapter.group,
-                self.setup.scene(zone_id).part_groups,
-            )
+            self.bridge.update_scene(state, adapter, self.setup.scene(zone_id))
             self.transport.disable_lamps(zone_id, newly_disabled)
         if self.demo or (isinstance(adapter, ZigbeeGroupAdapter) and not state.online):
             state.pending = False

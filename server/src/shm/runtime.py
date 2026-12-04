@@ -142,16 +142,8 @@ class RuntimeHost:
         self.runtime = runtime
         if self.started:
             await runtime.start()
-        runtime.controller.drop_groups(_zigbee_groups(old.setup) - _zigbee_groups(setup))
+        runtime.controller.drop_groups(
+            old.setup.zigbee_groups().keys() - setup.zigbee_groups().keys(),
+        )
         log.info("Setup changed: %d scenes", len(setup.scenes))
         return runtime
-
-
-def _zigbee_groups(setup: Setup) -> set[str]:
-    """Every Zigbee2MQTT group the setup wants: scene groups and part groups."""
-    return {
-        group
-        for scene in setup.scenes
-        if scene.kind == "zigbee"
-        for group in (scene.topic, *(name for name, _ in scene.part_groups))
-    }

@@ -9,6 +9,12 @@ from typing import Any, Self
 from pydantic import TypeAdapter, ValidationError
 
 from shm.core.effects import Effect
+from shm.devices.zones import (
+    DEFAULT_BRIGHTNESS,
+    DEFAULT_HUE,
+    DEFAULT_SATURATION,
+    DEFAULT_VELOCITY,
+)
 
 type Pixel = tuple[int, int, int]
 
@@ -23,11 +29,11 @@ _EFFECT = TypeAdapter(Effect)
 class StripValues:
     """One strip's values in a strip scene command: those of its part."""
 
-    hue: float = 30.0
-    saturation: float = 100.0
-    brightness: float = 60.0
+    hue: float = DEFAULT_HUE
+    saturation: float = DEFAULT_SATURATION
+    brightness: float = DEFAULT_BRIGHTNESS
     effect: Effect = None
-    velocity: float = 50.0
+    velocity: float = DEFAULT_VELOCITY
 
     @classmethod
     def parse(cls, payload: object, where: str) -> Self:
