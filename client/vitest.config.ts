@@ -16,7 +16,7 @@ export default defineConfig((env) =>
         // The pure modules; the DOM parts are covered by the Playwright tests.
         include: [
           'src/core/**/*.ts',
-          'src/net/{http,library,patch-queue,socket,sync,throttle}.ts',
+          'src/net/{http,library,patch-queue,setup,socket,sync,throttle}.ts',
           'src/state/{events,store}.ts',
           'src/ui/{html,list-row,pixel-label,zone-fader}.ts',
         ],

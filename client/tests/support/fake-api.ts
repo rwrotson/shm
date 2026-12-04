@@ -95,6 +95,55 @@ function library(
   return undefined;
 }
 
+// Applies a setup edit like the server: the config and the scene's state follow. Returns an error text for a refusal.
+function editSetup(
+  config: SetupConfig,
+  state: State,
+  devices: FakeDevice[],
+  id: string,
+  body: Record<string, unknown>,
+): string | null {
+  const scene = config.scenes.find((item) => item.id === id);
+  const zone = state.zones[id];
+  if (!scene || !zone) return 'Unknown scene';
+  if (typeof body.name === 'string') {
+    scene.name = body.name;
+    zone.name = body.name;
+  }
+  if (Array.isArray(body.lamps) && scene.kind === 'zigbee') {
+    const lamps = body.lamps as string[];
+    const added = lamps.filter((lamp) => !scene.devices.includes(lamp));
+    if (added.some((lamp) => devices.find((device) => device.name === lamp)?.scene)) {
+      return 'A lamp belongs to another scene';
+    }
+    for (const device of devices) {
+      if (lamps.includes(device.name)) device.scene = id;
+      else if (device.scene === id) device.scene = null;
+    }
+    scene.devices = lamps;
+    zone.devices = lamps;
+    const active = new Set([...(zone.active as string[]), ...added]);
+    zone.active = lamps.filter((lamp) => active.has(lamp));
+    zone.disabled =
+      (zone.disabled as string[] | undefined)?.filter((lamp) => lamps.includes(lamp)) ?? [];
+  }
+  if (Array.isArray(body.strips) && scene.kind === 'strip') {
+    scene.strips = body.strips as typeof scene.strips;
+    scene.devices = scene.strips.map((strip) => strip.id);
+    zone.devices = scene.devices;
+    scene.leds = scene.strips.reduce((total, strip) => total + strip.leds, 0);
+  }
+  if ('current_limit_ma' in body && scene.kind === 'strip') {
+    scene.current_limit_ma = body.current_limit_ma as number | null;
+  }
+  if (typeof body.psu === 'boolean' && config.psu) {
+    const others = config.psu.scenes.filter((item) => item !== id);
+    config.psu.scenes = body.psu ? [...others, id] : others;
+  }
+  zone.revision += 1;
+  return null;
+}
+
 async function readBody(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
@@ -109,10 +158,26 @@ const parse = (text: string): Record<string, unknown> | undefined => {
   }
 };
 
+type FakeDevice = {
+  name: string;
+  ieee: string | null;
+  model: string | null;
+  scene: string | null;
+};
+type SetupRequest = { method: string; path: string; body: Record<string, unknown> };
+
 export type FakeApi = {
   url: string;
   patches: Patch[];
   requests: LibraryRequest[];
+  /** Setup edits (PATCH /api/setup/scenes/{id}) in order. */
+  setupRequests: SetupRequest[];
+  /** The bridge's lights served by GET /api/devices. */
+  devices: FakeDevice[];
+  /** How many GET /api/devices requests still answer 503. */
+  unavailable: { count: number };
+  /** The fake server's current instance (a setup edit starts a new one). */
+  readonly instance: string;
   close(): Promise<void>;
 };
 
@@ -121,8 +186,21 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
   const { config, state } = structuredClone(initial);
   const patches: Patch[] = [];
   const requests: LibraryRequest[] = [];
-  // One server instance; every write publishes a new snapshot sequence.
-  const instance = 'fake-api';
+  const setupRequests: SetupRequest[] = [];
+  const unavailable = { count: 0 };
+  // The lights of the bridge: the setup's lamps (held by their scenes) and two free ones.
+  const devices: FakeDevice[] = [
+    ...config.scenes.flatMap((scene) =>
+      scene.kind === 'zigbee'
+        ? scene.devices.map((name) => ({ name, ieee: null, model: 'TEST BULB', scene: scene.id }))
+        : [],
+    ),
+    { name: 'free_1', ieee: '0x1', model: 'TEST BULB', scene: null },
+    { name: 'free_2', ieee: '0x2', model: 'TEST LAMP', scene: null },
+  ];
+  // One server instance until a setup edit; every write publishes a new snapshot sequence.
+  let instance = 'fake-api';
+  let instances = 0;
   let sequence = 0;
   const json = (response: ServerResponse, body: unknown) => {
     response
@@ -139,6 +217,35 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
     if (path === '/api/config') return json(response, config);
     if (path === '/api/state')
       return json(response, { ...state, sync: { instance_id: instance, sequence } });
+    if (path === '/api/devices') {
+      if (unavailable.count > 0) {
+        unavailable.count -= 1;
+        return void response
+          .writeHead(503, { 'content-type': 'application/json' })
+          .end('{"detail":"Zigbee bridge is unavailable"}');
+      }
+      return json(response, devices);
+    }
+    const edited = /^\/api\/setup\/scenes\/(\w+)$/.exec(path)?.[1];
+    if (edited && method === 'PATCH') {
+      if (request.headers['x-shm-instance-id'] !== instance) {
+        return void response
+          .writeHead(409, { 'content-type': 'application/json', 'x-shm-instance-id': instance })
+          .end('{"detail":"The server restarted"}');
+      }
+      const body = parse(await readBody(request)) ?? {};
+      setupRequests.push({ method, path, body });
+      const conflict = editSetup(config, state, devices, edited, body);
+      if (conflict) {
+        return void response
+          .writeHead(422, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ detail: conflict }));
+      }
+      instances += 1;
+      instance = `fake-api-${String(instances)}`;
+      sequence = 0;
+      return json(response, config);
+    }
     const zone = /^\/api\/zones\/(\w+)$/.exec(path)?.[1];
     const scene = zone ? state.zones[zone] : undefined;
     if (zone && scene && method === 'PATCH') {
@@ -183,6 +290,12 @@ export async function startFakeApi(initial: Initial): Promise<FakeApi> {
     url: `http://127.0.0.1:${String(port)}/`,
     patches,
     requests,
+    setupRequests,
+    devices,
+    unavailable,
+    get instance() {
+      return instance;
+    },
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

@@ -1,13 +1,13 @@
 // Requests include a deadline for receiving the response headers and reading its body.
 import type { paths } from '../core/generated/schema.js';
-import type { ScenePatch, SetupConfig, StateMessage } from '../core/types.ts';
+import type { DeviceInfo, ScenePatch, SetupConfig, StateMessage } from '../core/types.ts';
 
 type Patch = paths['/api/zones/{zone_id}']['patch'];
 type PatchBody = Patch['requestBody']['content']['application/json'];
 type PatchResponse = Patch['responses'][200]['content']['application/json'];
 
 const HTTP_TIMEOUT_MS = 3000;
-const INSTANCE_HEADER = 'X-SHM-Instance-ID';
+export const INSTANCE_HEADER = 'X-SHM-Instance-ID';
 
 class RequestError extends Error {
   constructor(
@@ -36,11 +36,19 @@ export function readState(): Promise<StateMessage> {
   return getJson('/api/state');
 }
 
+// The Zigbee lights of the bridge (503 while it is unavailable).
+export function readDevices(): Promise<DeviceInfo[]> {
+  return getJson('/api/devices');
+}
+
 export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Command failed';
 
 export const isInstanceConflict = (error: unknown): boolean =>
   error instanceof RequestError && error.status === 409 && Boolean(error.instance);
+
+export const isUnavailable = (error: unknown): boolean =>
+  error instanceof RequestError && error.status === 503;
 
 export const isValidationError = (error: unknown): boolean =>
   error instanceof RequestError && error.status === 422;
