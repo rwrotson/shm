@@ -17,7 +17,9 @@ from shm.core.mqtt_topics import (
 )
 
 # The repository root: server/src/shm/core/config.py.
-DEFAULT_PATH = Path(__file__).resolve().parents[4] / "config" / "setup.toml"
+# Valid only in a checkout; the API image sets SHM_CONFIG and SHM_DATA_ROOT instead.
+REPO_ROOT = Path(__file__).resolve().parents[4]
+DEFAULT_PATH = REPO_ROOT / "config" / "setup.toml"
 KINDS = ("strip", "zigbee")
 # The panel numbers scenes with the digit keys 1–9.
 MAX_SCENES = 9

@@ -3,7 +3,9 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_DATA_ROOT = Path(__file__).resolve().parents[4] / "data"
+from shm.core.config import REPO_ROOT
+
+DEFAULT_DATA_ROOT = REPO_ROOT / "data"
 
 
 class EnvSettings(BaseModel):

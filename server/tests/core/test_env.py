@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from shm.core.config import DEFAULT_PATH, REPO_ROOT
 from shm.core.env import DEFAULT_DATA_ROOT, EnvSettings, load_env_settings
 
 
@@ -28,6 +29,8 @@ def test_environment_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_repository_data_defaults() -> None:
+    assert DEFAULT_DATA_ROOT == REPO_ROOT / "data"
+    assert DEFAULT_PATH.is_file()
     assert EnvSettings().data_directory == DEFAULT_DATA_ROOT / "shm"
     assert EnvSettings(shm_demo=True).data_directory == DEFAULT_DATA_ROOT / "shm-demo"
 

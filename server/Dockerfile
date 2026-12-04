@@ -13,7 +13,8 @@ RUN groupadd --system --gid 10001 shm \
     && useradd --system --uid 10001 --gid shm --no-create-home --home-dir /app shm
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+# The source-relative defaults only work from a checkout; compose overrides these.
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 SHM_CONFIG=/app/config/setup.toml SHM_DATA_ROOT=/app/data
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

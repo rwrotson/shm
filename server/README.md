@@ -16,7 +16,8 @@ An unset or empty `TZ` uses the server's local time.
 
 The library defaults to `data/shm/library.json` in live mode and `data/shm-demo/library.json`
 in demo mode. Set `SHM_DATA_ROOT` to change the parent directory or `SHM_DATA` to select an
-explicit library directory in either mode.
+explicit library directory in either mode. These defaults resolve only in a checkout; the API image
+sets `SHM_CONFIG=/app/config/setup.toml` and `SHM_DATA_ROOT=/app/data`.
 
 ## Modules
 
