@@ -5,7 +5,7 @@ from shm.core.config import Setup
 from shm.core.env import EnvSettings
 from shm.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError
 from shm.core.logs import get_logger
-from shm.core.mqtt_topics import BRIDGE_STATE
+from shm.core.mqtt_topics import BRIDGE_GROUPS, BRIDGE_STATE, is_group_response
 from shm.devices.adapters import ZigbeeGroupAdapter, build_adapters
 from shm.devices.zones import (
     ZonePatch,
@@ -29,6 +29,7 @@ from shm.services.mqtt import (
 )
 from shm.services.panels import PanelHub
 from shm.services.zigbee_bridge import ZigbeeBridge
+from shm.services.zigbee_groups import ZigbeeGroups
 
 log = get_logger(__name__)
 
@@ -79,6 +80,13 @@ class Controller:
             ),
             mqtt_factory,
         )
+        self.groups = ZigbeeGroups(
+            self.bridge,
+            self.zones,
+            self.adapters,
+            self.transport.request,
+            lambda: not self.demo and self.mqtt_connected and self.bridge.online,
+        )
 
     def snapshot(self) -> dict[str, Any]:
         """Return every scene's public state by id."""
@@ -102,10 +110,16 @@ class Controller:
 
     async def stop(self) -> None:
         """Await MQTT shutdown, then close the panels' sockets so they reconnect."""
+        self.groups.cancel()
         try:
             await self.transport.stop()
         finally:
             self.panels.close()
+
+    def drop_groups(self, groups: set[str]) -> None:
+        """Remove the Zigbee2MQTT groups of deleted scenes as soon as the bridge is reachable."""
+        self.groups.drop(groups)
+        self.groups.reconcile()
 
     def devices(self) -> list[dict[str, Any]]:
         """Return the Zigbee lights the bridge knows, with the scene each belongs to.
@@ -147,6 +161,7 @@ class Controller:
 
     def _reset_zigbee_session(self) -> None:
         self.bridge.reset()
+        self.groups.reset()
         self.transport.bridge_offline()
         for zone in self.zones.values():
             if zone.kind == "zigbee":
@@ -182,8 +197,15 @@ class Controller:
         if topic == BRIDGE_STATE:
             self._apply_bridge_state(report)
             return
+        if is_group_response(topic):
+            if self.groups.handle_response(topic, report):
+                self.panels.broadcast()
+            return
         if self.bridge.handle(topic, report):
             self.bridge.update_all(self.zones, self.adapters)
+            if topic == BRIDGE_GROUPS:
+                self.groups.groups_changed()
+            self.groups.reconcile()
             self.panels.broadcast()
             return
         zone_id = self.report_topics.get(topic)
@@ -202,6 +224,7 @@ class Controller:
         self.bridge.update_all(self.zones, self.adapters)
         if online and not was_online:
             self.transport.retry_pending_off()
+            self.groups.reconcile()
         self.panels.broadcast()
 
     def _apply_zone_report(self, zone_id: str, report: dict[str, Any]) -> None:

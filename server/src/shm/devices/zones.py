@@ -65,6 +65,7 @@ class ZoneErrors:
     send: str | None = None
     time: str | None = None
     status: str | None = None
+    sync: str | None = None
     group: str | None = None
 
 
@@ -99,7 +100,14 @@ class ZoneState:
     def error(self) -> str | None:
         """Return the error shown to the panel."""
         errors = self.errors
-        return errors.conf_off or errors.send or errors.time or errors.status or errors.group
+        return (
+            errors.conf_off
+            or errors.send
+            or errors.time
+            or errors.status
+            or errors.sync
+            or errors.group
+        )
 
     def json(self) -> dict[str, Any]:
         """Return the state as sent to the panel."""

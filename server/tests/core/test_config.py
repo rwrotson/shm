@@ -188,6 +188,14 @@ def test_mqtt_topic_collisions_report_both_owners(
     assert str(error.value) == f"MQTT topic {topic!r} is shared by {first_owner} and {second_owner}"
 
 
+def test_group_response_topics_are_reserved_for_the_subscription() -> None:
+    data = fixture_data()
+    scenes = {scene["id"]: scene for scene in data["scenes"]}
+    scenes["zigbee_a"]["group"] = "bridge/response/group/add"
+    with pytest.raises(ConfigError, match="group response subscription"):
+        parse_setup(data)
+
+
 @pytest.mark.parametrize("wildcard", ["+", "#"])
 @pytest.mark.parametrize(
     ("fields", "topic"),

@@ -366,7 +366,7 @@ async def start_commands_waiting_for_shutdown(
     await asyncio.sleep(0)
     assert controller.zones["strip_a"].brightness == 43
     client.client.subscribe.assert_any_call(BRIDGE_DEVICES)
-    assert client.client.subscribe.call_count == len(controller.zones) + 3
+    assert client.client.subscribe.call_count == len(controller.zones) + 4
     await controller.patch("zigbee_a", ZonePatch(power=True))
     await asyncio.sleep(0)
     await controller.patch("zigbee_a", ZonePatch(brightness=10))

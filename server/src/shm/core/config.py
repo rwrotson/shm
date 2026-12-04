@@ -15,6 +15,7 @@ from shm.core.files import atomic_write_json
 from shm.core.mqtt_topics import (
     BRIDGE_TOPICS,
     command_topic,
+    is_group_response,
     strip_prefix,
     strip_state_topic,
     zigbee_command_topic,
@@ -202,6 +203,11 @@ def _validate_mqtt_topics(scenes: tuple[Scene, ...]) -> None:
     def claim(topic: str, owner: str) -> None:
         if "+" in topic or "#" in topic:
             raise ConfigError(f"MQTT topic {topic!r} for {owner} must not contain '+' or '#'")
+        if is_group_response(topic):
+            raise ConfigError(
+                f"MQTT topic {topic!r} is shared by the Zigbee2MQTT group response "
+                f"subscription and {owner}",
+            )
         if topic in owners:
             raise ConfigError(f"MQTT topic {topic!r} is shared by {owners[topic]} and {owner}")
         owners[topic] = owner

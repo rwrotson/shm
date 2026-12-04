@@ -1,9 +1,10 @@
 """The controller's view of MQTT: broker connection, scene senders and CONF OFF retries."""
 
 import asyncio
+from typing import Any
 
 from shm.core.env import EnvSettings
-from shm.core.mqtt_topics import BRIDGE_TOPICS
+from shm.core.mqtt_topics import BRIDGE_TOPICS, GROUP_RESPONSES
 from shm.devices.adapters import LightAdapter, Sent, ZigbeeGroupAdapter
 from shm.services.mqtt.callbacks import MqttCallbacks
 from shm.services.mqtt.connection import MqttConnection, MqttFactory
@@ -25,7 +26,11 @@ class MqttTransport:
         self.adapters = adapters
         self.callbacks = callbacks
         topics = [adapter.state_topic for adapter in adapters.values()]
-        self.connection = MqttConnection(env, [*topics, *BRIDGE_TOPICS], client_factory)
+        self.connection = MqttConnection(
+            env,
+            [*topics, *BRIDGE_TOPICS, GROUP_RESPONSES],
+            client_factory,
+        )
         # Shared by every scene; senders read it through `self` so it may be replaced.
         self.window = BroadcastWindow(
             ZigbeeGroupAdapter.broadcast_limit,
@@ -69,6 +74,10 @@ class MqttTransport:
         self.callbacks.connection(connected)
         if connected:
             self.retry_pending_off()
+
+    def request(self, topic: str, payload: dict[str, Any]) -> str | None:
+        """Publish a Zigbee2MQTT bridge request; return the error, or None when accepted."""
+        return self.connection.publish(topic, payload, qos=1, retain=False)
 
     def held(self, zone_id: str) -> bool:
         """Whether the scene's commands are on their way, so its reports may be stale."""

@@ -25,6 +25,8 @@ class FakeMqtt:
 
     def __init__(self) -> None:
         self.published: list[tuple[str, dict[str, Any]]] = []
+        # Zigbee2MQTT group requests, kept apart so scene command assertions ignore group sync.
+        self.requests: list[tuple[str, dict[str, Any]]] = []
         self.rc = mqtt.MQTT_ERR_SUCCESS
         self.client = Mock(spec=mqtt.Client, publish=self.publish)
 
@@ -32,7 +34,8 @@ class FakeMqtt:
         return cast("mqtt.Client", self.client)
 
     def publish(self, topic: str, payload: str, **_options: object) -> mqtt.MQTTMessageInfo:
-        self.published.append((topic, json.loads(payload)))
+        target = self.requests if "/bridge/request/" in topic else self.published
+        target.append((topic, json.loads(payload)))
         result = mqtt.MQTTMessageInfo(0)
         result.rc = self.rc
         return result

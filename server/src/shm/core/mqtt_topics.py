@@ -5,6 +5,10 @@ BRIDGE_STATE = f"{ZIGBEE_BASE}/bridge/state"
 BRIDGE_GROUPS = f"{ZIGBEE_BASE}/bridge/groups"
 BRIDGE_DEVICES = f"{ZIGBEE_BASE}/bridge/devices"
 BRIDGE_TOPICS = (BRIDGE_STATE, BRIDGE_GROUPS, BRIDGE_DEVICES)
+GROUP_REQUEST_BASE = f"{ZIGBEE_BASE}/bridge/request/group"
+GROUP_RESPONSE_BASE = f"{ZIGBEE_BASE}/bridge/response/group"
+# Subscribed to receive the result of every group request.
+GROUP_RESPONSES = f"{GROUP_RESPONSE_BASE}/#"
 STRIP_BASE = "shm/strip"
 
 
@@ -31,3 +35,13 @@ def zigbee_state_topic(name: str) -> str:
 def zigbee_command_topic(name: str) -> str:
     """Return the Zigbee2MQTT command topic for a group or lamp."""
     return command_topic(zigbee_state_topic(name))
+
+
+def group_request_topic(operation: str) -> str:
+    """Return the group request topic: `add`, `remove`, `members/add` or `members/remove`."""
+    return f"{GROUP_REQUEST_BASE}/{operation}"
+
+
+def is_group_response(topic: str) -> bool:
+    """Whether a topic is one of the bridge's group responses."""
+    return topic.startswith(f"{GROUP_RESPONSE_BASE}/")
