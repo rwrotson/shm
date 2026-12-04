@@ -73,6 +73,18 @@ test('CREATE with the STRIP kind adds a strip scene', async ({ page, api }) => {
   await expect(card.locator('[data-action="limit"]')).toBeVisible();
 });
 
+test('< from the draft buttons enters the last scene and > stays', async ({ page }) => {
+  await page.locator('#new-scene').click();
+  const draft = page.locator('.scene-draft');
+  const kind = draft.locator('[data-kind="strip"]');
+  await kind.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(kind).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(cards(page).last().locator(':focus')).toHaveCount(1);
+  await expect(draft.locator(':focus')).toHaveCount(0);
+});
+
 test('CREATE needs a name', async ({ page, api }) => {
   await page.locator('#new-scene').click();
   const draft = page.locator('.scene-draft');

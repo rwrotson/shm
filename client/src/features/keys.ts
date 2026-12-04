@@ -97,7 +97,9 @@ function moveAcross({ event, target }: KeyContext): void {
     }
   }
   const { ids } = store;
-  const nextId = ids[ids.indexOf(sceneOf(target)!) + step];
+  // The NEW draft has no scene: it is the position after the last one.
+  const id = sceneOf(target);
+  const nextId = ids[(id === undefined ? ids.length : ids.indexOf(id)) + step];
   if (!nextId) return;
   const nextCard = sceneCardElement(nextId);
   const row = controlRows(current).indexOf(
