@@ -60,7 +60,7 @@ in `api` and `main`.
 | `core/effects.py` | the `Effect` type shared by reports, PATCH and scene state |
 | `core/files.py` | `atomic_write_json`: fsynced temporary file, replace, fsynced directory |
 | `core/errors.py` | `ShmError` and its HTTP-mapped subclasses (`NotFoundError`, `InvalidInputError`, …) |
-| `core/logs.py` | `get_logger` |
+| `core/logs.py` | `configure_logging` (one INFO stream handler on `shm`, called by `create_app`) and `get_logger` |
 | `core/mqtt_topics.py` | MQTT topic builders shared by setup validation and the transport |
 
 Tests live in `tests/{api,services,devices,core}` and use the abstract `tests/fixtures/setup.toml`,

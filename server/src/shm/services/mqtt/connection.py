@@ -118,6 +118,8 @@ class MqttConnection:
         self._dispatch(client, partial(self._set_connected, connected=False))
 
     def _set_connected(self, *, connected: bool) -> None:
+        if connected != self._connected:
+            log.info("MQTT broker %s", "connected" if connected else "disconnected")
         self._connected = connected
         self._on_connection(connected)
 

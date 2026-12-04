@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import math
 import threading
 from datetime import datetime
@@ -240,6 +241,7 @@ def test_time_drops_failed_publish_on_expiry_or_superseding_edit(
     caplog: pytest.LogCaptureFixture,
     supersede: str | None,
 ) -> None:
+    caplog.set_level(logging.WARNING)
     controller, client = live
     scheduler = scheduler_for(controller)
     now = datetime.fromisoformat("2026-10-05T07:30:00")

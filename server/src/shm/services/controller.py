@@ -3,6 +3,7 @@ from typing import Any
 from shm.core.config import Setup
 from shm.core.env import EnvSettings
 from shm.core.errors import InvalidInputError, NotFoundError, ServiceUnavailableError
+from shm.core.logs import get_logger
 from shm.core.mqtt_topics import BRIDGE_STATE
 from shm.devices.adapters import ZigbeeGroupAdapter, build_adapters
 from shm.devices.zones import (
@@ -26,6 +27,8 @@ from shm.services.mqtt import (
 )
 from shm.services.panels import PanelHub
 from shm.services.zigbee_bridge import ZigbeeBridge
+
+log = get_logger(__name__)
 
 
 class Controller:
@@ -154,6 +157,8 @@ class Controller:
         was_online = self.bridge.online
         if was_online and not online:
             self._reset_zigbee_session()
+        if online != was_online:
+            log.info("Zigbee2MQTT bridge %s", "online" if online else "offline")
         self.bridge.online = online
         self.bridge.update_all(self.zones, self.adapters)
         if online and not was_online:
