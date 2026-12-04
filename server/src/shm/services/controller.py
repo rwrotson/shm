@@ -95,6 +95,7 @@ class Controller:
             setup,
             self.transport.request,
             lambda: not self.demo and self.mqtt_connected and self.bridge.online,
+            changed=self.panels.broadcast,
         )
 
     def snapshot(self) -> dict[str, Any]:
@@ -128,7 +129,8 @@ class Controller:
     def drop_groups(self, groups: set[str]) -> None:
         """Remove Zigbee2MQTT groups (scene and part groups) the setup dropped, once reachable."""
         self.groups.drop(groups)
-        self.groups.reconcile()
+        if self.groups.reconcile():
+            self.panels.broadcast()
 
     def devices(self) -> list[dict[str, Any]]:
         """Return the Zigbee lights the bridge knows, with the scene each belongs to.

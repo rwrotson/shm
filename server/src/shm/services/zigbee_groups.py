@@ -33,13 +33,15 @@ class ZigbeeGroups:
 
     timeout = 10.0
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the bridge, zones, setup and three callbacks
         self,
         bridge: ZigbeeBridge,
         zones: Mapping[str, ZoneState],
         setup: Setup,
         publish: Publish,
         ready: Callable[[], bool],
+        *,
+        changed: Callable[[], None],
     ) -> None:
         self._bridge = bridge
         self._zones = zones
@@ -52,6 +54,9 @@ class ZigbeeGroups:
                     self._groups[part_group] = (scene.id, lamps)
         self._publish = publish
         self._ready = ready
+        self._changed = changed
+        # The last failed request's message per group; a scene shows the first of its groups.
+        self._errors: dict[str, str] = {}
         self.sent: dict[Request, float] = {}
         self._seen: dict[str, list[str | None]] = {}
         self.dropped: set[str] = set()
@@ -65,9 +70,9 @@ class ZigbeeGroups:
         """Forget what was sent and every sync error: a new bridge session starts."""
         self.sent.clear()
         self._seen.clear()
+        self._errors.clear()
         self.cancel()
-        for zone in self._zones.values():
-            zone.errors.sync = None
+        self._apply()
 
     def cancel(self) -> None:
         """Stop the resend timer."""
@@ -82,8 +87,22 @@ class ZigbeeGroups:
             del self.sent[key]
         self._seen = {name: list(members) for name, members in current.items()}
 
+    def _apply(self) -> bool:
+        """Show on each scene the first error among its groups; return whether any changed."""
+        shown: dict[str, str] = {}
+        for group, (zone_id, _) in self._groups.items():
+            if group in self._errors:
+                shown.setdefault(zone_id, self._errors[group])
+        changed = False
+        for zone_id, zone in self._zones.items():
+            message = shown.get(zone_id)
+            if zone.errors.sync != message:
+                zone.errors.sync = message
+                changed = True
+        return changed
+
     def handle_response(self, topic: str, report: object) -> bool:
-        """Show a failed request on its scene, or clear it on success; return whether it changed."""
+        """Keep a failed request per group, or clear it on success; return if a scene changed."""
         if not isinstance(report, dict):
             return False
         data = report.get("data")
@@ -96,26 +115,22 @@ class ZigbeeGroups:
             ),
             None,
         )
-        owner = self._groups.get(group) if group is not None else None
-        zone = self._zones.get(owner[0]) if owner is not None else None
+        if group not in self._groups:
+            return False
         if report.get("status") == "error":
             message = report.get("error")
             message = message if isinstance(message, str) and message else "Group request failed"
             log.warning("Zigbee2MQTT %s failed for group %s: %s", topic, group, message)
-            if zone is None or zone.errors.sync == message:
-                return False
-            zone.errors.sync = message
-            return True
-        if zone is not None and zone.errors.sync is not None:
-            zone.errors.sync = None
-            return True
-        return False
+            self._errors[group] = message
+        else:
+            self._errors.pop(group, None)
+        return self._apply()
 
-    def reconcile(self) -> None:
-        """Send the requests the bridge's groups still need."""
+    def reconcile(self) -> bool:
+        """Send the requests the bridge's groups still need; return if a scene's error changed."""
         bridge = self._bridge
         if not self._ready() or bridge.group_members is None or bridge.device_names is None:
-            return
+            return False
         current = bridge.group_members
         paired = set(bridge.device_names.values())
         wanted: list[Request] = []
@@ -126,20 +141,24 @@ class ZigbeeGroups:
                 if lamps_of_group:
                     wanted.append((group, None, ADD))
                 continue
-            present = {self._name(address): address for address in members}
-            for name, address in present.items():
-                if name not in lamps_of_group:
-                    wanted.append((group, name or address, MEMBER_REMOVE))
+            present = [(self._name(address), address) for address in members]
+            names = {name for name, _ in present}
+            wanted.extend(
+                (group, name or address, MEMBER_REMOVE)
+                for name, address in present
+                if name not in lamps_of_group and (name or address)
+            )
             wanted.extend(
                 (group, lamp, MEMBER_ADD)
                 for lamp in lamps_of_group
-                if lamp not in zone.disabled and lamp in paired and lamp not in present
+                if lamp not in zone.disabled and lamp in paired and lamp not in names
             )
             if not any(request[0] == group for request in wanted):
-                zone.errors.sync = None
+                self._errors.pop(group, None)
         wanted.extend((group, None, REMOVE) for group in sorted(self.dropped) if group in current)
         self.dropped.intersection_update(current)
         self._send(wanted)
+        return self._apply()
 
     def _name(self, address: str | None) -> str | None:
         names = self._bridge.device_names or {}
@@ -175,4 +194,9 @@ class ZigbeeGroups:
             return
         oldest = min(self.sent.values())
         delay = max(oldest + self.timeout - time.monotonic(), 0) + 0.01
-        self._timer = loop.call_later(delay, self.reconcile)
+        self._timer = loop.call_later(delay, self._on_timer)
+
+    def _on_timer(self) -> None:
+        self._timer = None
+        if self.reconcile():
+            self._changed()

@@ -11,7 +11,7 @@ from shm.services.controller import Controller
 from shm.services.setup_editor import edit_scene
 from shm.services.zigbee_groups import ZigbeeGroups
 from tests.support.mqtt import FakeMqtt
-from tests.support.setup import BRIDGE_DEVICE_LIST, SETUP, group_report
+from tests.support.setup import BRIDGE_DEVICE_LIST, IEEE_ADDRESSES, SETUP, group_report
 
 ADD = group_request_topic("add")
 REMOVE = group_request_topic("remove")
@@ -241,6 +241,7 @@ def test_demo_mode_publishes_nothing(runtime: Runtime) -> None:
     assert controller.groups.sent == {}
 
 
+IEEE = IEEE_ADDRESSES
 PART1, PART2 = f"{GROUP_A}_part1", f"{GROUP_A}_part2"
 
 
@@ -312,3 +313,107 @@ def test_host_replace_queues_dropped_part_groups(runtime: Runtime) -> None:
         assert whole.controller.groups.dropped == {PART1, PART2}
 
     asyncio.run(main())
+
+
+def standalone(
+    runtime: Runtime,
+    client: FakeMqtt,
+    members: dict[str, list[str | None]],
+    changed: Callable[[], None] = lambda: None,
+) -> tuple[ZigbeeGroups, Controller, list[tuple[str, dict[str, Any]]]]:
+    controller = split_controller(runtime, client)
+    bridge = controller.bridge
+    bridge.handle(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+    bridge.group_members = members
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    def publish(topic: str, payload: dict[str, Any]) -> str | None:
+        sent.append((topic, payload))
+        return None
+
+    groups = ZigbeeGroups(
+        bridge,
+        controller.zones,
+        controller.setup,
+        publish,
+        lambda: True,
+        changed=changed,
+    )
+    return groups, controller, sent
+
+
+def matching(controller: Controller) -> dict[str, list[str | None]]:
+    members: dict[str, list[str | None]] = {}
+    for scene in controller.setup.scenes:
+        if scene.kind == "zigbee":
+            members[scene.topic] = [IEEE[lamp] for lamp in scene.devices]
+            for name, lamps in scene.part_groups:
+                members[name] = [IEEE[lamp] for lamp in lamps]
+    return members
+
+
+def test_part_group_error_survives_the_scene_group_reconcile(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    groups, controller, _ = standalone(runtime, live[1], {})
+    groups._bridge.group_members = matching(controller)
+    zone = controller.zone("zigbee_a")
+    error = {"status": "error", "error": "No", "data": {"group": PART2}}
+    assert groups.handle_response("t", error)
+    # PART2 matches in the bridge's list but the scene group is reconciled first.
+    groups.reconcile()
+    assert zone.errors.sync is None  # PART2 itself matches: its error clears
+
+    groups._bridge.group_members = {**matching(controller), PART2: [IEEE[LAMPS_A[2]]]}
+    groups.handle_response("t", error)
+    groups.reconcile()
+    assert zone.errors.sync == "No"
+    # Success for another group of the same scene leaves it alone.
+    groups.handle_response("t", {"status": "ok", "data": {"group": GROUP_A}})
+    assert zone.errors.sync == "No"
+    groups.handle_response("t", {"status": "ok", "data": {"group": PART2}})
+    assert zone.errors.sync is None
+
+
+def test_scene_shows_the_first_error_in_group_order(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    groups, controller, _ = standalone(runtime, live[1], {})
+    zone = controller.zone("zigbee_a")
+    groups.handle_response("t", {"status": "error", "error": "two", "data": {"group": PART2}})
+    groups.handle_response("t", {"status": "error", "error": "one", "data": {"group": GROUP_A}})
+    assert zone.errors.sync == "one"
+    groups.reset()
+    assert zone.errors.sync is None
+
+
+def test_timer_reconcile_notifies_panels(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    calls: list[int] = []
+    groups, controller, _ = standalone(runtime, live[1], {}, lambda: calls.append(1))
+    groups._bridge.group_members = matching(controller)
+    zone = controller.zone("zigbee_a")
+    groups.handle_response("t", {"status": "error", "error": "No", "data": {"group": GROUP_A}})
+    assert zone.errors.sync == "No"
+    groups._on_timer()
+    assert zone.errors.sync is None
+    assert calls == [1]
+    groups._on_timer()
+    assert calls == [1]
+
+
+def test_unresolved_members_are_all_removed_and_addressless_skipped(
+    runtime: Runtime,
+    live: tuple[Controller, FakeMqtt],
+) -> None:
+    groups, controller, sent = standalone(runtime, live[1], {})
+    members = matching(controller)
+    members[GROUP_A] = [*members[GROUP_A], "0xdead", "0xbeef", None]
+    groups._bridge.group_members = members
+    groups.reconcile()
+    removed = [payload["device"] for topic, payload in sent if topic == MEMBER_REMOVE]
+    assert sorted(removed) == ["0xbeef", "0xdead"]
