@@ -5,6 +5,7 @@ uv package `shm` (Python 3.14, FastAPI). The module map is in `server/README.md`
 ## Config, not code
 
 - The setup of this home is configuration: `config/setup.toml` (TOML, read by `server/src/shm/core/config.py`; `SHM_CONFIG` overrides the path; compose mounts `./config` into the API) declares the scenes in panel order (at most 9: id, name, kind, Zigbee `lamps`/`group` or strip `strips`/`topic`/`current_limit_ma`) and the `[psu]` (rating, meter max, fed strip scenes).
+- `setup.json` in the data directory (next to `library.json`, the same shape as the TOML through `Setup.to_data()`, written by `save_setup`) wins over the TOML when it exists; the TOML is then only the initial setup. Both go through `parse_setup`. A scene may have empty `lamps` or `strips`; a Zigbee scene without lamps stays offline ("Scene has no lamps").
 - The code knows only the kinds `strip` (effects, Velocity, current estimate) and `zigbee` (MASK). Never hard-code scene IDs, names, topics, lamp counts, LED counts or current limits in code: the user asked for an abstract, declarative app. Effects, parameters and shortcuts are program features and stay in code.
 - Scenes (2026-10-05, `config/setup.toml`): Line (`line`), Garland (`garland`), Main (`main`, living room), Dining (`dining`, kitchen), WC (`wc`, bathroom).
 - Tests use the abstract `server/tests/fixtures/setup.toml` (same shape: 2 strips, Zigbee 5/3/3), never the user's config. `server/tests/core/test_config.py` checks validation and that the Zigbee2MQTT sample groups (`config/zigbee2mqtt.yaml`) match the config.

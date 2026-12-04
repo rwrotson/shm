@@ -1,6 +1,6 @@
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from shm.core.config import ConfigError, Setup, load_setup
+from shm.core.config import SETUP_FILE, ConfigError, Setup, load_setup
 from shm.core.env import EnvSettings
 from shm.services.controller import Controller
 from shm.services.library import Library
@@ -37,8 +37,8 @@ class Runtime:
 
     @classmethod
     def create(cls, env: EnvSettings) -> Runtime:
-        """Load the setup and the library named by the environment."""
-        setup = load_setup(env.shm_config)
+        """Load the setup (setup.json in the data directory, else the TOML) and the library."""
+        setup = load_setup(env.shm_config, env.data_directory / SETUP_FILE)
         return cls(env, setup, Library.open(setup, env.data_directory))
 
     async def start(self) -> None:

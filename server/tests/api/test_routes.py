@@ -11,6 +11,7 @@ from starlette.websockets import WebSocket
 
 from shm.api.models import PresetResponse, SceneState, ScheduleEntry, SetupConfig, StateResponse
 from shm.api.ws import routes as ws_routes
+from shm.core.config import SETUP_FILE, parse_setup, save_setup
 from shm.devices.zones import ZonePatch
 from shm.main import create_app
 from shm.runtime import Runtime
@@ -742,3 +743,18 @@ def test_patch_validates_mask_against_final_conf(app: FastAPI, runtime: Runtime)
     assert lamp not in zone.active
     assert request(app, "PATCH", url, json={"active": [lamp], "disabled": []}).status_code == 200
     assert zone.active == [lamp]
+
+
+def test_stored_setup_in_the_data_directory_wins(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("SHM_CONFIG", str(FIXTURE))
+    monkeypatch.setenv("SHM_DATA", str(tmp_path))
+    monkeypatch.setenv("SHM_DEMO", "1")
+    stored = parse_setup(
+        {"scenes": [{"id": "only", "name": "Only", "kind": "zigbee", "lamps": []}]},
+    )
+    save_setup(tmp_path / SETUP_FILE, stored)
+    scenes = request(create_app(), "GET", "/api/config").json()["scenes"]
+    assert [scene["id"] for scene in scenes] == ["only"]

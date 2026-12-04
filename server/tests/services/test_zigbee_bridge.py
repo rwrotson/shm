@@ -3,11 +3,13 @@ from unittest.mock import Mock
 
 import pytest
 
+from shm.core.config import parse_setup
 from shm.core.errors import ServiceUnavailableError
 from shm.core.mqtt_topics import BRIDGE_DEVICES, BRIDGE_GROUPS, BRIDGE_STATE
-from shm.devices.zones import ZonePatch
+from shm.devices.zones import ZonePatch, initial_zones
 from shm.services.controller import Controller
 from shm.services.mqtt import scene_sender
+from shm.services.zigbee_bridge import ZigbeeBridge
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, run_live
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
 
@@ -230,3 +232,17 @@ def test_conf_uses_final_group_readiness_for_scene_commands(
         assert client.published == published
 
     run_live(live, scenario)
+
+
+def test_scene_without_lamps_stays_offline() -> None:
+    setup = parse_setup(
+        {"scenes": [{"id": "empty", "name": "Empty", "kind": "zigbee", "lamps": []}]},
+    )
+    zone = initial_zones(setup)["empty"]
+    bridge = ZigbeeBridge()
+    bridge.online = True
+    bridge.handle(BRIDGE_GROUPS, [group_report("empty", [])])
+    bridge.handle(BRIDGE_DEVICES, BRIDGE_DEVICE_LIST)
+    bridge.update_status(zone, "empty")
+    assert not zone.online
+    assert zone.error == "Scene has no lamps"

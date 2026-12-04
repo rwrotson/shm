@@ -1,13 +1,17 @@
-# The setup of one home: scenes, their devices and the strip power supply, read from TOML.
+# The setup of one home: scenes, their devices and the strip power supply.
+# Read from setup.json in the data directory when the panel has saved one, otherwise from TOML.
 # The code knows only scene kinds; IDs, names, topics, lamps and strips come from the config file.
 
+import json
 import os
 import re
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from shm.core.files import atomic_write_json
 from shm.core.mqtt_topics import (
     BRIDGE_TOPICS,
     command_topic,
@@ -21,6 +25,8 @@ from shm.core.mqtt_topics import (
 # Valid only in a checkout; the API image sets SHM_CONFIG and SHM_DATA_ROOT instead.
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_PATH = REPO_ROOT / "config" / "setup.toml"
+# The setup saved by the panel, in the data directory next to library.json.
+SETUP_FILE = "setup.json"
 KINDS = ("strip", "zigbee")
 # The panel numbers scenes with the digit keys 1–9.
 MAX_SCENES = 9
@@ -116,19 +122,63 @@ class Setup:
             },
         }
 
+    def to_data(self) -> dict[str, Any]:
+        """Return the setup in the shape of the TOML file, which `parse_setup` reads back."""
+        data: dict[str, Any] = {"scenes": [_scene_data(scene) for scene in self.scenes]}
+        if self.psu is not None:
+            data["psu"] = {
+                "rating_ma": self.psu.rating_ma,
+                "meter_max_ma": self.psu.meter_max_ma,
+                "scenes": list(self.psu.scenes),
+            }
+        return data
 
-def load_setup(path: str | os.PathLike[str] | None = None) -> Setup:
-    """Read and validate a setup file, config/setup.toml by default."""
-    path = Path(path or DEFAULT_PATH)
+
+def _scene_data(scene: Scene) -> dict[str, Any]:
+    data: dict[str, Any] = {"id": scene.id, "name": scene.name, "kind": scene.kind}
+    if scene.kind == "zigbee":
+        return {**data, "group": scene.topic, "lamps": list(scene.devices)}
+    data["topic"] = scene.topic
+    if scene.current_limit_ma is not None:
+        data["current_limit_ma"] = scene.current_limit_ma
+    data["strips"] = [{"id": strip.id, "leds": strip.leds} for strip in scene.strips]
+    return data
+
+
+def load_setup(
+    path: str | os.PathLike[str] | None = None,
+    stored: Path | None = None,
+) -> Setup:
+    """Read and validate the setup.
+
+    `stored` (setup.json saved by the panel) wins when it exists; otherwise the TOML file at
+    `path` (config/setup.toml by default) gives the initial setup.
+    """
+    if stored is not None and stored.exists():
+        return _load(stored, json.loads, json.JSONDecodeError)
+    return _load(Path(path or DEFAULT_PATH), tomllib.loads, tomllib.TOMLDecodeError)
+
+
+def _load(
+    path: Path,
+    parse: Callable[[str], object],
+    decode_error: type[ValueError],
+) -> Setup:
     try:
-        with path.open("rb") as file:
-            data = tomllib.load(file)
-    except (OSError, tomllib.TOMLDecodeError) as error:
+        data = parse(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, decode_error) as error:
         raise ConfigError(f"{path}: {error}") from error
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: the setup must be an object")
     try:
         return parse_setup(data)
     except ConfigError as error:
         raise ConfigError(f"{path}: {error}") from error
+
+
+def save_setup(path: Path, setup: Setup) -> None:
+    """Write the setup as setup.json; raises OSError when the write fails."""
+    atomic_write_json(path, setup.to_data())
 
 
 def parse_setup(data: dict[str, Any]) -> Setup:
@@ -187,13 +237,10 @@ def _scene(raw: object) -> Scene:
 
 def _zigbee_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> Scene:
     _only(raw, {"id", "name", "kind", "group", "lamps"}, where)
+    # A new scene starts without lamps; it stays offline until lamps are added.
     lamps = raw.get("lamps")
-    if (
-        not isinstance(lamps, list)
-        or not lamps
-        or not all(isinstance(lamp, str) and lamp for lamp in lamps)
-    ):
-        raise ConfigError(f"{where}: lamps must be a non-empty list of names")
+    if not isinstance(lamps, list) or not all(isinstance(lamp, str) and lamp for lamp in lamps):
+        raise ConfigError(f"{where}: lamps must be a list of names")
     group = _text(raw, "group", where) if "group" in raw else scene_id
     return Scene(scene_id, name, "zigbee", tuple(lamps), group)
 
@@ -201,8 +248,8 @@ def _zigbee_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> 
 def _strip_scene(raw: dict[str, Any], scene_id: str, name: str, where: str) -> Scene:
     _only(raw, {"id", "name", "kind", "topic", "current_limit_ma", "strips"}, where)
     raw_strips = raw.get("strips")
-    if not isinstance(raw_strips, list) or not raw_strips:
-        raise ConfigError(f"{where}: strips must be a non-empty list of {{ id, leds }}")
+    if not isinstance(raw_strips, list):
+        raise ConfigError(f"{where}: strips must be a list of {{ id, leds }}")
     strips = []
     for strip in raw_strips:
         if not isinstance(strip, dict) or set(strip) != {"id", "leds"}:

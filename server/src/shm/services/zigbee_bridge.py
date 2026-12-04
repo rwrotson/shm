@@ -43,6 +43,9 @@ class ZigbeeBridge:
         zone.online = False
         zone.errors.status = None
         zone.errors.group = None
+        if not zone.devices:
+            zone.errors.group = "Scene has no lamps"
+            return
         if not self.online or self.group_members is None or self.device_names is None:
             return
         members = self.group_members.get(group)

@@ -1,3 +1,4 @@
+import json
 import re
 import tomllib
 from collections.abc import Callable
@@ -6,7 +7,14 @@ from typing import Any
 
 import pytest
 
-from shm.core.config import DEFAULT_PATH, ConfigError, load_setup, parse_setup
+from shm.core.config import (
+    DEFAULT_PATH,
+    ConfigError,
+    Setup,
+    load_setup,
+    parse_setup,
+    save_setup,
+)
 from shm.core.env import load_env_settings
 from shm.devices.adapters import ZigbeeGroupAdapter, build_adapters
 from tests.support.setup import FIXTURE
@@ -67,7 +75,9 @@ def test_config_path_comes_from_environment(monkeypatch: pytest.MonkeyPatch) -> 
         ),
         (lambda data: data["scenes"][0].update(kind="dmx"), "kind must be one of strip, zigbee"),
         (lambda data: data["scenes"][0].update(id="Strip A"), "lowercase letters"),
-        (lambda data: data["scenes"][2].update(lamps=[]), "lamps must be a non-empty list"),
+        (lambda data: data["scenes"][2].update(lamps=[""]), "lamps must be a list of names"),
+        (lambda data: data["scenes"][2].update(lamps="zigbee_a_1"), "lamps must be a list"),
+        (lambda data: data["scenes"][0].update(strips="strip_a_1"), "strips must be a list"),
         (
             lambda data: data["scenes"][0].update(strips=[{"id": "s", "leds": 0}]),
             "leds must be a positive integer",
@@ -218,3 +228,83 @@ def test_equal_config_names_can_have_distinct_mqtt_topics() -> None:
     adapters = build_adapters(parse_setup(data))
     assert adapters["strip_a"].topic == "group_a/set"
     assert adapters["zigbee_a"].topic == "zigbee2mqtt/group_a/set"
+
+
+def empty_scenes_data() -> dict[str, Any]:
+    data = fixture_data()
+    data["scenes"][1]["strips"] = []
+    data["scenes"][3]["lamps"] = []
+    return data
+
+
+def test_scenes_may_have_no_devices() -> None:
+    setup = parse_setup(empty_scenes_data())
+    strip, zigbee = setup.scene("strip_b"), setup.scene("zigbee_b")
+    assert (strip.devices, strip.leds) == ((), 0)
+    assert zigbee.devices == ()
+    public = setup.public()
+    assert public["scenes"][1]["strips"] == []
+    assert public["scenes"][1]["leds"] == 0
+    assert public["scenes"][3]["devices"] == []
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        load_setup(FIXTURE),
+        load_setup(DEFAULT_PATH),
+        parse_setup(empty_scenes_data()),
+        parse_setup({"scenes": fixture_data()["scenes"][2:]}),
+    ],
+    ids=["fixture", "home", "empty-scenes", "no-psu"],
+)
+def test_to_data_round_trips_through_json(setup: Setup) -> None:
+    data = json.loads(json.dumps(setup.to_data()))
+    assert parse_setup(data) == setup
+
+
+def test_to_data_keeps_the_toml_shape() -> None:
+    data = load_setup(FIXTURE).to_data()
+    assert data["scenes"][0] == {
+        "id": "strip_a",
+        "name": "Strip Alpha",
+        "kind": "strip",
+        "topic": "shm/strip/strip_a",
+        "current_limit_ma": 8000,
+        "strips": [{"id": "strip_a_1", "leds": 432}],
+    }
+    assert "current_limit_ma" not in data["scenes"][1]
+    assert data["scenes"][3] == {
+        "id": "zigbee_b",
+        "name": "Zigbee Bx",
+        "kind": "zigbee",
+        "group": "zigbee_b",
+        "lamps": ["zigbee_b_1", "zigbee_b_2", "zigbee_b_3"],
+    }
+    assert "psu" not in parse_setup({"scenes": data["scenes"]}).to_data()
+
+
+def test_stored_setup_wins_over_toml(tmp_path: Path) -> None:
+    stored = tmp_path / "setup.json"
+    assert load_setup(FIXTURE, stored) == load_setup(FIXTURE)
+
+    saved = parse_setup(empty_scenes_data())
+    save_setup(stored, saved)
+    assert load_setup(FIXTURE, stored) == saved
+    assert load_setup(None, stored) == saved
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("{", "Expecting property name"),
+        ("[]", "the setup must be an object"),
+        ('{"scenes": []}', "at least one [[scenes]] entry"),
+    ],
+)
+def test_broken_stored_setup_names_the_file(tmp_path: Path, text: str, message: str) -> None:
+    stored = tmp_path / "setup.json"
+    stored.write_text(text)
+    with pytest.raises(ConfigError, match=re.escape(f"{stored}: ")) as error:
+        load_setup(FIXTURE, stored)
+    assert message in str(error.value)
