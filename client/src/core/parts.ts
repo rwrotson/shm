@@ -100,3 +100,25 @@ export function moveVertically(
   const [nextStart, nextEnd] = bounds(edge);
   return Math.min(nextStart + (index - start), nextEnd);
 }
+
+const MAX_PARTS = 3;
+
+// The partition after a device moves to the next part (1→2→3→1; never more than MAX_PARTS parts).
+// A new part is only opened for a device that has company; the last device of its part goes back to
+// part 1 instead. Parts are compacted and keep the scene's device order.
+export function cycleDevicePart(
+  parts: readonly (readonly string[])[],
+  devices: readonly string[],
+  device: string,
+): string[][] {
+  const from = partOfDevice(parts, device);
+  const alone = (parts[from - 1]?.length ?? 0) <= 1;
+  let to = from >= MAX_PARTS ? 1 : from + 1;
+  if (to > parts.length && alone) to = 1;
+  const next: string[][] = Array.from({ length: Math.max(parts.length, to) }, () => []);
+  for (const item of devices) {
+    const part = item === device ? to : partOfDevice(parts, item);
+    next[part - 1].push(item);
+  }
+  return next.filter((part) => part.length);
+}

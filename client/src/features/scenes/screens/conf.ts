@@ -5,6 +5,7 @@
 // DELETE SCENE.
 import { markup } from '../../../ui/html.ts';
 import type { SceneConfig, SceneState, StripSceneConfig } from '../../../core/types.ts';
+import { cycleDevicePart, partOfDevice } from '../../../core/parts.ts';
 import { pixelText } from '../../../ui/pixel-label.ts';
 import { hint, rowButton, rowCell, rowLine } from '../../../ui/list-row.ts';
 import {
@@ -45,6 +46,12 @@ const textButton = (
     content: pixelText(text),
   });
 
+// The device's part (P1..P3); a press moves it to the next one.
+const partButton = (device: string, part: number, number: number): string =>
+  textButton(`part:${device}`, 'part', `DEVICE ${number} PART ${part}, NEXT PART`, `P${part}`, {
+    'data-device': device,
+  });
+
 const isArmed = (card: CardState, index: number): boolean =>
   card.armed?.action === 'delete' && card.armed.slot === index + 1;
 
@@ -54,6 +61,7 @@ function lampRow(
   count: number,
   state: Pick<SceneState, 'disabled'>,
   card: CardState,
+  part: number,
 ): string {
   const off = state.disabled.includes(device);
   const armed = isArmed(card, i);
@@ -67,10 +75,11 @@ function lampRow(
       'aria-pressed': !off,
       'aria-label': `LAMP ${i + 1} ${device} ${off ? 'DISABLED' : 'ENABLED'}`,
     },
-    content: `${rowCell('row-index', slotLabel(i + 1))}${rowCell('row-name', armed ? 'DELETE?' : device.toUpperCase())}${rowCell('row-value', off ? 'OFF' : 'ON')}`,
+    content: `${rowCell('row-index', slotLabel(i + 1))}${rowCell('row-name', armed ? 'DELETE?' : device.toUpperCase())}`,
   });
   return rowLine(
     toggle +
+      partButton(device, part, i + 1) +
       textButton(`up:${device}`, 'up', `MOVE LAMP ${i + 1} UP`, 'UP', attrs, i === 0) +
       textButton(
         `down:${device}`,
@@ -124,18 +133,24 @@ function zigbeeMarkup(
   card: CardState,
 ): string {
   const lamps = scene.devices.map((device, i) =>
-    lampRow(device, i, scene.devices.length, state, card),
+    lampRow(device, i, scene.devices.length, state, card, partOfDevice(scene.subscenes, device)),
   );
   return `${nameRow()}${lamps.join('')}${addRow('add', 'add', 'ADD')}${sceneRows(scene.id, card)}`;
 }
 
-function stripRow(strip: StripSceneConfig['strips'][number], i: number, card: CardState): string {
+function stripRow(
+  strip: StripSceneConfig['strips'][number],
+  i: number,
+  card: CardState,
+  part: number,
+): string {
   const armed = isArmed(card, i);
   return rowLine(
     markup`<div class="list-row device-row${armed ? ' is-armed' : ''}">${rowCell('row-index', slotLabel(i + 1))}` +
       `${rowCell('row-name', armed ? 'DELETE?' : strip.id.toUpperCase())}` +
       markup`<input class="name-input num-input" data-key="leds:${strip.id}" data-action="leds" data-strip="${strip.id}" value="${strip.leds}" inputmode="numeric" maxlength="5" spellcheck="false" autocomplete="off" aria-label="STRIP ${i + 1} LED COUNT">` +
-      `${rowCell('row-value', 'LED')}</div>` +
+      `</div>` +
+      partButton(strip.id, part, i + 1) +
       textButton(`del:${strip.id}`, 'remove', `DELETE STRIP ${i + 1}`, 'DEL', {
         'data-strip': strip.id,
       }),
@@ -159,7 +174,9 @@ function stripMarkup(scene: StripSceneConfig, card: CardState): string {
         }),
       )
     : '';
-  const strips = scene.strips.map((strip, i) => stripRow(strip, i, card));
+  const strips = scene.strips.map((strip, i) =>
+    stripRow(strip, i, card, partOfDevice(scene.subscenes, strip.id)),
+  );
   return `${nameRow()}${strips.join('')}${addRow('add', 'add', 'STRIP')}<div class="row-line">${limit}</div>${supply}${sceneRows(scene.id, card)}`;
 }
 
@@ -271,6 +288,15 @@ export const conf: ScreenModule = {
         ? state.disabled.filter((item) => item !== device)
         : [...state.disabled, device];
       changeScene(id, { disabled: state.devices.filter((item) => disabled.includes(item)) });
+    },
+    // The device takes the next part (P1>P2>P3>P1); the parts are compacted and sent as `subscenes`.
+    part: async (button, { id, scene }) => {
+      const device = button.dataset.device ?? button.dataset.strip!;
+      const parts = cycleDevicePart(scene.subscenes, scene.devices, device);
+      const from = partOfDevice(scene.subscenes, device);
+      const to = partOfDevice(parts, device);
+      if (from === to && parts.length === scene.subscenes.length) return;
+      await editScene(id, { subscenes: parts }, `part ${device} P${String(from)}>P${String(to)}`);
     },
     up: (button, context) => move(button, context, -1),
     down: (button, context) => move(button, context, 1),

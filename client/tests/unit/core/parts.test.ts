@@ -7,6 +7,7 @@ import {
   moveVertically,
   partNumbers,
   partOfDevice,
+  cycleDevicePart,
   stepPart,
   parsePartKey,
   partKey,
@@ -100,4 +101,42 @@ it('moves up and down through the rows of a card staying in the column', () => {
   // A row with fewer columns takes its last one.
   expect(moveVertically([null, 'x', 'x', 'x', 'y'], 3, 1)).toBe(4);
   expect(moveVertically(['x', 'x', 'x', 'y'], 3, -1)).toBe(0);
+});
+
+const letters = ['a', 'b', 'c', 'd'];
+
+it('cycleDevicePart opens part 2 from a single part', () => {
+  expect(cycleDevicePart([letters], letters, 'b')).toEqual([['a', 'c', 'd'], ['b']]);
+});
+
+it('cycleDevicePart moves into an existing part keeping the scene order', () => {
+  expect(
+    cycleDevicePart(
+      [
+        ['a', 'c'],
+        ['b', 'd'],
+      ],
+      letters,
+      'a',
+    ),
+  ).toEqual([['c'], ['a', 'b', 'd']]);
+});
+
+it('cycleDevicePart opens a third part, wraps to part 1 and never makes a fourth', () => {
+  const two = [
+    ['a', 'b'],
+    ['c', 'd'],
+  ];
+  const three = cycleDevicePart(two, letters, 'd');
+  expect(three).toEqual([['a', 'b'], ['c'], ['d']]);
+  expect(cycleDevicePart(three, letters, 'd')).toEqual([['a', 'b', 'd'], ['c']]);
+});
+
+it('cycleDevicePart compacts a part left empty', () => {
+  expect(cycleDevicePart([['a'], ['b', 'c', 'd']], letters, 'a')).toEqual([letters]);
+});
+
+it('cycleDevicePart sends the only device of the last part back to part 1', () => {
+  expect(cycleDevicePart([['a', 'b', 'c'], ['d']], letters, 'd')).toEqual([letters]);
+  expect(cycleDevicePart([['a']], ['a'], 'a')).toEqual([['a']]);
 });

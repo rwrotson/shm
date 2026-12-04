@@ -175,6 +175,32 @@ function library(
   return undefined;
 }
 
+// The partition after an edit like the server: a given one is taken; otherwise removed devices leave
+// their part, empty parts vanish and new devices join part 1. The scene's part states follow the parts
+// (a new part copies part 1, dropped parts are cut).
+function syncSubscenes(
+  scene: SetupConfig['scenes'][number],
+  zone: Record<string, unknown>,
+  before: string[],
+  given: unknown,
+): void {
+  let parts: string[][];
+  if (Array.isArray(given)) parts = (given as string[][]).map((part) => [...part]);
+  else {
+    parts = scene.subscenes
+      .map((part) => part.filter((device) => scene.devices.includes(device)))
+      .filter((part) => part.length);
+    const added = scene.devices.filter((device) => !before.includes(device));
+    if (parts.length) parts[0].push(...added);
+    else parts = [scene.devices.slice()];
+  }
+  if (!parts.length) parts = [[]];
+  scene.subscenes = parts;
+  const values = zone.parts as Record<string, unknown>[];
+  while (values.length < parts.length) values.push(structuredClone(values[0]));
+  values.length = parts.length;
+}
+
 // Applies a setup edit like the server: the config and the scene's state follow. Returns an error text for a refusal.
 function editSetup(
   config: SetupConfig,
@@ -186,6 +212,7 @@ function editSetup(
   const scene = config.scenes.find((item) => item.id === id);
   const zone = state.zones[id];
   if (!scene || !zone) return 'Unknown scene';
+  const devicesBefore = [...scene.devices];
   if (typeof body.name === 'string') {
     scene.name = body.name;
     zone.name = body.name;
@@ -213,6 +240,7 @@ function editSetup(
     zone.devices = scene.devices;
     scene.leds = scene.strips.reduce((total, strip) => total + strip.leds, 0);
   }
+  syncSubscenes(scene, state.zones[id], devicesBefore, body.subscenes);
   if ('current_limit_ma' in body && scene.kind === 'strip') {
     scene.current_limit_ma = body.current_limit_ma as number | null;
   }

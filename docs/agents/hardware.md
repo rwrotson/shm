@@ -29,6 +29,8 @@ This file records the user's hardware, decisions and current progress. Keep it c
 
 - Scene editing in the panel (create, delete, reorder, rename, lamps, strips, PSU; the server saves `setup.json` and syncs the Zigbee2MQTT groups) was implemented 2026-12-04. It has not been tried with the real bridge and bulbs yet: check group creation, member moves and the "Bulbs in group" status.
 
+- Subscenes (a scene split into up to 3 parts with their own parameters; Zigbee parts get `<group>_part<n>` groups, strips get per-strip values in one `<topic>/set` command) were implemented 2026-12-04. They have not been tried with the real bridge yet. To check on hardware: split Main in CONF (P cell) and see `main_part1`/`main_part2` created with the right members in Zigbee2MQTT; drag both CTRL columns and see only that part's lamps change; ON and OFF of a split scene (OFF is one group command; ON sends each part's group and may briefly show the previous colour before the new one); run `server/scripts/measure_drag.py --part <n>` on Main after splitting and count BUSY answers; try a three-part scene (ON costs 6 of the 8 broadcast slots).
+
 ## Server deployment (2026-11-29)
 
 - The stack runs with Docker Compose in `~/shm` on the home server (`ssh uyehome`, Ubuntu, LAN `192.168.1.15`): panel `http://192.168.1.15:8088`; Zigbee2MQTT UI (`:8080`) and MQTT (`:1883`) only on the server's loopback, reached with `ssh -L 8080:127.0.0.1:8080 uyehome` (or `1883`). The code is copied from the Mac with `rsync` (no Git checkout on the server); the server-only `.env` sets the dongle's `/dev/serial/by-id/usb-Itead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_V2_…` path, `LAN_BIND_IP=192.168.1.15`, `SHM_DEMO=0`, `TZ=Europe/Moscow`.

@@ -149,3 +149,51 @@ test('CONF: a scene whose lamps were all removed keeps its card', async ({ panel
   await expect(card.locator('.power')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('CONF: the part cell splits a scene into CTRL columns and merges it back', async ({
+  panel,
+  page,
+  api,
+}) => {
+  const zigbee = (await panel.setupConfig()).scenes.find((scene) => scene.kind === 'zigbee')!;
+  const [first, second] = zigbee.devices;
+  expect(zigbee.subscenes).toHaveLength(1);
+  const card = page.locator(`.scene-card[data-scene="${zigbee.id}"]`);
+  const height = () => card.evaluate((element) => element.getBoundingClientRect().height);
+  const before = await height();
+  await card.locator('.scene-tab[data-screen="conf"]').click();
+  const cell = (device: string) => card.locator(`[data-key="part:${device}"]`);
+  await expect(cell(first)).toHaveText('P1');
+
+  // Click: the lamp opens part 2 and CTRL shows two columns.
+  await cell(second).click();
+  await expect.poll(() => api.setupRequests.length).toBe(1);
+  const parts = (api.setupRequests[0]?.body as { subscenes: string[][] }).subscenes;
+  expect(parts).toEqual([zigbee.devices.filter((device) => device !== second), [second]]);
+  await expect(cell(second)).toHaveText('P2');
+  await expect(card.locator('.screen.is-active')).toHaveAttribute('data-screen', 'conf');
+  expect(await height()).toBe(before);
+  await card.locator('.scene-tab[data-screen="ctrl"]').click();
+  await expect(card.locator('.slider-hue')).toHaveCount(2);
+
+  // Keyboard: P on the focused row. A second lamp joins P2, then opens P3 (three columns).
+  const third = zigbee.devices[2];
+  const press = async (device: string, requests: number, label: string) => {
+    await cell(device).focus();
+    await page.keyboard.press('p');
+    await expect.poll(() => api.setupRequests.length).toBe(requests);
+    await expect(cell(device)).toHaveText(label);
+  };
+  await card.locator('.scene-tab[data-screen="conf"]').click();
+  await press(third, 2, 'P2');
+  await press(third, 3, 'P3');
+  await card.locator('.scene-tab[data-screen="ctrl"]').click();
+  await expect(card.locator('.slider-hue')).toHaveCount(3);
+
+  // P3 wraps to P1; the last lamp alone in its part goes back to part 1, so the columns merge.
+  await card.locator('.scene-tab[data-screen="conf"]').click();
+  await press(third, 4, 'P1');
+  await press(second, 5, 'P1');
+  await card.locator('.scene-tab[data-screen="ctrl"]').click();
+  await expect(card.locator('.slider-hue')).toHaveCount(1);
+});

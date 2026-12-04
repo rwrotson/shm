@@ -231,6 +231,21 @@ export const cardKeys: Binding[] = [
       );
     },
   },
+  // P on a focused CONF lamp or strip row moves the device to its next part.
+  {
+    match: ({ event, target }) =>
+      !target.matches('input') &&
+      !!target.closest('.screen-conf .row-line')?.querySelector('[data-action="part"]') &&
+      plain(event) &&
+      event.code === 'KeyP',
+    run: ({ event, target }) => {
+      event.preventDefault();
+      void screenAction(
+        target.closest('.row-line')!.querySelector<HTMLElement>('[data-action="part"]')!,
+      );
+    },
+    help: { rank: 12.6, key: () => 'P', label: 'DEVICE PART' },
+  },
   // Shift+↑/↓ on a CONF lamp moves it in the scene (the MASK order).
   {
     match: ({ event, target }) =>

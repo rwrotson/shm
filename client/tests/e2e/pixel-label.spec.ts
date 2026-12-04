@@ -39,7 +39,17 @@ function measureLabels(): Label[] {
           label.checkVisibility({ visibilityProperty: true }),
       )
       .map((label) => {
-        const rect = label.getBoundingClientRect();
+        const full = label.getBoundingClientRect();
+        // A name wider than its row cell (CONF rows) shows only what its clipping parent lets through.
+        const clip = label.closest<HTMLElement>('.row-name')?.getBoundingClientRect();
+        const rect = clip
+          ? new DOMRect(
+              full.left,
+              full.top,
+              Math.min(full.right, clip.right) - full.left,
+              full.height,
+            )
+          : full;
         const key = label.querySelector<HTMLElement>('.pixel-key');
         return {
           text: label.textContent,

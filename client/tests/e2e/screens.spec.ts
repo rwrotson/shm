@@ -128,8 +128,10 @@ async function checkScreens(page: Panel): Promise<void> {
     'disable request',
   );
   assertEquals(
-    await text(page, zigbee.id, `[data-device="${zigbee.devices[1]}"] .row-value`),
-    'OFF',
+    await page.evaluate<string>(
+      `${inCard(zigbee.id, `[data-action="device"][data-device="${zigbee.devices[1]}"]`)}.getAttribute('aria-pressed')`,
+    ),
+    'false',
     'lamp shown off',
   );
   assert(

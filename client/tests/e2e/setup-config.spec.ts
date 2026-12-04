@@ -31,6 +31,7 @@ const KEYS = [
   'COLUMN / SCENE',
   'ADJUST',
   'MOVE LAMP',
+  'DEVICE PART',
   'ADJUST',
   'CLOSE',
 ];
