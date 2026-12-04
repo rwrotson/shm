@@ -7,6 +7,7 @@ import { newSceneShortcut } from '../parameters.ts';
 import { rowButton, rowCell } from '../../ui/list-row.ts';
 import { pixelText } from '../../ui/pixel-label.ts';
 import { observeTitle } from '../../ui/whole-pixel.ts';
+import { stopResizeWithin } from '../../ui/resize.ts';
 import type { SceneKind } from '../../core/types.ts';
 import { errorMessage } from '../../net/http.ts';
 import { createScene } from '../../net/setup.ts';
@@ -86,11 +87,19 @@ async function create(): Promise<void> {
   }
 }
 
+// Drops the draft and its resize observations (the card title) before the card leaves the DOM.
+function discardDraft(): void {
+  store.newScene = null;
+  if (element) {
+    stopResizeWithin(element);
+    element.remove();
+  }
+  element = null;
+}
+
 function cancelDraft(): void {
   if (busy) return;
-  store.newScene = null;
-  element?.remove();
-  element = null;
+  discardDraft();
 }
 
 // Appends the draft card when one is open and there is room for its scene.
@@ -143,10 +152,8 @@ export const draftKey = (event: KeyboardEvent, target: HTMLElement): boolean => 
 };
 
 on('created', () => {
-  store.newScene = null;
   busy = false;
-  element?.remove();
-  element = null;
+  discardDraft();
 });
 
 // The header's NEW button: its N keycap and label, disabled at the server's limit of scenes.
