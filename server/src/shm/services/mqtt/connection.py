@@ -18,10 +18,15 @@ log = get_logger(__name__)
 
 type MqttFactory = Callable[[], mqtt.Client]
 
+# Paho's default backoff grows to 120 s, so lamps stay unreachable long after the broker is back.
+RECONNECT_MAX_S = 5
+
 
 def paho_client() -> mqtt.Client:
     """Create the broker client with the callback API used by this transport."""
-    return mqtt.Client(CallbackAPIVersion.VERSION2, client_id="shm-api")
+    client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="shm-api")
+    client.reconnect_delay_set(1, RECONNECT_MAX_S)
+    return client
 
 
 class MqttConnection:

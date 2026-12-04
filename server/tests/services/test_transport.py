@@ -11,6 +11,7 @@ from shm.devices.adapters import ZigbeeGroupAdapter, level_command
 from shm.devices.zones import ZonePatch
 from shm.services.controller import Controller
 from shm.services.mqtt import scene_sender
+from shm.services.mqtt.connection import RECONNECT_MAX_S, paho_client
 from shm.services.pacing import BroadcastWindow, Plan, plan_send
 from tests.support.mqtt import FakeMqtt, bridge_group_list, idle, run_live
 from tests.support.setup import ADAPTERS, BRIDGE_DEVICE_LIST, group_report
@@ -368,3 +369,9 @@ def test_successful_strip_send_clears_error_while_waiting_for_report(
         assert zone.pending
 
     run_live(live, scenario)
+
+
+def test_paho_client_caps_the_reconnect_backoff() -> None:
+    client = paho_client()
+    assert RECONNECT_MAX_S == 5
+    assert client._reconnect_max_delay == RECONNECT_MAX_S
