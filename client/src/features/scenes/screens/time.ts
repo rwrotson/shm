@@ -202,7 +202,7 @@ function closeEntry(context: ScreenContext): void {
   context.redraw();
   const key = draft?.id ? `entry:${draft.id}` : 'add';
   (
-    element.querySelector<HTMLElement>(`[data-key="${key}"]`) ??
+    element.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ??
     element.querySelector<HTMLElement>('button')
   )?.focus({ preventScroll: true });
 }

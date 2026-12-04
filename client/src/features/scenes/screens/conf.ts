@@ -262,7 +262,9 @@ async function openPicker(context: ScreenContext): Promise<void> {
 
 // The screen redraws and the control that opened or closed the picker is gone: focus its counterpart.
 function focusKey({ element }: ScreenContext, key: string): void {
-  element.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+  element
+    .querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+    ?.focus({ preventScroll: true });
 }
 
 function closePicker(context: ScreenContext): void {

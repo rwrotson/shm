@@ -38,5 +38,7 @@ export function showMarkup(
   card.markup = markup;
   after?.(element);
   if (focused)
-    element.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+    element
+      .querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)
+      ?.focus({ preventScroll: true });
 }

@@ -32,6 +32,8 @@ const config: SetupConfig = {
 async function setup() {
   vi.resetModules();
   vi.useFakeTimers();
+  // Node has no CSS.escape; the fake elements ignore the selector, so identity is enough.
+  vi.stubGlobal('CSS', { escape: (value: string) => value });
   // The screen module imports the whole-pixel observer; the actions under test never draw.
   vi.stubGlobal(
     'ResizeObserver',
