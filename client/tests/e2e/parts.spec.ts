@@ -418,6 +418,8 @@ eachPanel(
     await page.press('Shift+ArrowRight');
     await focus(page, 'zigbee_a', 'brightness', 2);
     await page.press('Shift+ArrowLeft');
+    // The queue merges edits that wait together, so the second step starts after the first is sent.
+    await page.waitForPatches(before + 2);
     await page.press('Shift+ArrowLeft');
     await page.waitForPatches(before + 3);
     const sent = page.patches.slice(before).map(({ zone, patch }) => ({ zone, patch }));
