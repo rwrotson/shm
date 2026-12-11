@@ -16,6 +16,18 @@ Imports go down through `main → input → features → net → state → ui �
 - `features/scenes/` owns the grid, cards, CTRL faders, MASK and tab screens. Startup and input handlers use its `index.ts` entry point. PSU, LOG, connection status and KEYS live in `features/`.
 - `input/` dispatches pointer and keyboard events. Keep KEYS derived from the binding table in `features/keys.ts` and use the same shortcut descriptors for key matching and underlines.
 - `main.ts` starts panel modules and imports CSS in cascade order. Put reusable components and their CSS together in `ui/`. Use the tokens in `styles/tokens.css`. Keep font and mark assets as separate hashed files and preserve computed styles when changing the build.
+- `public/` holds files served under fixed names: `manifest.json` and the home screen icons. After changing `mark.svg`, regenerate the PNGs from `client/` (needs librsvg and ImageMagick). Keep the mark size a multiple of 16 so its pixels stay whole, and keep the maskable mark inside Android's circular safe zone:
+
+  ```sh
+  icon() { # name, mark size, image size
+    rsvg-convert -w "$2" -h "$2" src/assets/mark.svg |
+      magick - -background '#10100f' -gravity center -extent "$3x$3" -alpha off -strip "public/$1.png"
+  }
+  icon icon-192 192 192
+  icon icon-512 512 512
+  icon icon-maskable-512 352 512
+  icon apple-touch-icon 176 180
+  ```
 
 ## Scene controls
 

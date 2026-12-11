@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
   <title>shm UFO light</title>
   <rect width="16" height="16" fill="#10100f" />
-  <path fill="#f3f1e9" opacity=".5" d="M7 9h2v1H7zM6 10h4v1H6zM5 11h6v1H5zM4 12h8v1H4zM3 13h10v1H3zM2 14h12v1H2z" />
-  <path fill="#f3f1e9" d="M6 1h4v2H6zM4 3h8v2H4zM2 5h12v2H2zM4 7h8v1H4z" />
-  <path fill="#10100f" d="M5 6h1v1H5zM8 6h1v1H8zM11 6h1v1h-1z" />
+  <path fill="#f06b43" d="M6 9h4v1H6zM5 10h6v1H5zM4 11h8v1H4zM3 12h10v1H3zM2 13h12v1H2z" />
+  <path fill="#f3f1e9" d="M6 2h4v1H6zM5 3h6v2H5zM2 5h12v1H2zM1 6h14v1H1zM3 7h10v1H3z" />
+  <path fill="#10100f" d="M3 6h1v1H3zM6 6h1v1H6zM9 6h1v1H9zM12 6h1v1h-1z" />
 </svg>
