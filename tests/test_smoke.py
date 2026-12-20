@@ -26,11 +26,14 @@ PROXY_DEADLINE = 30.0
 
 pytestmark = pytest.mark.skipif(os.environ.get("SHM_SMOKE") != "1", reason="set SHM_SMOKE=1")
 
+# Smoke builds use the release build network, independent of the home host DNS setup.
 OVERRIDE = """\
 services:
   mosquitto:
     ports: !reset []
   api:
+    build:
+      network: default
     volumes: !override
       - ./server/tests/fixtures/setup.toml:/app/config/setup.toml:ro
     tmpfs:
@@ -39,6 +42,8 @@ services:
       default:
         ipv4_address: ${SMOKE_API_IP}
   web:
+    build:
+      network: default
     ports: !override
       - "127.0.0.1::80"
 networks:

@@ -55,8 +55,14 @@ const test = base.extend<{
       });
       await expect
         .poll(async () => {
-          const response = await request.get(new URL('/api/state', url).href);
-          return response.status();
+          try {
+            const response = await request.get(new URL('/api/state', url).href);
+            return response.status();
+          } catch (error) {
+            // The demo prints its address after binding and before Uvicorn starts listening.
+            if (error instanceof Error && error.message.includes('ECONNREFUSED')) return undefined;
+            throw error;
+          }
         })
         .toBe(200);
       return url;
