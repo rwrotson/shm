@@ -84,7 +84,9 @@ If the default smoke subnet `172.30.250.0/24` overlaps another Docker network, s
 
 ## GitHub Actions
 
-The [CI workflow](../../.github/workflows/ci.yml) runs for pull requests and pushes to `main`. It installs locked server and client dependencies, runs `uv run --locked poe check` and `pnpm check`, and runs `poe test-deploy` with `SHM_SMOKE=1` (the Compose config tests and the Docker smoke test). After `pnpm check`, CI installs Chrome and its system dependencies with Playwright, builds the panel once, and runs `live-sync.spec.ts` and `screens.spec.ts` plus the behavioural `power.spec.ts`, `lamp-mode.spec.ts` and `setup-config.spec.ts` (DOM assertions only, no snapshot hashes or pixel metrics).
+The [CI workflow](../../.github/workflows/ci.yml) runs directly for pull requests and is called by the release workflow on pushes to `main`. It installs locked server and client dependencies, runs `uv run --locked poe check` and `pnpm check`, and runs `poe test-deploy` with `SHM_SMOKE=1` (the Compose config tests and the Docker smoke test). After `pnpm check`, CI installs Chrome and its system dependencies with Playwright, builds the panel once, and runs `live-sync.spec.ts` and `screens.spec.ts` plus the behavioural `power.spec.ts`, `lamp-mode.spec.ts` and `setup-config.spec.ts` (DOM assertions only, no snapshot hashes or pixel metrics).
+
+The [release workflow](../../.github/workflows/deploy.yml) waits for CI, then builds `ghcr.io/rwrotson/shm-api` and `ghcr.io/rwrotson/shm-web` from the same commit. Both images carry the full commit SHA as a tag and OCI revision label. The workflow signs each image by digest with GitHub OIDC and verifies both signatures before promoting either image to `latest`. The two tags are updated independently, so deployment consumers must verify the image pair for the same SHA.
 
 To run the same browser checks locally with Chrome installed, run the following from the repository root. The specs start their own fixture servers.
 

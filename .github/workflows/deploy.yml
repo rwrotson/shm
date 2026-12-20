@@ -1,0 +1,130 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  API_IMAGE: ghcr.io/rwrotson/shm-api
+  WEB_IMAGE: ghcr.io/rwrotson/shm-web
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      api-digest: ${{ steps.api.outputs.digest }}
+      web-digest: ${{ steps.web.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003 # v4.1.1
+        with:
+          cosign-release: "v2.6.5"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and publish the API
+        id: api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./server
+          tags: ${{ env.API_IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          push: true
+          provenance: false
+          sbom: false
+      - name: Build and publish the web panel
+        id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./client
+          tags: ${{ env.WEB_IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          push: true
+          provenance: false
+          sbom: false
+      - name: Sign both image digests
+        shell: bash
+        env:
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+        run: |
+          cosign sign --yes --new-bundle-format=false --use-signing-config=false \
+            "${API_IMAGE}@${API_DIGEST}"
+          cosign sign --yes --new-bundle-format=false --use-signing-config=false \
+            "${WEB_IMAGE}@${WEB_DIGEST}"
+
+  promote:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: sigstore/cosign-installer@cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003 # v4.1.1
+        with:
+          cosign-release: "v2.6.5"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Verify the SHA tags and promote the signed digests
+        shell: bash
+        env:
+          API_DIGEST: ${{ needs.publish.outputs.api-digest }}
+          WEB_DIGEST: ${{ needs.publish.outputs.web-digest }}
+        run: |
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/deploy.yml@refs/heads/main"
+
+          verify_image() {
+            local image=$1 expected_digest=$2 verified digest
+            [[ "$expected_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            verified=$(cosign verify \
+              --certificate-identity "$identity" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${image}:${GITHUB_SHA}")
+            digest=$(jq -er \
+              '[.[].critical.image."docker-manifest-digest"] | unique | if length == 1 then .[0] else empty end' \
+              <<< "$verified")
+            test "$digest" = "$expected_digest"
+          }
+
+          promote_image() {
+            local image=$1 digest=$2 metadata=$3
+            docker buildx imagetools create \
+              --prefer-index=false --metadata-file "$metadata" \
+              --tag "${image}:latest" "${image}@${digest}"
+            test "$(jq -er '."containerimage.descriptor".digest' "$metadata")" = "$digest"
+          }
+
+          verify_image "$API_IMAGE" "$API_DIGEST"
+          verify_image "$WEB_IMAGE" "$WEB_DIGEST"
+          promote_image "$API_IMAGE" "$API_DIGEST" "$RUNNER_TEMP/promoted-api.json"
+          promote_image "$WEB_IMAGE" "$WEB_DIGEST" "$RUNNER_TEMP/promoted-web.json"
